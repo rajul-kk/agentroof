@@ -123,8 +123,8 @@ def test_a_slow_holder_keeps_the_lock_and_a_killed_one_frees_it_leaving_the_grap
 def test_resume_reservations_match_the_spec_for_every_three_step_script(tmp_path, monkeypatch):
     store = {"doc": json.dumps({"parked": {}, "launches": []})}
     monkeypatch.setattr(resumestate, "read", lambda: json.loads(store["doc"]))
-    monkeypatch.setattr(resumestate.taskgraph, "write_atomic", lambda path, text: store.__setitem__("doc", text))
-    monkeypatch.setattr(resumestate.taskgraph, "locked", lambda path: contextlib.nullcontext())
+    monkeypatch.setattr(resumestate, "write_atomic", lambda path, text: store.__setitem__("doc", text))
+    monkeypatch.setattr(resumestate, "FileLock", lambda path: contextlib.nullcontext())
     monkeypatch.setattr(resumestate, "path", lambda: tmp_path / "resume-state.json")
     steps = list(itertools.product("ab", (0, 29, 30, 31, 1439, 1441)))
     scripts = [s for s in itertools.product(steps, repeat=3) if s[0][1] <= s[1][1] <= s[2][1]]
@@ -144,8 +144,8 @@ def test_resume_reservations_match_the_spec_for_every_three_step_script(tmp_path
 def test_a_delayed_reservation_is_stamped_when_it_commits(tmp_path, monkeypatch):
     store = {"doc": json.dumps({"parked": {}, "launches": []})}
     monkeypatch.setattr(resumestate, "read", lambda: json.loads(store["doc"]))
-    monkeypatch.setattr(resumestate.taskgraph, "write_atomic", lambda path, text: store.__setitem__("doc", text))
-    monkeypatch.setattr(resumestate.taskgraph, "locked", lambda path: contextlib.nullcontext())
+    monkeypatch.setattr(resumestate, "write_atomic", lambda path, text: store.__setitem__("doc", text))
+    monkeypatch.setattr(resumestate, "FileLock", lambda path: contextlib.nullcontext())
     monkeypatch.setattr(resumestate, "path", lambda: tmp_path / "resume-state.json")
     commit = START + timedelta(seconds=1801)     # the caller started at START, then stalled on the way in (P2 d1-784)
     monkeypatch.setattr(resumestate, "datetime", type("Clock", (), {"now": staticmethod(lambda: commit)}))
@@ -172,7 +172,7 @@ def test_a_delayed_reservation_is_stamped_when_it_commits(tmp_path, monkeypatch)
             raise OSError("disk full")
         store["doc"] = text
     monkeypatch.setattr(resumestate, "datetime", type("Clock", (), {"now": staticmethod(lambda: next(ticks))}))
-    monkeypatch.setattr(resumestate.taskgraph, "write_atomic", second_write_fails)
+    monkeypatch.setattr(resumestate, "write_atomic", second_write_fails)
     with pytest.raises(OSError):
         resumestate.reserve("b", "g", None, 2, 30)
     assert json.loads(store["doc"])["launches"] == []             # a failed reservation leaves nothing behind
