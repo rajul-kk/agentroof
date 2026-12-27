@@ -34,6 +34,7 @@ the behaviour.
 | `bench.py` | is the working tree faster than a commit, with the same output, no more memory and no new tangles |
 | `quality.py`, `buildreport.py`, `boundaries.py` | advisory baseline, shared report checks and import rules |
 | `codegraph.py` | import graph and git co-change for untangle |
+| `graphview.py` | draws the import graph: a project, one file, or what changed since a commit |
 | `skillcheck.py` | the skills folder is complete and linked into every harness |
 | `hooks.py`, `gitguard.py` | harness hooks and git hooks that enforce the hard rules |
 | `install.py` | link skills and add hooks, with rollback |
@@ -376,6 +377,14 @@ are outside the model. Each invocation reads the current files. `counts(repo, re
 imports and each kind of link for a commit or the working tree, resolving imports the default way (packages, and
 scripts beside each other); pass `--roots` to the CLI to see links between script folders.
 
+## graphview.py
+
+`python graphview.py <repo> <out.html>` draws the working tree's imports, an arrow from each file to one it imports; the dashboard's
+code tab draws the same picture on request. `--file <path>` shows one file with what imports it and what it imports, tests included.
+`--against <commit>` marks new files and imports green (red if they are in a loop) and removed ones dashed red; run it with the commit before an untangle pass to see what the pass moved.
+Links in a loop are red. The whole-project view leaves tests out. Over 25 files it asks for a file or a commit, and a comparison
+draws only the files whose imports changed, with their neighbours. It reads imports only: data, processes and shared files don't show.
+
 ## bench.py
 
 `python bench.py <name>`, from anywhere in a repo, runs a benchmark named in the `bench.json` at its root on a commit
@@ -501,6 +510,7 @@ adds a second row.
 | `/` | the page with the snapshot already inside, so the first paint needs no second request |
 | `/api/snapshot` | everything but the notes; `304` when nothing changed, `?refresh=1` also rereads the machine facts |
 | `/api/notes?project=<path>` | `handoff.md` and the ends of `context.md` and `decisions.md` |
+| `/api/graph?project=<path>&file=<path>&against=<commit>` | the import graph as `svg`, a `note` on what was left out and the project's `files`; `file` and `against` are optional |
 | `/api/trail?project=<path>&task=<id>` | the events in the last megabyte of the event log, the `decisions.md` and `context.md` lines and the git commits that name a task |
 | `/manifest.webmanifest`, `/icon.svg` | what a browser needs to install the page as an app |
 | `POST /api/answer` `{project, question, answer}` | the new decision id; `409` once the question is gone, `503` while the task lock is held |
