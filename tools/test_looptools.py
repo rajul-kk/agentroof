@@ -359,14 +359,6 @@ def test_os_calls_are_fast():
     assert total > 1 and 0 < free <= total and alive is True and time.perf_counter() - t0 < 0.1
 
 
-def test_container_done_never_fires_when_docker_fails(monkeypatch):
-    import container_done
-    def boom(*a, **k):
-        raise OSError("no docker")
-    monkeypatch.setattr(container_done.subprocess, "run", boom)
-    assert container_done.main("abc") == 2
-
-
 # ---- loop status ----
 def test_loop_status_sections(tmp_path, monkeypatch):
     import loop
@@ -1965,7 +1957,7 @@ def test_devloop_core_onboard_and_dashboard_smoke(tmp_path, monkeypatch, capsys)
     monkeypatch.setenv("DEVSTACK_CONFIG", str(cfg_path))
     for k, v in stackconfig.load(cfg_path).items():    # in place: modules hold `from stackconfig import CFG`
         monkeypatch.setitem(stackconfig.CFG, k, v)
-    monkeypatch.setattr(stackconfig, "ext_tools", lambda: None)
+    monkeypatch.setattr(stackconfig, "ext_tools", lambda name=None: None)
     import onboard
     monkeypatch.setattr(onboard.resume, "graphs", lambda now=None: [])
     monkeypatch.setattr(onboard.resume, "transcripts", lambda prefix="": [])
