@@ -1,10 +1,12 @@
 {
  "paths": [
   "tools",
+  "extensions/evidence-ext/tools",
   "extensions/orchestration-ext/tools"
  ],
  "roots": [
   "tools",
+  "extensions/evidence-ext/tools",
   "extensions/orchestration-ext/tools"
  ],
  "external": [
@@ -27,7 +29,7 @@
     "tools/boundaries.py"
    ],
    "tools/boundaries.py": [],
-   "tools/buildreport.py": []
+   "extensions/evidence-ext/tools/buildreport.py": []
   },
   "exceptions": []
  }

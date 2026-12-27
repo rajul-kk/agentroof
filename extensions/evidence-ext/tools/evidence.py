@@ -124,8 +124,8 @@ def check_review(root, policy, report, agent):
 
 def check_build(root, policy, tid, attempt, agent):
     """A pinned quality.py report for this attempt: clean, same environment and files, no new edges, tests passed."""
-    import boundaries
     import buildreport
+    import importrules
 
     raw = inside(root, policy['report']).read_bytes()
     if digest(raw) != policy['pin']:
@@ -152,7 +152,7 @@ def check_build(root, policy, tid, attempt, agent):
     files = buildreport.snapshot(root, None, config['paths'])
     if {k: digest(v) for k, v in files.items()} != candidate['files']:
         return 'stale'
-    rules = boundaries.compare(base['scan'], candidate['scan'], config['policy'])
+    rules = importrules.compare(base['scan'], candidate['scan'], config['policy'])
     if rules['new'] or rules['new_cycles'] or rules['expired']:
         return 'failed'
     results = candidate['runs'][0]['tests']

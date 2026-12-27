@@ -22,7 +22,7 @@ the one that governs a step before acting, and before reporting done check the w
    reports `config.configured == false`, or the owner asks to configure/onboard, run `python <tools>/devloop.py detect --json`
    (read-only) and show a compact choices table: detected environment, autonomy preset (`supervised` / `balanced` /
    `autonomous` / keep defaults), loop preset (`full` / `no-triage` / keep), projects and cross-thread enrollment, resource and usage limits, optional modules
-   (`install.py` preview only), and the terminal wizard / dashboard entrypoints. Write nothing until the owner responds;
+   (`install.py` preview only), and the dashboard entrypoint. Write nothing until the owner responds;
    always show the `devloop.py onboard ...` preview diff before running `--apply`. Skip when already configured.
 1. Read the status block. After a reboot, `devloop.py tick` restarts what `services` lists; restart any other
    scheduler and relaunch dead jobs (`commit-queue`, `jobs`, whichever are installed); log it in `context.md`.
@@ -37,6 +37,7 @@ the one that governs a step before acting, and before reporting done check the w
 4. **Claim the task** before working on it (`orchestration`: Claims). Delegated work, reviews by other agents,
    the owner's pause, and background services: `orchestration`. Away mode, the owner inbox, usage budgets, `ps`
    and staged releases, only in a project opted in under `orchestration` in `~/.devstack.json`: `orchestration-ext`.
+   A task with `acceptance` needs proof before done: `evidence-ext`.
 5. Re-read this skill at each goal start, after compaction, and before reporting a goal done.
 
 ## Goals

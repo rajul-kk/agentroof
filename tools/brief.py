@@ -9,7 +9,6 @@ from datetime import datetime
 from pathlib import Path
 
 import eventlog
-import evidence
 import flags
 import handoffs
 import taskgraph
@@ -79,7 +78,7 @@ def brief(graph, tid, at=None):
            "authority": AUTHORITY, "omitted": ["transcripts", "raw evidence", "jobs (not linked to tasks)"]}
     pause = flags.get("pause", flags.pause_scopes(graph), agent=claim.get("agent"))
     out["paused"] = pause and cut(flags.describe(pause))
-    out["evidence"] = evidence.validate(graph, tid, task) if "acceptance" in task else "none"
+    out["evidence"] = taskgraph.evidence_state(graph, tid, task) if "acceptance" in task else "none"
     out["what"] = task.get("what")
     for key, name, read in (("goal", "goals.md", goal), ("decisions", "decisions.md", decisions),
                             ("log", "context.md", log)):

@@ -1,6 +1,6 @@
 """Run the same trusted pytest profile on a Git reference and the working tree in disposable directories.
 
-CLI: python quality.py REPO REF PROFILE OUTPUT
+CLI: devloop.py quality REPO REF PROFILE OUTPUT
 """
 import argparse
 import ast
@@ -12,8 +12,8 @@ import tempfile
 import time
 from pathlib import Path
 
-import boundaries
 import codegraph
+import importrules
 from buildreport import INHERIT, WORKER, assess, digest, fingerprint, profile, snapshot
 
 
@@ -135,7 +135,7 @@ def compare(repo, ref, config, frozen=None):
     if frozen is not None and any(Path(k).name.lower() == 'conftest.py' for k in a.keys() | b.keys()):
         raise ValueError('unreviewed pytest configuration')
     base, candidate = [inspect_source(files, config) for files in (a, b)]
-    policy = boundaries.compare(base["scan"], candidate["scan"], config["policy"])
+    policy = importrules.compare(base["scan"], candidate["scan"], config["policy"])
     for side, files in ((base, a), (candidate, b)):
         tested = files if frozen is None else files | frozen
         side.update(environment=fingerprint(), runs=[run(tested, config) for _ in range(2)])

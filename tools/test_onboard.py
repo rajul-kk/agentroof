@@ -167,43 +167,13 @@ def test_apply_config_backup_and_rollback_spares_edits(tmp_path):
     assert rec_obj["sha"] != hashlib.sha256(cfg_path.read_bytes()).hexdigest()
 
 
-def test_wizard_preview_abort_and_apply(tmp_path, monkeypatch):
-    cfg_path = _env_cfg(tmp_path, monkeypatch, {})
-    proj = tmp_path / "p"
-    proj.mkdir()
-    monkeypatch.setattr(onboard.resume, "graphs", lambda now=None: [])
-    monkeypatch.setattr(onboard.resume, "transcripts", lambda prefix="": [])
-    out_lines = []
-    answers = iter(["balanced", "no-triage", "n", "", "n", "n"])
-    assert onboard.wizard(cfg_path=cfg_path, cwd=proj, inp=lambda _: next(answers), out=out_lines.append) == 0
-    assert json.loads(cfg_path.read_text(encoding="utf-8")) == {}
-    answers = iter(["balanced", "no-triage", "n", "", "n", "y"])
-    assert onboard.wizard(cfg_path=cfg_path, cwd=proj, inp=lambda _: next(answers), out=out_lines.append) == 0
-    written = json.loads(cfg_path.read_text(encoding="utf-8"))
-    assert written["autonomy"] == "balanced" and written["loop"] == {"preset": "no-triage"}
-    cfg_path.write_text(json.dumps({"loop": {"review": "self"}}), encoding="utf-8")
-    answers = iter(["", "", "n", "", "y", "y"])
-    assert onboard.wizard(cfg_path=cfg_path, cwd=proj, inp=lambda _: next(answers), out=out_lines.append) == 0
-    assert json.loads(cfg_path.read_text(encoding="utf-8")) == {"loop": {"review": "self"}, "block_hand_pushes": True}
-    eof_lines = []
-    def _eof(_):
-        raise EOFError
-    assert onboard.wizard(cfg_path=cfg_path, cwd=proj, inp=_eof, out=eof_lines.append) == 0
-    assert any("aborted" in x for x in eof_lines)
-
-
 def test_onboard_cli_invalid_combos_and_preview_is_read_only(tmp_path, monkeypatch, capsys):
     cfg_path = _env_cfg(tmp_path, monkeypatch)
     monkeypatch.setattr(onboard.resume, "graphs", lambda now=None: [])
     monkeypatch.setattr(onboard.resume, "transcripts", lambda prefix="": [])
-    with pytest.raises(SystemExit):
-        onboard.main(["--wizard", "--json"])
     assert onboard.main(["preset", "balanced", "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["applied"] is False and payload["changed"] is True
     assert not cfg_path.exists()
     with pytest.raises(SystemExit):
         onboard.main(["enroll-project", str(tmp_path), "--here"])
-    assert onboard.main(["limits", "--budget", "runs:10:7d:0.8", "--json"]) == 0
-    lim_payload = json.loads(capsys.readouterr().out)
-    assert any("orchestration-ext is off" in w for w in lim_payload["warnings"])

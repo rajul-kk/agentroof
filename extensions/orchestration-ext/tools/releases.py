@@ -13,7 +13,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))  # the core tools
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[2] / "tools"))  # the core tools
 
 import stackconfig
 import taskgraph
@@ -78,7 +79,7 @@ def stage(root, target):
     with tempfile.TemporaryDirectory(dir=root) as d:
         candidate = Path(d) / "tools"
         candidate.mkdir()
-        for p in files(SOURCE):
+        for p in [*files(SOURCE), HERE / "release_entry.py"]:
             shutil.copy2(p, candidate)
         before = manifest(candidate)
         run_suite(candidate)

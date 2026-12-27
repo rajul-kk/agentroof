@@ -20,6 +20,7 @@ from pathlib import Path
 
 import eventlog
 import hub
+import stackconfig
 from stackconfig import CFG
 from stalelock import FileLock, write_atomic
 
@@ -220,6 +221,14 @@ def check_attempt(task, attempt):
         raise SystemExit("missing or stale attempt; claim again after expiry")
 
 
+def evidence_state(path, tid, task):
+    """The evidence-ext verdict on a task with `acceptance`; nothing is valid without that extension."""
+    if not stackconfig.ext_tools(stackconfig.EVIDENCE):
+        return "unchecked: evidence-ext is not installed (install.py --modules)"
+    from evidence import validate
+    return validate(path, tid, task)
+
+
 def verified(path, tid, agent, at, attempt):
     """Check a protected task's evidence outside the lock; return the task as checked, to compare under the lock."""
     task = load(path).get(tid, {})
@@ -228,11 +237,10 @@ def verified(path, tid, agent, at, attempt):
     if hub.of(path):
         with locked(path) as held:
             task, at = load(path).get(tid, {}), at or held.now()
-    from evidence import validate
     check_attempt(task, attempt)
     if claim_state(task, at)[:2] != ("live", agent):
         raise SystemExit("wrong owner or expired lease")
-    state = validate(path, tid, task)
+    state = evidence_state(path, tid, task)
     if state != "valid":
         raise SystemExit(f"completion refused: evidence {state}")
     return task

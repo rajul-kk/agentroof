@@ -1,4 +1,4 @@
-"""Restart brief: cold restart, the byte bound, late replies, changed evidence and damaged sources."""
+"""Restart brief: cold restart, the byte bound, late replies and damaged sources."""
 import json
 import os
 import subprocess
@@ -8,12 +8,10 @@ from pathlib import Path
 
 import brief
 import eventlog
-import evidence
 import flags
 import handoffs
 import pytest
 import taskgraph as tg
-from test_evidence import evidence as build_evidence
 
 START = datetime(2026, 12, 14, 9, 0).astimezone()
 
@@ -64,21 +62,6 @@ def test_late_reply_to_an_earlier_attempt_is_labelled_and_receipt_is_separate(gr
     assert rows["r2"]["attempt"] == "current"
     eventlog.emit("handoff-r1", "end", findings=0)
     assert brief.brief(graph, "demo", at=START + timedelta(hours=3))["handoffs"]["r1"]["ended"] is True
-
-
-def test_changed_evidence_shows_stale(graph, tmp_path):
-    tasks = tg.load(graph)
-    tasks["demo"]["acceptance"] = {}
-    tg.save(graph, tasks)
-    attempt = tg.claim(graph, "demo", "a")["attempt"]
-    build_evidence(tmp_path, attempt)
-    tasks = tg.load(graph)
-    tasks["demo"]["acceptance"] = {"manifest": "manifest.json",
-                                   "pin": evidence.digest((tmp_path / "manifest.json").read_bytes())}
-    tg.save(graph, tasks)
-    assert brief.brief(graph, "demo")["evidence"] == "valid"
-    (tmp_path / "helper.py").write_text("changed")
-    assert brief.brief(graph, "demo")["evidence"] == "stale"
 
 
 def test_damaged_sources_become_omissions(graph, tmp_path):

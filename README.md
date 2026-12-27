@@ -36,7 +36,7 @@ Instead of relying on a long chat history that eventually gets summarized or for
 | Starting fresh tomorrow without re-explaining everything | Saves progress, open questions, and next steps in plain text files inside the project folder. |
 | Running two or more assistant sessions on one repo | A shared `tasks.json` tracks dependencies and temporary 4-hour claims so two sessions do not edit the same task at once. The list can be shared between computers through a private git repo. |
 | Inspecting everything without opening a chat | A local dashboard opens on what needs you (answer it there) and what is running now. It runs in your browser, its own app window, or a T3 Code thread. Further in: why each task waits, the plan in waves, the last day's jobs, whether the agents' lessons work, and each git project's code health (import cycles and tangled links, before and after each cleanup pass). Desktop alerts can be turned off; a terminal status works too. |
-| Setting it up without reading every config key | Run automatic environment detection (`detect`) or a step-by-step terminal wizard (`onboard --wizard`) that previews changes before writing anything. |
+| Setting it up without reading every config key | Run automatic environment detection (`detect`), then change settings with `onboard` commands that preview every change before writing it. |
 | Keeping parallel jobs from running out of memory | Optional `jobs` tools queue heavy commands behind shared RAM limits and record each run's actual peak memory. |
 | Seeing every blocker and approval in one place | Optional `orchestration-ext` tools collect open questions, ready user tasks, expired reviews, and budget warnings across opted-in projects. |
 | Preventing skipped checks in long sessions | Small check scripts record that review, cleanup, and doc updates ran, and optional editor hooks block risky commands and incomplete stops. |
@@ -52,8 +52,8 @@ cd ~/.claude-shared-skills
 # 1. Inspect your machine, tools, projects and current settings (read-only)
 python tools/devloop.py detect
 
-# 2. Walk through optional settings interactively (defaults to "no" before writing)
-python tools/devloop.py onboard --wizard
+# 2. Preview a setting, here the autonomy preset (add --apply to write it)
+python tools/devloop.py onboard preset balanced
 
 # 3. Preview skill links and editor hooks without changing anything
 python tools/install.py
@@ -117,7 +117,7 @@ If your coding tool supports plugins:
 ```bash
 claude plugin marketplace add rajul-kk/dev-loop
 claude plugin install devloop@dev-loop        # core workflows, rules and hooks
-claude plugin install jobs@dev-loop           # optional add-ons: jobs, commit-queue, orchestration-ext
+claude plugin install jobs@dev-loop           # optional add-ons: jobs, commit-queue, orchestration-ext, evidence-ext
 ```
 
 - Plugins bundle the Markdown instructions and editor hooks. They do **not** create `~/.devstack.json`, write your local notes file (`LOCAL.md`), configure projects, or start background timers. Run `python tools/install.py --apply` from a clone for those.
@@ -133,7 +133,7 @@ claude plugin install jobs@dev-loop           # optional add-ons: jobs, commit-q
 
 Your machine-wide settings live in **`~/.devstack.json`** (or the file named by `DEVSTACK_CONFIG`). Unknown keys are rejected loudly so typos cannot silently fall back to defaults.
 
-When you run `python tools/devloop.py onboard` in a terminal (or say `use devloop` on an unconfigured machine), it guides you through:
+Say `use devloop` on an unconfigured machine and your assistant walks you through these; each is also a command or a key you can edit:
 
 1. **Autonomy preset** (`"autonomy"` key in `~/.devstack.json`):
    - `supervised` — no automatic stop nudges (`stop_nudges: 0`), idle check at 60 min, no automatic relaunches (`resume_max_per_day: 0`).
@@ -141,9 +141,9 @@ When you run `python tools/devloop.py onboard` in a terminal (or say `use devloo
    - `autonomous` — full nudges (`8`), idle check at 15 min, up to `12` relaunches/day. *(Automatic relaunch still stays off until you explicitly configure `resume_cmd`, because launching sessions uses quota.)*
    Presets preserve any value you already customized unless you pass `--force-preset`.
 2. **Project and assistant enrollment**: add a project folder to your default task list or to `"orchestration"`, or register other assistant threads/reviewers under `"agents"` (`onboard enroll-project`, `onboard enroll-agent`).
-3. **Memory, concurrency, and budget limits**:
+3. **Memory, concurrency, and budget limits** (edit the keys in the file; a bad value is refused when it is read):
    - `"resources"` sets how many `light`, `medium`, and `heavy` jobs can run at once, how much RAM stays free for the OS (`os_reserve_gb`, default `4`), and safety margins (`margin_gb`, `medium_min_free_gb`). `SLOTS_*` environment variables override config for a single run.
-   - `"budgets"` sets warn-only usage limits over rolling windows (for example `runs:10:7d:0.8`). Warnings appear once `orchestration-ext` is enabled for the project.
+   - `"budgets"` sets warn-only usage limits over rolling windows (for example `{"runs": {"limit": 10, "per": "7d", "warn": 0.8}}`). Warnings appear once `orchestration-ext` is enabled for the project.
 4. **Safety toggles**: e.g. `block_hand_pushes` to prevent accidental manual pushes.
 
 ### Choosing your own loop
@@ -168,7 +168,7 @@ take `on` or `off`; `review` takes `panel` (yours plus a second model's, the def
 Lints only, for example, is `onboard loop full --set speed=off --set review=off --set triage=off --set untangle=off --set learn=off
 --set docs=off --set last_review=off --set tests=off`. The dashboard's Machine view
 has the same choices under "Your loop": it shows the exact change first, then writes it when you press "Apply this
-change". The setup wizard (`onboard --wizard`) asks for the preset too; Enter keeps the current loop, custom steps included. The session status shows a `loop:` line whenever the loop
+change". The session status shows a `loop:` line whenever the loop
 is not the full one. Off steps get no receipt and the commit queue stops asking for them. An invalid setting runs the
 full loop. Assistants never change the setting themselves. Registered gates and a task's evidence policy keep every
 step, check and review they require.
@@ -226,6 +226,7 @@ Turn add-ons on or off with `python tools/install.py --modules <comma-list|all|n
 | `jobs` | Shared RAM slots, a heavy-job lock, detached launches with pinned input hashes and measured peak memory (`slots.py`, `dispatch.py`, `launch.py`) | Helpful on laptops or shared machines running parallel jobs. |
 | `commit-queue` | Integrates with an external paced commit/push scheduler; git hooks refuse accidental hand commits/pushes in queued repos (`gitguard.py`) | Only needed if you run a commit scheduler. |
 | `orchestration-ext` | Opt-in per project via `"orchestration"` in `~/.devstack.json`: unified owner inbox (`devloop.py inbox --grouped`), optional notifications with quiet hours, usage budgets, cross-project `ps`, delegated "away" decisions, and staged tool releases with rollback (`releases.py`) | Nothing turns on for a project until you list its absolute folder in `"orchestration"`. |
+| `evidence-ext` | Tasks that can only be marked done with pinned proof (`acceptance` in `tasks.json`), and `devloop.py quality`, which runs the same tests on a commit and on your working tree and compares them | While it is off, a task that asks for proof can't be marked done. |
 
 ## Everyday commands
 
@@ -235,14 +236,14 @@ All tools run through `python tools/devloop.py`:
 |---|---|
 | `devloop.py status [--tasks <file>] [--json]` | Show flags, ready/running tasks, jobs, RAM/disk, services, handoffs, memory/skill checks, and learning summary. |
 | `devloop.py detect [--roots DIR ...] [--json]` | Read-only scan of config, machine resources, installed tools, projects, and active sessions. |
-| `devloop.py onboard [--wizard \| status \| preset \| loop \| limits \| enroll-agent \| enroll-project \| rollback]` | Preview-first setup and configuration management. |
+| `devloop.py onboard [status \| preset \| loop \| enroll-agent \| enroll-project \| rollback]` | Preview-first setup and configuration management. |
 | `devloop.py dashboard [--port 8765] [--no-open \| --app \| --once \| --shortcut]` | Start the local web UI (`127.0.0.1`), open it as an app window, print one JSON snapshot, or add a Start menu entry. |
 | `devloop.py plan \| next \| claim \| renew \| release \| done` | Task-graph operations on the nearest `tasks.json` above the current directory. |
 | `devloop.py pause \| unpause \| flags` | Owner-only standing flags with scope and optional expiry. |
 | `devloop.py agents \| handoffs \| services \| tick \| brief \| receipts \| learn \| slots \| queue \| launch` | Direct access to each core helper tool. |
 | `devloop.py inbox [--grouped] [--json] \| ps \| usage \| away \| back \| releases` | Extension commands (available only where `orchestration-ext` is enabled). |
 
-Full per-tool reference: [tools/README.md](tools/README.md) and [extensions/orchestration-ext/tools/README.md](extensions/orchestration-ext/tools/README.md).
+Full per-tool reference: [tools/README.md](tools/README.md), [extensions/orchestration-ext/tools/README.md](extensions/orchestration-ext/tools/README.md) and [extensions/evidence-ext/tools/README.md](extensions/evidence-ext/tools/README.md).
 Control-flow and recovery map: [extensions/orchestration-ext/tools/architecture.md](extensions/orchestration-ext/tools/architecture.md).
 
 ## What is checked automatically
@@ -271,6 +272,7 @@ These guards catch honest mistakes, not deliberate bypasses.
 | `core/` | Core Markdown skills (`devloop`, `review-round`, `orchestration`, `gate`, `handoff`, `pr`, `explain`). |
 | `modules/` | Optional add-on skills (`jobs`, `commit-queue`). |
 | `extensions/orchestration-ext/` | Opt-in multi-project extension (skill, tools, tests, control-flow doc). |
+| `extensions/evidence-ext/` | Opt-in proof-before-done extension (skill, tools, tests). |
 | `tools/` | Standard-library Python CLI tools and unit tests (`test_*.py`). |
 | `lints/` | 91 starter lessons (code and architecture) copied only into an empty notes folder. |
 | `studies/` | Pre-registered evaluations testing `dev-loop`'s own claims. |

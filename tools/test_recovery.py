@@ -10,7 +10,6 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import dispatch
-import evidence
 import pytest
 import resumestate
 import slots
@@ -76,7 +75,7 @@ def test_claim_transitions_match_the_spec_for_every_two_step_script(tmp_path, mo
     held = tg.locked      # an unentered lock: not shared, clock from tg.now
     monkeypatch.setattr(tg, "locked", lambda path: contextlib.nullcontext(held(path)))
     monkeypatch.setattr(tg.eventlog, "emit", lambda *a, **k: None)
-    monkeypatch.setattr(evidence, "validate", lambda *a: "valid")   # refusals here come from ownership alone
+    monkeypatch.setattr(tg, "evidence_state", lambda *a: "valid")   # refusals here come from ownership alone
     path = tmp_path / "tasks.json"
     scripts = [s for s in itertools.product(STEPS, repeat=2) if s[0][2] <= s[1][2]]
     breaks = {s: b for s in scripts if (b := run(path, protected, s))}
@@ -176,3 +175,59 @@ def test_a_delayed_reservation_is_stamped_when_it_commits(tmp_path, monkeypatch)
     with pytest.raises(OSError):
         resumestate.reserve("b", "g", None, 2, 30)
     assert json.loads(store["doc"])["launches"] == []             # a failed reservation leaves nothing behind
+
+
+def test_lock_waits_out_a_windows_delete_pending_lock(tmp_path, monkeypatch):
+    import os
+    from types import SimpleNamespace
+
+    import stalelock
+    calls = []
+
+    def race(path):
+        calls.append(1)
+        if len(calls) == 1:
+            raise PermissionError('delete pending')
+        return open(path, 'a+')
+    monkeypatch.setattr(stalelock, 'try_lock', race)
+    monkeypatch.setattr(stalelock, 'os', SimpleNamespace(**dict(vars(os), name='nt')))
+    with tg.locked(tmp_path / 'ledger'):
+        assert len(calls) == 2
+
+
+def test_a_protected_done_suspended_past_its_lease_is_undone(tmp_path, monkeypatch):
+    monkeypatch.setattr(tg.eventlog, 'emit', lambda *_a, **_k: None)
+    monkeypatch.setattr(tg, 'evidence_state', lambda *_a: 'valid')
+    graph = tmp_path / 'tasks.json'
+    tg.save(graph, {'demo': {'status': 'todo', 'acceptance': {'manifest': 'm.json', 'pin': 'p'}}})
+    start = tg.now().replace(microsecond=0)
+    attempt = tg.claim(graph, 'demo', 'a', hours=1, at=start)['attempt']
+    for lands, undone in ((3600, True), (3599, False)):     # checked live, then the write lands at or before expiry
+        clock = iter([start, start, start, start + timedelta(seconds=lands)])   # live up to the write itself
+        monkeypatch.setattr(tg, 'now', lambda: next(clock))
+        if undone:
+            with pytest.raises(SystemExit, match='lease expired before'):
+                tg.finish(graph, 'demo', 'done', 'a', attempt=attempt)
+            assert tg.load(graph)['demo']['status'] == 'running' and tg.load(graph)['demo']['claim']['attempt'] == attempt
+        else:
+            tg.finish(graph, 'demo', 'done', 'a', attempt=attempt)
+            assert tg.load(graph)['demo']['status'] == 'done'
+    tg.save(graph, {'demo': {'status': 'todo', 'acceptance': {'manifest': 'm.json', 'pin': 'p'}}})
+    attempt = tg.claim(graph, 'demo', 'a', hours=1, at=start)['attempt']
+    clock = iter([start, start, start + timedelta(seconds=3600)])   # expired before the write: never published
+    monkeypatch.setattr(tg, 'now', lambda: next(clock))
+    saves = []
+    monkeypatch.setattr(tg, 'save', lambda *a: saves.append(a))
+    with pytest.raises(SystemExit, match='lease expired; claim again'):
+        tg.finish(graph, 'demo', 'done', 'a', attempt=attempt)
+    assert saves == []
+
+
+def test_a_protected_task_is_never_done_while_the_evidence_extension_is_off(tmp_path, monkeypatch):
+    monkeypatch.setitem(tg.CFG, "modules", [])
+    path = tmp_path / "tasks.json"
+    tg.save(path, {"t": {"status": "todo", "acceptance": {"manifest": "m.json", "pin": "p"}}})
+    attempt = tg.claim(path, "t", "a")["attempt"]
+    with pytest.raises(SystemExit, match="evidence unchecked: evidence-ext is not installed"):
+        tg.finish(path, "t", "done", "a", attempt=attempt)
+    assert tg.load(path)["t"]["status"] == "running"
