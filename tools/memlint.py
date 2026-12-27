@@ -99,16 +99,16 @@ def lint_entries(shared=SHARED, files=None):
 
 
 def shape(shared=SHARED):
-    """(problems in four-part architecture lints, ids of those still in free text)."""
+    """(lints over the word limit or missing one of their four parts, ids of those still in free text)."""
     bad, old = [], []
-    for i, title, _, _, body in lint_entries(shared, [f for f in [shared / "architecture-lints.md"] if f.exists()]):
+    for i, title, _, _, body in lint_entries(shared):
         parts = {k: v.strip(" -") for k, v in re.findall(rf"\*\*({'|'.join(PARTS)}):\*\*(.*?)(?=\*\*[^*]+:\*\*|$)", body)}
+        if (n := len(f"{title} {body}".split())) > MAX_WORDS:
+            bad.append(f"{i} has {n} words, over {MAX_WORDS}: shorten it and keep the old text in history/")
         if not parts:
             old.append(i)
             continue
         bad += [f"{i} has no '{p}' part" for p in PARTS if not parts.get(p)]
-        if (n := len(f"{title} {body}".split())) > MAX_WORDS:
-            bad.append(f"{i} has {n} words, over {MAX_WORDS}: move its history to architecture-lints-notes.md")
     return bad, old
 
 
@@ -271,7 +271,7 @@ def main():
         return
     if cmd == "shape":
         bad, old = shape()
-        print("\n".join([*bad, f"{len(old)} architecture lints are not in the four-part form yet: {', '.join(old)}"]))
+        print("\n".join([*bad, f"{len(old)} lints are not in the four-part form yet: {', '.join(old)}"]))
         sys.exit(1 if bad else 0)
     if cmd == "checked":
         gaps = registration_gaps(args[0])

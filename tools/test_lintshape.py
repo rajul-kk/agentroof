@@ -1,4 +1,4 @@
-"""Architecture lints keep their four parts, and a new registration names the lints it was checked against."""
+"""Lints stay short and keep their four parts, and a new registration names the lints it was checked against."""
 import memlint
 import pytest
 
@@ -17,7 +17,7 @@ def shared(tmp_path):
 
 
 def test_a_four_part_lint_passes_and_an_old_one_is_only_counted(shared):
-    assert memlint.shape(shared) == ([], ["A6"])
+    assert memlint.shape(shared) == ([], ["L23", "A6"])
 
 
 @pytest.mark.parametrize(("old", "new", "said"), [
@@ -30,6 +30,13 @@ def test_a_missing_empty_or_overlong_part_is_named(shared, old, new, said):
     f = shared / "architecture-lints.md"
     f.write_text(f.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
     assert len(found := memlint.shape(shared)[0]) == 1 and said in found[0]
+
+
+@pytest.mark.parametrize(("words", "problems"), [(120, 0), (121, 1)])
+def test_the_word_limit_covers_code_lints_and_free_text(shared, words, problems):
+    f = shared / "code-lints-jobs.md"
+    f.write_text("- **L24 Short title.** " + "word " * (words - 2) + "\n", encoding="utf-8")
+    assert [x.split(":")[0] for x in memlint.shape(shared)[0]] == ["L24 has 121 words, over 120"] * problems
 
 
 @pytest.mark.parametrize("text", [

@@ -268,8 +268,9 @@ ranges ("L1-Lnn", "A1-Ann") that don't match the lint files, repeated lint ids, 
 likely duplicates and tool-named lints without "Enforced by"; `retire` moves one to `lints-retired.md`.
 `lints --for <files>` ranks lints by the words they share with the files, each weighted by how few lints use it, and
 puts first any lint that names one of the files; it prints the top 15 with the shared words.
-`shape` checks the architecture lints written in four parts (`**Applies when:**`, `**Check:**`, `**Catches:**`,
-`**Not:**`; at most 120 words, history goes to `architecture-lints-notes.md`) and lists the ones still in free text.
+`shape` finds any lint over 120 words (its old text goes in the memory folder's `history/`) and any lint written in four
+parts (`**Applies when:**`, `**Check:**`, `**Catches:**`, `**Not:**`) that lacks one, and lists the ones still in free
+text. The plain check includes it, so it also runs after each memory edit and in the status block.
 `checked <registration.md>` fails unless the file, or a `draft*.md` beside it, has a "Lints checked" part naming lints
 that exist, with a reason for each. It can't tell a good reason from a poor one; the reviewer does.
 
