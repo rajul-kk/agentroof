@@ -34,7 +34,7 @@ Instead of relying on a long chat history that eventually gets summarized or for
 | Problem | How `dev-loop` helps |
 |---|---|
 | Starting fresh tomorrow without re-explaining everything | Saves progress, open questions, and next steps in plain text files inside the project folder. |
-| Running two or more assistant sessions on one repo | A shared `tasks.json` tracks dependencies and temporary 4-hour claims so two sessions do not edit the same task at once. |
+| Running two or more assistant sessions on one repo | A shared `tasks.json` tracks dependencies and temporary 4-hour claims so two sessions do not edit the same task at once. The list can be shared between computers through a private git repo. |
 | Inspecting everything without opening a chat | A local dashboard opens on what needs you (answer it there) and what is running now. It runs in your browser, its own app window, or a T3 Code thread. Further in: why each task waits, the plan in waves, the last day's jobs, whether the agents' lessons work, and each git project's code health (import cycles and tangled links, before and after each cleanup pass). Desktop alerts can be turned off; a terminal status works too. |
 | Setting it up without reading every config key | Run automatic environment detection (`detect`) or a step-by-step terminal wizard (`onboard --wizard`) that previews changes before writing anything. |
 | Keeping parallel jobs from running out of memory | Optional `jobs` tools queue heavy commands behind shared RAM limits and record each run's actual peak memory. |

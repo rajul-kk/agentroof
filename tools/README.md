@@ -16,6 +16,7 @@ the behaviour.
 | `loop.py` | one status call: the project's standing rules (`Standing:` rows of `decisions.md`) and loose ends (branches of the last 7 days not merged into HEAD, other worktrees with uncommitted changes; at most 5), tasks, jobs, machine, commit timer, watches, memory drift, usage warnings (extension) |
 | `ps.py` (extension) | one table of what runs: sessions and their claims, agents, open handoffs, jobs in slots, services |
 | `taskgraph.py` | task graph: order, claims, waves, ambitions |
+| `hub.py` | the git side of a task list several computers share (used by `taskgraph.py`) |
 | `evidence.py` | acceptance evidence: verifies a protected task's pinned manifest or build report for its attempt |
 | `brief.py` | a read-only restart brief for one task (`devloop.py brief <tasks.json> <task>`): claim, lease, pause, evidence state, its goals.md section, decisions.md ids, the newest three context.md lines and its handoffs (each labelled current or earlier attempt by send time against the claim's start, with the recipient's end event, searched in the current and rotated event logs, shown apart from the reply and triage state); one JSON line of at most 1,024 bytes: long lines and the pause reason are cut, then the oldest list entries and the largest fields are dropped, each named under `omitted` |
 | `slots.py` | job slots with a RAM budget |
@@ -72,6 +73,24 @@ Status is `todo`, `running`, `done` or `dropped`; `deps`, `serves` and `uses` ar
   toolchain, and to its `run_id` when the manifest or a record names one; numbers are parsed as exact decimals and the claim compared exactly within its tolerance. The graph and pins are trusted: this
   catches stale or mismatched evidence, not a writer who controls both pin and evidence. Tasks without
   `acceptance` keep the old rules.
+- **Starting a list:** `taskgraph.py <tasks.json> add <id> <what>` adds a todo task and creates the file when there is none.
+- **Shared list:** for agents on several computers. `share <url> [branch]` puts the list in a git repo beside the project's
+  branch and records `hub: {url, branch}` in it; `join <url> [branch]` in a clone on another computer starts from it. Every verb then
+  reads the shared copy first and writes there before here, only if nobody changed it in between (one ref,
+  `refs/devloop/<branch>`, pushed with a lease); a lost race is retried from a fresh read. So:
+  - claims need finished deps, and `renew`, `release`, `drop` and `done` need the attempt id, as with `acceptance`; `start` is refused;
+  - expiry is read off the host's clock, never the computer's, so the address must be `https` (a repo in a local folder uses this computer's);
+  - edits made by hand here block the verbs until `send` shares them; an entry also changed there, or a claim or status, is refused;
+  - offline, reads show the last copy with a warning and writes are refused.
+  Leave `tasks.json` untracked. The hooks and the status block read this computer's copy. Use a private repo: the list goes with its history.
+  In a repo with a commit queue the push hook refuses agents' pushes, so sharing doesn't work there.
+- **Landing:** `land <id> <agent> <attempt> [worktree]` is the one way into a shared branch. It merges the newest branch in,
+  pushes that commit as `work/<id>-<first 8 of the attempt>`, waits for the repo to accept it (20 minutes at most), and moves the branch and marks the task done in one push.
+  A conflict, a failed check or a lost claim stops it with the branch unchanged. A plain `done` is for tasks with no code.
+  The check itself is the repo's: a workflow that runs the tests on `work/**`, then a ruleset on the branch that requires it,
+  blocks force pushes and deletion, and lets no one bypass it (push the branch before adding the ruleset). `share` and `join` say when GitHub
+  shows no such rule. Anyone with admin rights on the repo can still change the ruleset.
+- **The rules** of both are in `shared_tasks.tla`; its header has the command that checks every reachable state.
 - **Order and parallelism:** `deps` chain tasks; `uses` lists what a task holds while running (`heavy`,
   `slot:medium`, `reviewer`, `file:<path>`). `plan [aid]` prints waves (wave 1 can start now; running tasks sit in
   wave 1), "free now" (wave-1 tasks that are todo and unclaimed), and tasks in one wave that share a resource and
