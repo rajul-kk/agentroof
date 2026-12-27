@@ -44,7 +44,7 @@ import stackconfig
 import taskgraph
 from dashboard_page import ICON, PAGE
 
-CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; "
+CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; "
        "img-src 'self'; manifest-src 'self'; frame-ancestors 'none'")
 HOSTS = ("127.0.0.1", "localhost")
 MANIFEST = {"name": "dev-loop", "short_name": "dev-loop", "id": "/", "start_url": "/", "display": "standalone",
@@ -244,7 +244,7 @@ def code_health(path, cache, events):
         head = codegraph.git(path, "rev-parse", "--verify", "HEAD").strip()
     except subprocess.CalledProcessError:                   # no commit yet
         return None
-    key = (head, tuple((f, s.st_mtime_ns, s.st_size) for f in codegraph.py_files(path) for s in [(path / f).stat()]))
+    key = (head, codegraph.stamp(path))
     if cache.get(path, (None,))[0] != key:
         cache[path] = (key, codegraph.counts(path))
     passes = [{"t": r["t"], **r["graph"]} for r in eventlog.tail(0, receipts.LOG, tail_bytes=1 << 22)
@@ -386,9 +386,9 @@ class State:
             return f.read_text(encoding="utf-8", errors="replace").splitlines() if f.is_file() else []
         return {"handoff": lines("handoff.md"), "log": lines("context.md")[-60:], "decisions": lines("decisions.md")[-40:]}
 
-    def graph(self, project, file=None, against=None):
-        """The import graph of one listed project, drawn when asked for."""
-        return graphview.draw(self.listed(project), file, against)
+    def graph(self, project, at=None, against=None):
+        """What to draw of one listed project's import graph, when asked for."""
+        return graphview.view(self.listed(project), at, against)
 
     def trail(self, project, tid):
         """Every record that names task `tid` of one listed project: its events, decisions, log lines and commits."""
@@ -547,9 +547,11 @@ def make_handler(state, token=None):
                 if url.path == "/api/notes":
                     return self._json(200, state.notes(qs.get("project")))
                 if url.path == "/api/graph":
-                    return self._json(200, state.graph(qs.get("project"), qs.get("file"), qs.get("against")))
+                    return self._json(200, state.graph(qs.get("project"), qs.get("at"), qs.get("against")))
                 if url.path == "/api/trail":
                     return self._json(200, state.trail(qs.get("project"), qs.get("task")))
+                if url.path in ("/graph.js", "/elk.bundled.js"):
+                    return self._send(200, "text/javascript; charset=utf-8", (graphview.HERE / url.path[1:]).read_text(encoding="utf-8"))
                 if url.path == "/manifest.webmanifest":
                     return self._send(200, "application/manifest+json", json.dumps(MANIFEST))
                 if url.path == "/icon.svg":

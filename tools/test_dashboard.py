@@ -221,10 +221,14 @@ def test_dashboard_draws_the_import_graph_on_request(graph, get):
     subprocess.run(["git", "init", "-q", project], check=True)
     (graph.parent / "a.py").write_text("import b\n")
     (graph.parent / "b.py").write_text("")
-    got = json.loads(get(f"/api/graph?project={project}&file=a.py&against=")[2])
-    assert "a.py imports b.py" in got["svg"] and got["files"] == ["a.py", "b.py"]
+    got = json.loads(get(f"/api/graph?project={project}&at=a.py&against=")[2])
+    assert got["links"] == [{"from": "a.py", "to": "b.py", "kind": "same", "n": 1}] and got["places"] == ["a.py", "b.py"]
     assert get(f"/api/graph?project={project}&against=nope")[0] == 400 and get("/api/graph?project=/etc")[0] == 400
     assert ".graph rect" in get("/")[2]
+    assert "script-src 'self'" in get("/")[1]["Content-Security-Policy"]
+    for name in ("graph.js", "elk.bundled.js"):
+        code, headers, body = get("/" + name)
+        assert code == 200 and headers["Content-Type"].startswith("text/javascript") and "ELK" in body
 
 
 def test_dashboard_quiet_switch_turns_every_alert_off_and_on(get):

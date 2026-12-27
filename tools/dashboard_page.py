@@ -331,27 +331,32 @@ function projectView(p){
     ui.tab==='tasks'?tasksTab(p):ui.tab==='plan'?planTab(p):ui.tab==='goals'?goalsTab(p):ui.tab==='tidy'?h('div.rows',{style:'margin-top:18px'},p.upkeep.map(u=>flat('waiting',u))):ui.tab==='code'?codeTab(p):notesTab(p),
   ];
 }
+const loads={},load=src=>loads[src]=loads[src]||new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{delete loads[src];no(new Error('could not load '+src));};document.head.append(s);});
 async function drawGraph(p){
   const g=graphs[p.path],against=g.against;
   if(g.busy)return;
   g.busy=true;render(true);
   try{
-    const q=new URLSearchParams({project:p.path,file:g.file,against:g.against}),r=await fetch('/api/graph?'+q),j=await r.json();
-    Object.assign(g,r.ok?{...j,error:'',drawn:against}:{svg:'',note:'',error:j.error});
-  }catch(e){g.error=e.message;}
+    const q=new URLSearchParams({project:p.path,at:g.at,against:g.against}),r=await fetch('/api/graph?'+q),j=await r.json();
+    if(!r.ok)throw new Error(j.error);
+    await load('/elk.bundled.js');await load('/graph.js');
+    Object.assign(g,{svg:await graphSvg(j),note:j.note,places:j.places,error:'',drawn:against});
+  }catch(e){Object.assign(g,{svg:'',note:'',error:e.message});}
+  const held=document.activeElement!==document.body;
   g.busy=false;render(true);
+  if(held&&document.activeElement===document.body)document.querySelector('[data-k="graph:at"]')?.focus({preventScroll:true});
 }
 function graphBox(p){
-  const g=graphs[p.path]=graphs[p.path]||{file:'',against:'',files:[]},go=()=>drawGraph(p);
+  const g=graphs[p.path]=graphs[p.path]||{at:'',against:'',places:[]},go=()=>drawGraph(p);
   const field=(k,label,list)=>h('input',{type:'text','aria-label':label,placeholder:label,list,value:g[k],'data-k':'graph:'+k,on:{input:e=>{g[k]=e.target.value.trim();},keydown:e=>{if(e.key==='Enter')go();}}});
-  const pick=e=>{const a=e.target.closest('[data-file]');if(a&&(e.type==='click'||e.key==='Enter'||e.key===' ')){e.preventDefault();g.file=a.dataset.file;go();}};
+  const pick=e=>{const a=e.target.closest('[data-at]');if(a&&!g.busy&&(e.type==='click'||e.key==='Enter'||e.key===' ')){e.preventDefault();g.at=a.dataset.at;go();}};
   const pic=h('div.scroll',{on:{click:pick,keydown:pick}});
   pic.innerHTML=g.svg||'';
-  for(const a of pic.querySelectorAll('[data-file]'))a.dataset.k='box:'+a.dataset.file;
+  for(const a of pic.querySelectorAll('[data-at]')){a.dataset.k='box:'+a.dataset.at;a.tabIndex=0;a.style.cursor='pointer';a.setAttribute('role','button');a.setAttribute('aria-label',a.dataset.at);}
   return [h('h2',{},'Import graph'),
-    h('p.dim',{},'An arrow runs from a file to one it imports. Red: part of a loop. Leave both fields empty for the whole project, or choose a box to see one file.'),
-    h('div.answer',{},field('file','One file, e.g. src/model.py','graph-files'),field('against','What changed since, e.g. HEAD~5'),h('button.act',{'data-k':'graph:go',on:{click:go}},g.busy?'Drawing':'Draw')),
-    h('datalist',{id:'graph-files'},g.files.map(f=>h('option',{value:f}))),
+    h('p.dim',{},'An arrow runs from a module or file to one it imports. Red: part of a loop. Choose a box to look inside it; clear the fields for the whole project.'),
+    h('div.answer',{},field('at','A module, folder or file','graph-places'),field('against','What changed since, e.g. HEAD~5'),h('button.act',{'data-k':'graph:go',on:{click:go}},g.busy?'Drawing':'Draw')),
+    h('datalist',{id:'graph-places'},g.places.map(f=>h('option',{value:f}))),
     g.error?h('p.you',{},g.error):g.note?h('p.dim',{},g.note):null,
     g.svg&&g.drawn?h('p.dim',{},'Green: new. Dashed red: removed.'):null,pic];
 }
