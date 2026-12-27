@@ -11,6 +11,7 @@ import sys
 import tarfile
 import tempfile
 from collections import Counter
+from contextlib import contextmanager
 from itertools import combinations
 from pathlib import Path
 
@@ -34,6 +35,8 @@ def statements(node, phase="eager"):
     for child in ast.iter_child_nodes(node):
         if isinstance(child, (ast.Import, ast.ImportFrom)):
             yield child, phase
+        elif isinstance(child, ast.expr):          # most of a tree, and never holds an import
+            continue
         elif isinstance(child, ast.If) and ast.unparse(child.test) in ("TYPE_CHECKING", "typing.TYPE_CHECKING"):
             yield from statements(ast.Module(body=child.body), "type")
             yield from statements(ast.Module(body=child.orelse), phase)
@@ -204,9 +207,22 @@ def py_files(top):
     return sorted(f for f in set(listed) if f and (Path(top) / f).is_file())
 
 
-def counts(repo, ref=None):
-    """How many files, imports and links of each kind the repo's Python files have at `ref`, or in the working tree."""
-    top = Path(git(repo, "rev-parse", "--show-toplevel").strip())
+def commit(repo, name):
+    """The commit a branch, tag or id stands for."""
+    try:
+        return git(repo, "rev-parse", "--verify", "--quiet", "--end-of-options", name + "^{commit}").strip()
+    except subprocess.CalledProcessError:
+        raise ValueError(f"no commit {name}") from None
+
+
+def top_of(repo):
+    return Path(git(repo, "rev-parse", "--show-toplevel").strip())
+
+
+@contextmanager
+def checkout(repo, ref=None):
+    """A copy of the repo's Python files at `ref`, or of the working tree's."""
+    top = top_of(repo)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         tree = Path(tmp) / top.name                            # same folder name: a root package keeps its import name
         tree.mkdir()
@@ -219,7 +235,13 @@ def counts(repo, ref=None):
             for f in py_files(top):
                 (tree / f).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(top / f, tree / f)
-        r = analyse(top, tree=tree)
+        yield tree
+
+
+def counts(repo, ref=None):
+    """How many files, imports and links of each kind the repo's Python files have at `ref`, or in the working tree."""
+    with checkout(repo, ref) as tree:
+        r = analyse(top_of(repo), tree=tree)
     return {"files": r["files"], "edges": len(r["edges"]), **{k: len(r[k]) for k in COUNTED}}
 
 
