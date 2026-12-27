@@ -302,7 +302,8 @@ def usage_section(a):
 
 def resume_section():
     import resume
-    return [f"{s} ({p.parent.name}) idle {i} min, {w}" for p in resume.graphs() for s, _, i, w in resume.due(p)]
+    files = None if resume.adapter() else resume.transcripts()    # one listing: the session hook has 20 s in all
+    return [f"{s} ({p.parent.name}) idle {i} min, {w}" for p in resume.graphs() for s, _, i, w in resume.due(p, files=files)]
 
 
 def learning_section(scan=True):

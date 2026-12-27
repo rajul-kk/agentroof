@@ -57,7 +57,7 @@ def identity(tr):
     """Full session id, last working directory and account for an activity file."""
     if source := adapter():
         return source.identity(tr)
-    cwd = next((e["cwd"] for e in reversed(eventlog.tail(50, tr, 1 << 18)) if e.get("cwd")), None)
+    cwd = next((e["cwd"] for n in (5, 50) for e in reversed(eventlog.tail(n, tr, 1 << 18)) if e.get("cwd")), None)
     return tr.stem, cwd, str(tr.parents[2])
 
 
@@ -65,8 +65,9 @@ def is_running(tr, running):
     return (identity(tr)[0] if adapter() else tr.stem) in running
 
 
-def transcript(sid8):
-    found = transcripts(sid8)
+def transcript(sid8, files=None):
+    """The newest transcript of a session, looked up in `files` when the caller has listed them all."""
+    found = transcripts(sid8) if files is None else [p for p in files if p.name.startswith(sid8)]
     return max(found, key=lambda p: p.stat().st_mtime, default=None)
 
 
@@ -122,7 +123,7 @@ def windows_cmdlines():
     return "\n".join(out)
 
 
-def due(path, now=None, idle_min=None):
+def due(path, now=None, idle_min=None, files=None):
     """[(sid8, transcript, idle minutes, why)] for sessions with work left, idle past resume_idle_min, not parked
     and not still running (a session quiet while it waits on a job would get a second copy)."""
     now, idle_min = now or datetime.now(), idle_min or CFG["resume_idle_min"]
@@ -133,7 +134,7 @@ def due(path, now=None, idle_min=None):
     out, running = [], None
     for sid8 in sorted({a.rsplit(":", 1)[-1] for a in agents if ":" in a}):
         left = hooks.work_left(tasks, sid8)
-        tr = transcript(sid8)
+        tr = transcript(sid8, files)
         if not left or not (left[0] or left[1]) or tr is None:
             continue
         idle = (now.timestamp() - tr.stat().st_mtime) / 60
