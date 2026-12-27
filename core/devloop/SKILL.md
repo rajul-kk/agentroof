@@ -27,7 +27,10 @@ the one that governs a step before acting, and before reporting done check the w
 1. Read the status block. After a reboot, `devloop.py tick` restarts what `services` lists; restart any other
    scheduler and relaunch dead jobs (`commit-queue`, `jobs`, whichever are installed); log it in `context.md`.
 2. Resuming: read `handoff.md` first if it exists (`handoff`) and check its jobs, files and next action against
-   reality; the records below win where they disagree. Then `goals.md`, `ambitions.md`, the `context.md` tail,
+   reality; the records below win where they disagree. The status block's `loose ends` are unmerged branches and
+   uncommitted worktrees. For one that touches my goal, check who holds it (claims, `handoffs list`, a session still
+   running, its age). Nobody: read its diff from here and use it before giving that work out again. Somebody, or in doubt: leave it
+   alone and don't start the same work. Never edit or reset another worktree. Then `goals.md`, `ambitions.md`, the `context.md` tail,
    `tasks.json` (`taskgraph.py <tasks.json> next|blocked|check`) and the project files LOCAL names.
 3. Before a todo goal, grep `context.md`, `context-archive.md`, `decisions.md`, the repo and its history (and the
    commit queue, if installed) for its number and keywords; finish what exists instead of redoing it.
@@ -134,7 +137,7 @@ guard or test that something still relies on (Ponytail, below).
 | `tasks.json`, `goals.md`, `ambitions.md` | status and order; goal prose; long-term aims | Goals, above |
 | `context.md` | the log: 3-5 lines per commit, a line per job launch, failure, relaunch or finish (what, where, expected end, next action) | checked against reality before any status report |
 | `context-archive.md` | older log entries | past about 400 lines, move all but the newest 100 lines of `context.md` to the end of the archive, leaving one line saying so; first copy anything still open into `goals.md`, `decisions.md` or `handoff.md` |
-| `decisions.md` | one row per decision: id (D1..), date, who (owner words quoted), decision, why, evidence, supersedes | a row for each owner decision, re-plan, reverted approach or choice a later session could undo by mistake; never edit a row, supersede it |
+| `decisions.md` | one row per decision: id (D1..), date, who (owner words quoted), decision, why, evidence, supersedes | a row for each owner decision, re-plan, reverted approach or choice a later session could undo by mistake; never edit a row, supersede it. **A rule that also covers later work** gets its own row, `Standing: <the owner's rule>`, also when nothing falls under it yet: never `not needed yet`. The status block shows it to every session until a row supersedes it. Quote it in each brief it touches; the first change under it adds a test that finds every case by itself (all commands, not a list), named under evidence by a superseding `Standing:` row. A change that breaks one is not done, and only the owner lifts one |
 | `handoff.md` | the current state for the next session | `handoff` |
 
 Back up a ledger before a large edit (`<file>.bak-<date><tag>`).

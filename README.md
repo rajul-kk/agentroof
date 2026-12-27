@@ -185,7 +185,7 @@ Each project using `dev-loop` keeps a small set of untracked files so sessions s
 | `goals.md` | Short-term work (1–2 days): one heading per task tagged `[task: <id>]`, saying what "done" looks like. |
 | `ambitions.md` | Longer-term goals that individual tasks serve, with a current confidence note. |
 | `context.md` | Short running log of what happened, what launched, what failed, and what finished. |
-| `decisions.md` | Append-only table of choices (who decided, why, evidence, and what a new row replaces) so later sessions do not undo them. |
+| `decisions.md` | Append-only table of choices (who decided, why, evidence, and what a new row replaces) so later sessions do not undo them. A `Standing:` row also covers later work and is shown to every new session. |
 | `handoff.md` | A concise brief for the next session: current goal, open questions for you (lines starting with `Owner: `), running jobs, and the next action. |
 
 To keep machine-specific details out of the shared instructions, your copy of **`LOCAL.md`** (created from `LOCAL.example.md`, gitignored) holds your local paths, repos, test commands, machine limits, and personal rules.
