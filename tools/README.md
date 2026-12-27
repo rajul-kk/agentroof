@@ -43,6 +43,7 @@ the behaviour.
 | `onboard.py` | environment detection, autonomy presets, enrollment, resource/budget planning, terminal wizard and rollback |
 | `dashboard.py`, `dashboard_page.py` | local web dashboard (`127.0.0.1`): what needs the owner (with answers to open questions), running work, each project's tasks, plan and notes, the machine, job timeline, learning trend and desktop alerts |
 | `mcp_server.py` | MCP server whose one tool shows that dashboard inside a chat |
+| `proc.py` | starts a program detached or measured for peak RAM, and finds Git's `bash` on Windows |
 | `stalelock.py`, `container_done.py` | helpers |
 
 The tools marked (extension) are in `extensions/orchestration-ext/tools/`, documented in its [README](../extensions/orchestration-ext/tools/README.md); they work only where that extension is on.
@@ -409,7 +410,7 @@ Each side runs once to warm up, then `--repeats` times (default 7, at least 5) t
 change is the median difference between the two runs of a round, so a busy spell that slows both cancels out, and
 counts only beyond three standard errors plus 1% of the baseline (resampled from 167 timed pairs of identical code: a
 wrong `faster` in 0.4% of comparisons at 7 repeats, 0.8% at 5). Time is wall time, start-up
-included; memory is the whole process tree on Windows and the largest process elsewhere (`launch.run_measured`).
+included; memory is the whole process tree on Windows and the largest process elsewhere (`proc.run_measured`).
 
 | Verdict | Meaning |
 |---|---|
@@ -553,6 +554,6 @@ an answer typed there goes to the thread as a message instead of to the records.
 `stackconfig` reads `~/.devstack.json` (or `$DEVSTACK_CONFIG`) over defaults under the home folder; values of the wrong type (except `loop`, which falls back to the full loop) and unknown keys
 are an error, so a typo can't fall back to a default silently. `loop_steps` resolves the owner's `loop` (a preset
 from `LOOP_PRESETS` plus step overrides) over the full loop; an invalid value gets the full loop, and `strict`
-raises instead (onboarding's check). `agents for triage` returns no one while `triage` is off. `stalelock` holds OS file locks (`taskgraph.locked`, services) and,
+raises instead (onboarding's check). `agents for triage` returns no one while `triage` is off. `stalelock` holds OS file locks (`FileLock`, which `taskgraph.locked` extends for shared graphs), atomic writes and,
 for the slot directories, renames a stale lock to a unique name before deleting it, so only one waiter wins, and puts it back
 if a live holder took it meanwhile.
