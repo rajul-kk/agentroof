@@ -1,13 +1,9 @@
-"""Environment detection, autonomy presets, enrollment, resource controls and onboarding wizard.
+"""Environment detection, autonomy presets, the loop, enrollment and rollback.
 
-CLI: python onboard.py [--wizard]
-     | status [--json]
+CLI: python onboard.py [status [--json]]
      | detect [--roots DIR ...] [--max-depth N] [--json]
      | preset <supervised|balanced|autonomous> [--force-preset] [--apply] [--json]
      | loop <full|no-triage> [--set STEP=VALUE]... [--apply] [--json]
-     | limits [--os-reserve GB] [--margin GB] [--medium-min-free GB]
-              [--light N] [--medium N] [--heavy N]
-              [--budget NAME:LIMIT:PER[:WARN]]... [--remove-budget NAME]... [--apply] [--json]
      | enroll-agent <name> --roles r1,r2 [--channel STR] [--apply] [--json]
      | unenroll-agent <name> [--apply] [--json]
      | enroll-project [DIR | --here] [--default-tasks] [--init-tasks] [--orchestration] [--apply] [--json]
@@ -384,65 +380,6 @@ def loop_patch(raw_cfg, preset, sets=()):
     return out
 
 
-def _parse_budget_spec(spec):
-    parts = spec.split(":")
-    if len(parts) not in (3, 4):
-        raise ValueError(f"budget {spec!r}: expected NAME:LIMIT:PER[:WARN]")
-    name, lim_s, per = parts[:3]
-    try:
-        entry = {"limit": float(lim_s), "per": per}
-        if len(parts) == 4:
-            entry["warn"] = float(parts[3])
-    except ValueError:
-        raise ValueError(f"budget {spec!r}: limit and warn must be numbers") from None
-    validate_budgets({name: entry})
-    return name, entry
-
-
-def limits_patch(raw_cfg, *, os_reserve_gb=None, margin_gb=None, medium_min_free_gb=None,
-                 light=None, medium=None, heavy=None, add_budgets=(), remove_budgets=(),
-                 total_ram_gb=None, cfg=None):
-    """Build updated config for `resources` and `budgets` with validation and warnings."""
-    out = dict(raw_cfg)
-    warnings = []
-    res = json.loads(json.dumps(slots.validate_resources(raw_cfg.get("resources", {}))))
-    for k, v in (("os_reserve_gb", os_reserve_gb), ("margin_gb", margin_gb), ("medium_min_free_gb", medium_min_free_gb)):
-        if v is not None:
-            res[k] = float(v)
-    lim = dict(res.get("limits", {}))
-    for k, v in (("light", light), ("medium", medium), ("heavy", heavy)):
-        if v is not None:
-            lim[k] = int(v)
-    if lim:
-        res["limits"] = lim
-    slots.validate_resources(res)
-    if res:
-        out["resources"] = res
-    elif "resources" in out:
-        del out["resources"]
-    budgets = dict(raw_cfg.get("budgets", {}))
-    for spec in add_budgets:
-        name, entry = _parse_budget_spec(spec)
-        budgets[name] = entry
-    for name in remove_budgets:
-        if name not in budgets:
-            raise ValueError(f"budget {name!r} is not configured")
-        del budgets[name]
-    if budgets or "budgets" in out:
-        out["budgets"] = budgets
-    eff_cfg = _merged_cfg(out, cfg)
-    eff = slots.effective_limits(eff_cfg)
-    if env_keys := [k for k, v in eff["sources"].items() if v == "env"]:
-        warnings.append(f"SLOTS_* env overrides config for: {', '.join(env_keys)}")
-    if total_ram_gb is not None and eff["os_reserve_gb"] >= total_ram_gb:
-        warnings.append(f"os_reserve_gb ({eff['os_reserve_gb']:g}) >= total RAM ({total_ram_gb:g}): no jobs can fit")
-    if all(v == 0 for v in eff["limits"].values()):
-        warnings.append("all slot limits are 0: no jobs can run")
-    if out.get("budgets") and not stackconfig.ext_tools():
-        warnings.append("budgets configured while orchestration-ext is off: warnings take effect once enabled")
-    return out, warnings
-
-
 def enroll_agent_patch(raw_cfg, name, roles, channel=""):
     """Add or update an agent entry in config after validating via agents.registry."""
     out = dict(raw_cfg)
@@ -637,78 +574,6 @@ def _preview_or_apply(cfg_file, raw, new_raw, warnings, *, apply=False, as_json=
     return 0
 
 
-def wizard(cfg=None, cfg_path=None, cwd=None, inp=input, out=print):
-    """Interactive stdlib onboarding wizard; writes nothing until explicit confirmation."""
-    cfg_file = Path(cfg_path) if cfg_path else stackconfig.config_path()
-    raw = read_raw_config(cfg_file)
-    cur_cfg = _merged_cfg(raw, cfg) if cfg is not None else stackconfig.load(cfg_file)
-    info = detect(cur_cfg, cfg_file, cwd=cwd, include_processes=False)
-    out(_format_detect(info))
-    new_raw = dict(raw)
-    warnings = []
-
-    def ask(prompt):
-        try:
-            ans = inp(prompt)
-        except (EOFError, KeyboardInterrupt):
-            return None
-        return None if ans.strip().lower() == "q" else ans.strip()
-
-    ans = ask("\nAutonomy preset [supervised/balanced/autonomous, Enter to keep, q to abort]: ")
-    if ans is None:
-        out("aborted; nothing written")
-        return 0
-    if ans:
-        new_raw, _, w = preset_patch(ans, new_raw)
-        warnings.extend(w)
-
-    ans = ask(f"Loop preset [{'/'.join(sorted(stackconfig.LOOP_PRESETS))}, Enter to keep]: ")
-    if ans is None:
-        out("aborted; nothing written")
-        return 0
-    if ans:
-        new_raw = loop_patch(new_raw, ans)
-
-    proj_dir = Path(cwd or os.getcwd()).resolve()
-    ans = ask(f"Enroll project {proj_dir.as_posix()} in orchestration? [y/N]: ")
-    if ans is None:
-        out("aborted; nothing written")
-        return 0
-    if ans.lower() == "y":
-        new_raw, w = enroll_project_patch(new_raw, proj_dir, orchestration=True, cfg=cur_cfg)
-        warnings.extend(w)
-
-    ans = ask("Set OS RAM reserve in GB (Enter to keep): ")
-    if ans is None:
-        out("aborted; nothing written")
-        return 0
-    if ans:
-        new_raw, w = limits_patch(new_raw, os_reserve_gb=float(ans), total_ram_gb=info["machine"]["ram_total_gb"], cfg=cur_cfg)
-        warnings.extend(w)
-
-    ans = ask("Block hand git pushes in all repos? [y/N/Enter to keep]: ")
-    if ans is None:
-        out("aborted; nothing written")
-        return 0
-    if ans.lower() in ("y", "n"):
-        new_raw["block_hand_pushes"] = ans.lower() == "y"
-
-    diff = render_diff(raw, new_raw, cfg_file)
-    if not diff:
-        out("no changes selected; nothing written")
-        return 0
-    out("\n" + diff)
-    for w in warnings + release_warning(raw, new_raw, cur_cfg):
-        out(f"warning: {w}")
-    confirm = ask(f"Apply changes to {cfg_file.as_posix()}? [y/N]: ")
-    if confirm and confirm.lower() == "y":
-        rec = apply_config(cfg_file, new_raw)
-        out(f"applied; rollback record: {rec}")
-    else:
-        out("not applied; nothing written")
-    return 0
-
-
 def _resolve_project_arg(ap, folder, here, init_tasks=False, allow_init=False):
     if folder and here:
         ap.error("use either a folder path or --here, not both")
@@ -724,16 +589,7 @@ def _resolve_project_arg(ap, folder, here, init_tasks=False, allow_init=False):
 
 
 def main(argv=None):
-    argv = list(sys.argv[1:] if argv is None else argv)
-    if argv in ([], ["--wizard"]):
-        if "--wizard" in argv or sys.stdin.isatty():
-            try:
-                return wizard()
-            except ValueError as exc:
-                raise SystemExit(str(exc)) from None
-        argv = ["status"]
-    if "--wizard" in argv:
-        raise SystemExit("onboard: --wizard cannot be combined with subcommands or other flags")
+    argv = list(sys.argv[1:] if argv is None else argv) or ["status"]
     ap = argparse.ArgumentParser(prog="onboard.py", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -755,18 +611,6 @@ def main(argv=None):
     p = sub.add_parser("loop")
     p.add_argument("preset", choices=sorted(stackconfig.LOOP_PRESETS))
     p.add_argument("--set", action="append", default=[], metavar="STEP=VALUE")
-    p.add_argument("--apply", action="store_true")
-    p.add_argument("--json", action="store_true")
-
-    p = sub.add_parser("limits")
-    p.add_argument("--os-reserve", type=float)
-    p.add_argument("--margin", type=float)
-    p.add_argument("--medium-min-free", type=float)
-    p.add_argument("--light", type=int)
-    p.add_argument("--medium", type=int)
-    p.add_argument("--heavy", type=int)
-    p.add_argument("--budget", action="append", default=[])
-    p.add_argument("--remove-budget", action="append", default=[])
     p.add_argument("--apply", action="store_true")
     p.add_argument("--json", action="store_true")
 
@@ -819,14 +663,6 @@ def main(argv=None):
             return _preview_or_apply(cfg_file, raw, new_raw, warnings, apply=a.apply, as_json=a.json)
         if a.cmd == "loop":
             return _preview_or_apply(cfg_file, raw, loop_patch(raw, a.preset, a.set), [], apply=a.apply, as_json=a.json)
-        if a.cmd == "limits":
-            ram = slots.memory_gb()[0]
-            new_raw, warnings = limits_patch(
-                raw, os_reserve_gb=a.os_reserve, margin_gb=a.margin, medium_min_free_gb=a.medium_min_free,
-                light=a.light, medium=a.medium, heavy=a.heavy,
-                add_budgets=a.budget, remove_budgets=a.remove_budget, total_ram_gb=ram,
-            )
-            return _preview_or_apply(cfg_file, raw, new_raw, warnings, apply=a.apply, as_json=a.json)
         if a.cmd == "enroll-agent":
             roles = [r.strip() for r in a.roles.split(",") if r.strip()]
             new_raw = enroll_agent_patch(raw, a.name, roles, a.channel)
