@@ -113,6 +113,8 @@ code{font:12.5px/1.5 var(--mono);background:var(--panel);padding:1px 4px;border-
 #alert:empty{display:none}
 .skel{height:14px;border-radius:4px;background:var(--line);margin:14px 0}
 .answer{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
+__GRAPH__
+.scroll{overflow-x:auto;margin-top:12px}
 .answer input{flex:1 1 260px;padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
 .lane{display:grid;grid-template-columns:minmax(80px,170px) minmax(0,1fr) minmax(110px,auto);gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
 .lane>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -157,7 +159,7 @@ const EMBED=window.parent!==window;
 const TOKEN=document.querySelector('meta[name=devloop-token]').content;
 const NAMES={you:'Needs you',running:'Working now',ready:'Ready to start',waiting:'Waiting on other tasks',done:'Done',dropped:'Dropped'};
 const ui={open:new Set(),shut:new Set(),q:'',tab:'tasks',at:'#/',drafts:{}};
-const trails={};
+const trails={},graphs={};
 let data=null,tag='',notes={},seen='',timer=0,hostModes=[],hostMode='inline';
 
 function h(name,props,...kids){
@@ -326,10 +328,35 @@ function projectView(p){
     p.problems.map(x=>h('p.you',{},x)),
     Object.entries(p.clashes).map(([r,ts])=>h('p.dim',{},'Only one of '+ts.join(', ')+' can run at a time: they share '+r+'.')),
     h('div.tabs',{role:'tablist'},tabs.map(([k,l])=>h('button',{role:'tab','aria-selected':String(ui.tab===k),'data-k':'tab:'+k,on:{click:()=>{ui.tab=k;render(true);}}},l))),
-    ui.tab==='tasks'?tasksTab(p):ui.tab==='plan'?planTab(p):ui.tab==='goals'?goalsTab(p):ui.tab==='tidy'?h('div.rows',{style:'margin-top:18px'},p.upkeep.map(u=>flat('waiting',u))):ui.tab==='code'?codeTab(p.code):notesTab(p),
+    ui.tab==='tasks'?tasksTab(p):ui.tab==='plan'?planTab(p):ui.tab==='goals'?goalsTab(p):ui.tab==='tidy'?h('div.rows',{style:'margin-top:18px'},p.upkeep.map(u=>flat('waiting',u))):ui.tab==='code'?codeTab(p):notesTab(p),
   ];
 }
-function codeTab(c){
+async function drawGraph(p){
+  const g=graphs[p.path],against=g.against;
+  if(g.busy)return;
+  g.busy=true;render(true);
+  try{
+    const q=new URLSearchParams({project:p.path,file:g.file,against:g.against}),r=await fetch('/api/graph?'+q),j=await r.json();
+    Object.assign(g,r.ok?{...j,error:'',drawn:against}:{svg:'',note:'',error:j.error});
+  }catch(e){g.error=e.message;}
+  g.busy=false;render(true);
+}
+function graphBox(p){
+  const g=graphs[p.path]=graphs[p.path]||{file:'',against:'',files:[]},go=()=>drawGraph(p);
+  const field=(k,label,list)=>h('input',{type:'text','aria-label':label,placeholder:label,list,value:g[k],'data-k':'graph:'+k,on:{input:e=>{g[k]=e.target.value.trim();},keydown:e=>{if(e.key==='Enter')go();}}});
+  const pick=e=>{const a=e.target.closest('[data-file]');if(a&&(e.type==='click'||e.key==='Enter'||e.key===' ')){e.preventDefault();g.file=a.dataset.file;go();}};
+  const pic=h('div.scroll',{on:{click:pick,keydown:pick}});
+  pic.innerHTML=g.svg||'';
+  for(const a of pic.querySelectorAll('[data-file]'))a.dataset.k='box:'+a.dataset.file;
+  return [h('h2',{},'Import graph'),
+    h('p.dim',{},'An arrow runs from a file to one it imports. Red: part of a loop. Leave both fields empty for the whole project, or choose a box to see one file.'),
+    h('div.answer',{},field('file','One file, e.g. src/model.py','graph-files'),field('against','What changed since, e.g. HEAD~5'),h('button.act',{'data-k':'graph:go',on:{click:go}},g.busy?'Drawing':'Draw')),
+    h('datalist',{id:'graph-files'},g.files.map(f=>h('option',{value:f}))),
+    g.error?h('p.you',{},g.error):g.note?h('p.dim',{},g.note):null,
+    g.svg&&g.drawn?h('p.dim',{},'Green: new. Dashed red: removed.'):null,pic];
+}
+function codeTab(p){
+  const c=p.code;
   if(c.error)return h('p.you',{style:'margin-top:18px'},'The code scan failed: '+c.error);
   const n=c.now,row=(label,k,what)=>[label,[String(n[k]),h('div.where',{},what)]];
   const d=(x,k)=>x.before[k]===x.after[k]?String(x.after[k]):x.before[k]+' to '+x.after[k];
@@ -342,6 +369,7 @@ function codeTab(c){
       row('Needless links','needless','imports between files that seldom change together'),
       row('Volatile imports','volatile','a file importing one that changes far more often'),
       n.errors?row('Scan problems','errors','files the scan could not read'):null]),
+    EMBED?null:graphBox(p),
     h('h2',{},'Recent untangle passes'),
     c.passes.length?kv(c.passes.slice().reverse().map(x=>[when(x.t),h('span',{class:worse(x)?'you':''},
       'cycles at startup '+d(x,'eager_cycles')+', all cycles '+d(x,'cycles')+', hidden links '+d(x,'hidden')+', imports '+d(x,'edges'))]))
@@ -574,7 +602,7 @@ function render(force){
   const r=route(),key=r.view==='machine'?JSON.stringify(data):JSON.stringify([data.projects,data.inbox,data.ps,data.t3,data.quiet]);
   if(!force&&key===seen){$('foot').firstChild.textContent='Updated '+clock(data.generated_at);return;}
   seen=key;
-  const at=document.activeElement,k=at&&at.dataset.k,sel=at&&at.id==='q'?at.selectionStart:null;
+  const at=document.activeElement,k=at&&at.dataset.k,sel=at&&at.selectionStart;
   rail(r);
   $('main').replaceChildren(...[r.view==='machine'?machineView():r.p?projectView(r.p):nowView()].flat(9).filter(x=>x!=null&&x!==false));
   document.title=(r.p?names()(r.p):r.view==='machine'?'Machine':'Now')+' | dev-loop';

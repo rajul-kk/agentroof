@@ -216,6 +216,17 @@ def test_dashboard_answer_records_a_decision_and_clears_the_question(graph, get)
     assert get("/api/answer", "PUT")[0] == 405
 
 
+def test_dashboard_draws_the_import_graph_on_request(graph, get):
+    project = graph.parent.resolve().as_posix()
+    subprocess.run(["git", "init", "-q", project], check=True)
+    (graph.parent / "a.py").write_text("import b\n")
+    (graph.parent / "b.py").write_text("")
+    got = json.loads(get(f"/api/graph?project={project}&file=a.py&against=")[2])
+    assert "a.py imports b.py" in got["svg"] and got["files"] == ["a.py", "b.py"]
+    assert get(f"/api/graph?project={project}&against=nope")[0] == 400 and get("/api/graph?project=/etc")[0] == 400
+    assert ".graph rect" in get("/")[2]
+
+
 def test_dashboard_quiet_switch_turns_every_alert_off_and_on(get):
     assert post(get, "/api/quiet", {"on": True})[0] == 200
     assert flags.get("quiet") and json.loads(get("/api/snapshot")[2])["quiet"] is True

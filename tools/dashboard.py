@@ -32,6 +32,7 @@ import codegraph
 import dispatch
 import eventlog
 import flags
+import graphview
 import handoffs
 import launch
 import loop
@@ -385,6 +386,10 @@ class State:
             return f.read_text(encoding="utf-8", errors="replace").splitlines() if f.is_file() else []
         return {"handoff": lines("handoff.md"), "log": lines("context.md")[-60:], "decisions": lines("decisions.md")[-40:]}
 
+    def graph(self, project, file=None, against=None):
+        """The import graph of one listed project, drawn when asked for."""
+        return graphview.draw(self.listed(project), file, against)
+
     def trail(self, project, tid):
         """Every record that names task `tid` of one listed project: its events, decisions, log lines and commits."""
         root = self.listed(project)
@@ -500,7 +505,7 @@ def set_loop(body):
 def page(snapshot=None, token=""):
     """The page with `snapshot` inlined, so the first paint needs no request; without `token` it offers no writes."""
     data = json.dumps(snapshot, allow_nan=False, default=str).replace("<", "\\u003c")
-    return PAGE.replace("__TOKEN__", token).replace("__SNAPSHOT__", data)
+    return PAGE.replace("__TOKEN__", token).replace("__GRAPH__", graphview.STYLE).replace("__SNAPSHOT__", data)
 
 
 def make_handler(state, token=None):
@@ -541,6 +546,8 @@ def make_handler(state, token=None):
                     return self._json(200, state.snapshot(qs.get("refresh") == "1"))
                 if url.path == "/api/notes":
                     return self._json(200, state.notes(qs.get("project")))
+                if url.path == "/api/graph":
+                    return self._json(200, state.graph(qs.get("project"), qs.get("file"), qs.get("against")))
                 if url.path == "/api/trail":
                     return self._json(200, state.trail(qs.get("project"), qs.get("task")))
                 if url.path == "/manifest.webmanifest":
