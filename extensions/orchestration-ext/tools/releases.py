@@ -27,7 +27,7 @@ exec bash "$script" "$@"
 
 
 def files(folder):
-    return sorted(p for p in folder.iterdir() if p.suffix in (".py", ".sh", ".ps1") and p.is_file())
+    return sorted(p for p in folder.iterdir() if (p.suffix in (".py", ".sh", ".ps1", ".js") or p.name == "elk.LICENSE.md") and p.is_file())
 
 
 def manifest(folder):
@@ -109,7 +109,7 @@ def switch(root, version, current):
     entry = (target / "release_entry.py").read_bytes()
     missing = {}
     for p in files(target):
-        if p.name.startswith("test_") or p.suffix == ".ps1":
+        if p.name.startswith("test_") or p.suffix not in (".py", ".sh"):
             continue
         stub = root / "bin" / p.name
         data = SHELL.encode() if p.suffix == ".sh" else entry
