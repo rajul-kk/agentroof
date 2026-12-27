@@ -7,7 +7,7 @@ CLI: python devloop.py status [--tasks <tasks.json>] [--json]
                      | tick                      (start dead daemons, run due periodic services: services.py)
                      | inbox [--grouped] [--json] | ps [--json] | usage ... | releases ...   (orchestration-ext extension: its SKILL.md)
                      | bench <name> [--against REF]  (is the working tree faster than a commit, with nothing worse: bench.py)
-                     | quality REPO REF PROFILE OUTPUT  (advisory comparison of trusted pytest snapshots: quality.py)
+                     | quality REPO REF PROFILE OUTPUT  (advisory comparison of trusted pytest snapshots: evidence-ext)
                      | <taskgraph verb> [args]   (plan, next, claim, done, ...; on the tasks.json above the cwd)
                      | <tool> [args]             (tools: agents, handoffs, services, install, skills, sessions, events, learn, slots, queue,
                                                   launch, receipts, brief, onboard, detect, dashboard, mcp)
@@ -22,7 +22,7 @@ import flags  # noqa: E402
 import stackconfig
 import taskgraph  # noqa: E402
 
-TOOLS = {name: name for name in ("quality", "bench", "flags", "agents", "handoffs", "services", "install", "learn", "slots", "launch",
+TOOLS = {name: name for name in ("bench", "flags", "agents", "handoffs", "services", "install", "learn", "slots", "launch",
                                  "receipts", "brief", "onboard", "dashboard")}
 EXT_TOOLS = ("inbox", "ps", "usage", "releases")  # the orchestration-ext extension; releases is machine-wide
 TOOLS.update(skills="skillcheck", sessions="resume", events="eventlog", queue="dispatch", mcp="mcp_server")
@@ -43,6 +43,10 @@ def main(argv):
         if path is None:
             raise SystemExit('no tasks.json above this folder and none set as "tasks" in ~/.devstack.json')
         taskgraph.main([str(path), cmd, *args])
+    elif cmd == "quality":
+        if not stackconfig.ext_tools(stackconfig.EVIDENCE):
+            raise SystemExit("quality is in the evidence-ext extension, not installed here (install.py --modules)")
+        return importlib.import_module(cmd).main(args)
     elif cmd in EXT_TOOLS:
         if not stackconfig.ext_tools():
             raise SystemExit(f"{cmd} is in the orchestration-ext extension, not installed here (install.py --modules)")
