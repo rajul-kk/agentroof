@@ -5,7 +5,9 @@ CLI: python taskgraph.py <tasks.json> next | blocked | check | claims | plan [ai
                          | release <id> <agent> [attempt] | done <id> [agent] [attempt] | drop <id> [agent] [attempt]
                          | start <id>
                          | ambitions | ambition <aid> <high|medium|low> [what] | retire <aid> <why> | serve <id> <aid>
-                         | goals <goals.md>
+                         | goals <goals.md> | add <id> <what...>
+                         | share <url> [branch=main] | join <url> [branch=main] | send
+                         | land <id> <agent> <attempt> [worktree=.]
 """
 import json
 import os
@@ -13,10 +15,12 @@ import re
 import sys
 import time
 import uuid
+from contextlib import suppress
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import eventlog
+import hub
 from stalelock import try_lock
 
 LEASE_H = 4.0
@@ -30,13 +34,14 @@ def load(path):
     return load_doc(path)["tasks"]
 
 
-def save(path, tasks, ambitions=None):
+def save(path, tasks, ambitions=None, work=None):
     """Atomic rewrite (a reader never sees half a file) that keeps every other top-level key, ambitions included."""
     doc = load_doc(path) if Path(path).exists() else {}
     doc["tasks"] = tasks
     if ambitions is not None:
         doc["ambitions"] = ambitions
-    write_atomic(path, json.dumps(doc, indent=1))
+    text, shared = json.dumps(doc, indent=1), doc.get("hub")
+    hub.push(path, shared, text, write_atomic, work) if shared else write_atomic(path, text)
 
 
 def write_atomic(path, text):
@@ -79,6 +84,7 @@ def ambition_problems(doc):
     return bad
 
 
+@hub.retried
 def edit_doc(path, fn):
     """Load, change and save the whole document under the lock; fn(doc) changes it in place."""
     with locked(path):
@@ -127,8 +133,9 @@ class locked:
     """Exclusive OS lock on a file beside `path`, held across load-change-save; the OS drops it when the holder exits,
     so a slow live holder keeps it and a dead one never blocks."""
 
-    def __init__(self, path, wait_s=10.0):
-        self.lock, self.wait_s = Path(f"{path}.lock"), wait_s
+    def __init__(self, path, wait_s=None, pull=True):
+        self.path, self.lock, self.shared, self.pull = path, Path(f"{path}.lock"), hub.of(path), pull
+        self.wait_s = (60.0 if self.shared else 10.0) if wait_s is None else wait_s
 
     def __enter__(self):
         end = time.monotonic() + self.wait_s
@@ -141,13 +148,23 @@ class locked:
                     raise
                 self.fh = None
             if self.fh:
-                return self
+                break
             if time.monotonic() > end:
                 raise SystemExit(f"{self.lock} is held; try again")
             time.sleep(0.1)
+        if self.shared and self.pull:
+            try:
+                hub.pull(self.path, self.shared, write_atomic)
+            except BaseException:
+                self.fh.close()
+                raise
+        return self
 
     def __exit__(self, *_):
         self.fh.close()
+
+    def now(self):
+        return hub.clock(self.shared) if self.shared else now()
 
 
 def now():
@@ -163,21 +180,25 @@ def claim_state(task, at=None):
     return ("live" if until > (at or now()) else "expired", c["agent"], c["until"])
 
 
+@hub.retried
 def claim(path, tid, agent, hours=LEASE_H, renew=False, at=None, attempt=None):
     """Claim (or renew) a task for `agent`; returns the claim. Refused while another agent's claim is live."""
-    with locked(path):
-        at = at or now()
+    with locked(path) as held:
+        at = at or held.now()
         tasks = load(path)
         if tid not in tasks:
             raise SystemExit(f"no task {tid}")
         t, st = tasks[tid], claim_state(tasks[tid], at)
+        strict = held.shared or "acceptance" in t
+        if held.shared and not renew and (waits := [d for d in t.get("deps", []) if tasks.get(d, {}).get("status") != "done"]):
+            raise SystemExit(f"{tid} waits on {', '.join(waits)}")
         if st and st[0] == "live" and st[1] != agent:
             raise SystemExit(f"{tid} is claimed by {st[1]} until {st[2]}; review it read-only or wait")
         if renew and not (st and st[1] == agent):
             raise SystemExit(f"{tid} is not claimed by {agent}")
-        if "acceptance" in t and st and st[0] == "live" and not renew:
+        if strict and st and st[0] == "live" and not renew:
             raise SystemExit(f"{tid} is already claimed; renew the current attempt")
-        if "acceptance" in t and renew:
+        if strict and renew:
             if st[0] != "live":
                 raise SystemExit(f"{tid}: lease expired; claim again for a new attempt")
             check_attempt(t, attempt)
@@ -207,6 +228,9 @@ def verified(path, tid, agent, at, attempt):
     task = load(path).get(tid, {})
     if "acceptance" not in task:
         return None
+    if hub.of(path):
+        with locked(path) as held:
+            task, at = load(path).get(tid, {}), at or held.now()
     from evidence import validate
     check_attempt(task, attempt)
     if claim_state(task, at)[:2] != ("live", agent):
@@ -217,27 +241,30 @@ def verified(path, tid, agent, at, attempt):
     return task
 
 
-def finish(path, tid, status, agent=None, at=None, attempt=None):
+@hub.retried
+def finish(path, tid, status, agent=None, at=None, attempt=None, work=None):
     """Set done / dropped / todo (release) and end the claim; an agent may not finish another's live claim.
 
-    A task with `acceptance` also needs the current attempt, and `done` needs its evidence to verify (README.md)."""
+    A shared task, or one with `acceptance`, also needs the current attempt; `done` on the latter needs its evidence to
+    verify (README.md). `work` is the commit the shared branch moves to in the same step."""
     checked = verified(path, tid, agent, at, attempt) if status == "done" else None
-    with locked(path):
+    with locked(path) as held:
         tasks = load(path)
         if tid not in tasks:
             raise SystemExit(f"no task {tid}")
         task = tasks[tid]
-        before = json.dumps(tasks) if "acceptance" in task else None
-        st = claim_state(task, at)
+        # a shared list refuses a write that comes after a take-over, so a late one needs no undoing there
+        before = json.dumps(tasks) if "acceptance" in task and not held.shared else None
+        st = claim_state(task, at or held.now())
         if st and st[0] == "live" and agent != st[1]:
             raise SystemExit(f"{tid} is claimed by {st[1]} until {st[2]}; only they (or the owner, by editing) end it")
         if status == "done" and (checked is not None or "acceptance" in task) and task != checked:
             raise SystemExit(f"{tid} changed during verification; retry")
-        if "acceptance" in task:
+        if held.shared or "acceptance" in task:
             check_attempt(task, attempt)
             if st[0] == "expired" and status != "todo":
                 raise SystemExit(f"{tid}: lease expired; claim again before completion")
-            if status == "done":
+            if status == "done" and "acceptance" in task:
                 task["accepted"] = {"attempt": attempt, "digest": task["acceptance"]["pin"]}
         task["status"] = status
         task.pop("claim", None)
@@ -246,7 +273,7 @@ def finish(path, tid, status, agent=None, at=None, attempt=None):
         late = before and at is None and status != "todo"
         if late and now() >= datetime.fromisoformat(st[2]):
             raise SystemExit(f"{tid}: lease expired; claim again before completion")
-        save(path, tasks)
+        save(path, tasks, work=work)
         # read the clock again after the write: a process suspended before it may land past the lease
         if late and now() >= datetime.fromisoformat(st[2]):
             save(path, json.loads(before))
@@ -333,15 +360,108 @@ def blocked(tasks):
     return waits, dict(sorted(holds.items(), key=lambda kv: -kv[1]))
 
 
+@hub.retried
 def set_status(path, tid, status):
-    with locked(path):
+    with locked(path) as held:
         tasks = load(path)
         if tid not in tasks:
             raise SystemExit(f"no task {tid}")
-        if "acceptance" in tasks[tid]:
-            raise SystemExit(f"{tid} has acceptance evidence: claim it and complete with done")
+        if held.shared or "acceptance" in tasks[tid]:
+            raise SystemExit(f"{tid} is shared or has acceptance evidence: claim it and complete with done")
         tasks[tid]["status"] = status
         save(path, tasks)
+
+
+def add(path, tid, what):
+    """Add a todo task; starts the task list when there is none."""
+    if not Path(path).exists():
+        write_atomic(path, '{"tasks": {}}')
+
+    def change(doc):
+        if tid in doc["tasks"]:
+            raise SystemExit(f"{tid} exists")
+        doc["tasks"][tid] = {"what": what, "deps": [], "status": "todo"}
+    edit_doc(path, change)
+
+
+def share(path, url, branch="main"):
+    """Put this task list in the repo at `url`, beside its `branch`; from then on every write goes there first."""
+    path = Path(path)
+    doc = load_doc(path)
+    if doc.get("hub"):
+        raise SystemExit(f"already shared at {doc['hub']['url']}")
+    if hub.git(path.parent, "ls-files", "--", path.name):
+        raise SystemExit(f"{path} is committed in its repo: untrack and ignore it first, or every branch carries a copy")
+    doc["hub"] = hub.checked(url, branch)
+    if not hub.remote(path.parent, doc["hub"], f"refs/heads/{branch}"):
+        raise SystemExit(f"{url} has no branch {branch}: push it first")
+    with locked(path):
+        hub.push(path, doc["hub"], json.dumps(doc, indent=1), write_atomic, first=True)
+
+
+def join(path, url, branch="main"):
+    """Start working from the task list shared at `url`."""
+    if Path(path).exists():
+        raise SystemExit(f"{path} exists: move it away first")
+    new = hub.fetch(path, hub.checked(url, branch))
+    hub.keep(path, json.dumps(new, indent=1), write_atomic)
+
+
+@hub.retried
+def send(path):
+    """Share the edits made by hand in this computer's copy."""
+    with locked(path, pull=False) as held:
+        if not held.shared:
+            raise SystemExit(f"{path} is not shared")
+        mine, old = load_doc(path), hub.shown(Path(path).parent, hub.SYNCED)
+        doc = hub.merged(old, mine, hub.fetch(path, held.shared))
+        hub.push(path, held.shared, json.dumps(doc, indent=1), write_atomic)
+
+
+def land(path, tid, agent, attempt, where=".", wait_s=1200):
+    """Bring a worktree's committed work into the shared branch and mark the task done, in one step.
+
+    Takes the newest branch in first, then waits until the repo accepts that exact commit (its required check)."""
+    shared, end = hub.of(path), time.monotonic() + wait_s
+    if not shared:
+        raise SystemExit(f"{path} is not shared")
+    if hub.git(where, "status", "--porcelain", "--untracked-files=no"):
+        raise SystemExit("commit the work first")
+    side = f"refs/heads/work/{tid}-{attempt[:8]}"
+    while time.monotonic() <= end:
+        claim(path, tid, agent, renew=True, attempt=attempt)
+        tip = hub.tip(where, shared)
+        try:
+            hub.git(where, "merge", "-q", "--no-edit", tip)
+        except hub.Refused as exc:
+            clash = hub.git(where, "diff", "--name-only", "--diff-filter=U").split()
+            if clash:
+                hub.git(where, "merge", "--abort")
+            raise SystemExit(f"{shared['branch']} has moved and does not merge ({', '.join(clash) or exc}): merge {tip[:10]} by hand, "
+                             "test, then land again") from None
+        work = hub.git(where, "rev-parse", "HEAD")
+        if work == tip:
+            raise SystemExit("nothing to land: the work is not committed here, or it is in already")
+        hub.git(where, "push", "-q", shared["url"], f"+{work}:{side}")
+        while hub.remote(where, shared, f"refs/heads/{shared['branch']}") == tip:
+            try:
+                finish(path, tid, "done", agent, attempt=attempt, work=work)
+            except hub.Refused as exc:
+                why = str(exc)
+                if hub.remote(where, shared, f"refs/heads/{shared['branch']}") != tip:
+                    break
+                if "is failing" in why:
+                    raise SystemExit(f"the required check failed on {work[:10]}; {shared['branch']} is unchanged and {tid} still yours") from None
+                if not re.search(r"status checks? .*(expected|pending|progress|queued)", why):
+                    raise
+                if time.monotonic() > end:
+                    break
+                time.sleep(5)
+                continue
+            with suppress(hub.Refused):         # it is in; a leftover side branch harms nothing
+                hub.git(where, "push", "-q", shared["url"], f":{side}")
+            return work
+    raise SystemExit(f"not in after {wait_s // 60} min (no check result, or {shared['branch']} kept moving); {tid} is still yours")
 
 
 def goals_check(tasks, text):
@@ -360,6 +480,19 @@ def main(argv):
     if len(argv) < 2 or {"-h", "--help"} & set(argv):
         raise SystemExit(__doc__)
     path, cmd = argv[0], argv[1]
+    if cmd == "add":
+        return add(path, argv[2], " ".join(argv[3:]))
+    if cmd in ("share", "join"):
+        {"share": share, "join": join}[cmd](path, *argv[2:4])
+        if not hub.gated(hub.of(path)):
+            print("found no required check on that branch, so `land` would let untested work in: README, taskgraph.py, Shared list")
+        return
+    if cmd in ("next", "plan", "blocked", "check", "claims", "ambitions", "goals") and hub.of(path):
+        try:
+            with locked(path):
+                pass
+        except SystemExit as exc:
+            print(f"this computer's copy may be old: {exc}", file=sys.stderr)
     tasks = load(path)
     if cmd == "check":
         print("\n".join(check(tasks) + ambition_problems(load_doc(path))) or "ok")
@@ -408,6 +541,10 @@ def main(argv):
     elif cmd in ("done", "drop"):
         finish(path, argv[2], {"done": "done", "drop": "dropped"}[cmd], (argv[3:4] or [None])[0],
                attempt=(argv[4:5] or [None])[0])
+    elif cmd == "send":
+        send(path)
+    elif cmd == "land":
+        print(f"{argv[2]} is in, as {land(path, *argv[2:6])[:10]}")
     elif cmd == "start":
         set_status(path, argv[2], "running")
     else:

@@ -73,7 +73,8 @@ def test_claim_transitions_match_the_spec_for_every_two_step_script(tmp_path, mo
     store = {}
     monkeypatch.setattr(tg, "load_doc", lambda path: json.loads(store[str(path)]))  # the real transitions on in-memory I/O
     monkeypatch.setattr(tg, "write_atomic", lambda path, text: store.__setitem__(str(path), text))
-    monkeypatch.setattr(tg, "locked", lambda path: contextlib.nullcontext())
+    held = tg.locked      # an unentered lock: not shared, clock from tg.now
+    monkeypatch.setattr(tg, "locked", lambda path: contextlib.nullcontext(held(path)))
     monkeypatch.setattr(tg.eventlog, "emit", lambda *a, **k: None)
     monkeypatch.setattr(evidence, "validate", lambda *a: "valid")   # refusals here come from ownership alone
     path = tmp_path / "tasks.json"
