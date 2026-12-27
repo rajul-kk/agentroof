@@ -34,9 +34,9 @@ import eventlog
 import flags
 import graphview
 import handoffs
-import launch
 import loop
 import onboard
+import proc
 import receipts
 import services
 import slots
@@ -634,7 +634,7 @@ def open_window(url, app):
     found += [Path(w) for n in ("microsoft-edge", "google-chrome", "chromium") if (w := shutil.which(n))]
     browser = next((b for b in found if b.is_file()), None)
     if app and browser:
-        launch.spawn([str(browser), f"--app={url}"])
+        proc.spawn([str(browser), f"--app={url}"])
     else:
         webbrowser.open(url)
 

@@ -19,8 +19,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import flags  # noqa: E402
-import hooks  # noqa: E402
 import stackconfig
+import taskgraph  # noqa: E402
 
 TOOLS = {name: name for name in ("quality", "bench", "flags", "agents", "handoffs", "services", "install", "learn", "slots", "launch",
                                  "receipts", "brief", "onboard", "dashboard")}
@@ -39,10 +39,10 @@ def main(argv):
     elif cmd == "tick":
         importlib.import_module("services").main(["tick", *args])
     elif cmd in TASK_VERBS:
-        path = hooks.project_tasks(os.getcwd())
+        path = taskgraph.project_tasks(os.getcwd())
         if path is None:
             raise SystemExit('no tasks.json above this folder and none set as "tasks" in ~/.devstack.json')
-        importlib.import_module("taskgraph").main([str(path), cmd, *args])
+        taskgraph.main([str(path), cmd, *args])
     elif cmd in EXT_TOOLS:
         if not stackconfig.ext_tools():
             raise SystemExit(f"{cmd} is in the orchestration-ext extension, not installed here (install.py --modules)")
