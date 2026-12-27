@@ -43,7 +43,7 @@ DEFAULTS = {
     "resources": {},                                          # optional slots/RAM limits: os_reserve_gb, margin_gb, medium_min_free_gb, limits
     "loop": {},                                               # owner's loop: {preset?, step: value}; empty: the full loop
 }
-EXT = "orchestration-ext"
+EXT, EVIDENCE = "orchestration-ext", "evidence-ext"
 LOOP_STEPS = {"lints": True, "speed": True, "review": "panel", "triage": True, "untangle": True, "learn": True, "docs": True,
               "last_review": True, "tests": True}
 LOOP_PRESETS = {"full": {}, "no-triage": {"triage": False}}
@@ -127,10 +127,10 @@ def loop_describe(cfg=None):
     return f"{name} ({'; '.join(parts)})"
 
 
-def ext_tools():
-    """The orchestration extension's tools folder, on sys.path, or None when this machine has not installed it."""
-    p = Path(CFG["skills_dir"]) / "extensions" / EXT / "tools"
-    if EXT not in CFG["modules"] or not p.is_dir():
+def ext_tools(name=EXT):
+    """An extension's tools folder, on sys.path, or None when this machine has not installed it."""
+    p = Path(CFG["skills_dir"]) / "extensions" / name / "tools"
+    if name not in CFG["modules"] or not p.is_dir():
         return None
     if str(p) not in sys.path:
         sys.path.append(str(p))
