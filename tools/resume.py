@@ -14,8 +14,7 @@ from pathlib import Path
 
 import eventlog
 import flags
-import hooks
-import launch
+import proc
 import resumestate
 import taskgraph
 from stackconfig import CFG
@@ -81,7 +80,7 @@ def graphs(now=None, days=3):
         if tr.stat().st_mtime < cutoff:
             continue
         _, cwd, _ = identity(tr)
-        if cwd and (path := hooks.project_tasks(cwd)):
+        if cwd and (path := taskgraph.project_tasks(cwd)):
             found.add(path)
     return sorted(found)
 
@@ -133,7 +132,7 @@ def due(path, now=None, idle_min=None, files=None):
     state, graph = resumestate.read(), Path(path).resolve().as_posix()
     out, running = [], None
     for sid8 in sorted({a.rsplit(":", 1)[-1] for a in agents if ":" in a}):
-        left = hooks.work_left(tasks, sid8)
+        left = taskgraph.work_left(tasks, sid8)
         tr = transcript(sid8, files)
         if not left or not (left[0] or left[1]) or tr is None:
             continue
@@ -185,7 +184,7 @@ def run(paths, now=None):
         return None
     pending = sorted(((d, p) for p in paths for d in due(p, at)), key=lambda x: (not x[0][3].startswith("holds"), x[0][2]))
     for (sid8, tr, idle, why), path in pending:
-        if pause := hooks.session_pause(path, sid8):
+        if pause := flags.session_pause(path, sid8):
             print(f"{sid8} not launched: paused by the owner ({flags.describe(pause)})", file=sys.stderr)
             continue
         session, cwd, account = identity(tr)
@@ -193,7 +192,7 @@ def run(paths, now=None):
         if not Path(cwd).is_dir():    # a harness finds a session by its folder, so no other one will do
             print(f"{sid8} not launched: its folder is gone ({cwd})", file=sys.stderr)
             continue
-        prompt = PROMPT.format(snap=hooks.snapshot_path(Path(path), sid8), tasks=Path(path).as_posix())
+        prompt = PROMPT.format(snap=taskgraph.snapshot_path(Path(path), sid8), tasks=Path(path).as_posix())
         fill = dict(session=session, prompt=prompt, cwd=cwd, account=account)
         cmd = [a.format(**fill) for a in CFG["resume_cmd"]]
         env = dict(os.environ, **{k: v.format(**fill) for k, v in CFG["resume_env"].items()})
@@ -202,7 +201,7 @@ def run(paths, now=None):
             continue
         try:
             with open(eventlog.LOG.with_name(f"resume-{sid8}.log"), "a", encoding="utf-8") as log:
-                launch.spawn(cmd, cwd=cwd, out=log, env=env)
+                proc.spawn(cmd, cwd=cwd, out=log, env=env)
         except OSError:
             resumestate.cancel(sid8, stamp)
             raise

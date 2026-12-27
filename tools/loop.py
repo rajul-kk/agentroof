@@ -5,7 +5,6 @@ CLI: python loop.py status [--tasks <tasks.json>] [--json]
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -56,11 +55,6 @@ def jobs_section(log=None):
             if not j.startswith("timer")}
 
 
-def disks(drives=None, usage=shutil.disk_usage):
-    """{drive: free GB} for the configured drives; job outputs can fill a drive and block every write."""
-    return {d.rstrip("/\\") or "/": round(usage(d).free / 2**30, 1) for d in drives or CFG["disks"]}
-
-
 SLEEP_QUERY = ["wevtutil", "qe", "System", "/c:20", "/rd:true", "/f:xml",
                "/q:*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter'] and (EventID=1)]]"]
 
@@ -88,7 +82,7 @@ def asleep_label(h, slept):
     return f" (asleep {s:%m-%d %H:%M}-{w:%H:%M}{more})"
 
 
-def machine_section(root=slots.ROOT, mem=slots.memory_gb, disk=disks, sleep=sleeps):
+def machine_section(root=slots.ROOT, mem=slots.memory_gb, disk=slots.disks, sleep=sleeps):
     total, free = mem()
     owner = root / "heavy" / "owner.txt"
     heavy = None

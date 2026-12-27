@@ -37,13 +37,14 @@ def test_resources_validation_and_precedence(tmp_path, monkeypatch):
     assert not ok and "0 heavy slots taken" in why
     monkeypatch.setattr(slots, "memory_gb", lambda: (15.76, 12.0))
     monkeypatch.setattr(launch.learn, "peak_gb", lambda job: 20.0)
-    monkeypatch.setattr(slots, "CFG", {"resources": {"os_reserve_gb": 4.0, "limits": {"heavy": 0}}})
+    monkeypatch.setitem(slots.CFG, "resources", {"os_reserve_gb": 4.0, "limits": {"heavy": 0}})
     assert launch.size("big", "heavy", "auto")[0] == 11.7
     tid, why = dispatch.request("big", "heavy", 1.0, 5, 1, root=tmp_path, mem=lambda: (15.76, 12.0))
     assert tid is None and "0 heavy slots" in why
-    monkeypatch.setattr(slots, "CFG", {"resources": {"os_reserve_gb": 16.0}})
+    monkeypatch.setitem(slots.CFG, "resources", {"os_reserve_gb": 16.0})
     assert launch.size("big", "heavy", "auto")[0] == 0.0
-    assert "tasks" in loop.status(None, scan=False)
+    now = loop.status(None, scan=False)
+    assert "tasks" in now and "error" not in now["machine"]
 
 
 def test_detect_fresh_machine_and_isolated_errors(tmp_path, monkeypatch):

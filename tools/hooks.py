@@ -204,56 +204,17 @@ def session(event):
              "run, and list the ones that apply in the design):\n" + "\n".join(arch) if arch else ""))
     path, sid8, left = graph_session(event) if event.get("source") == "compact" else (None, "", None)
     if left is not None:
+        import taskgraph
         text += (f"\n\nJust compacted: read {path.parent / 'handoff.md'} ({age(path.parent / 'handoff.md')}) and "
-                 f"your snapshot {snapshot_path(path, sid8)} before acting, then rewrite handoff.md if it is stale.")
+                 f"your snapshot {taskgraph.snapshot_path(path, sid8)} before acting, then rewrite handoff.md if it is stale.")
     return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}
-
-
-def project_tasks(cwd, default=True):
-    """The tasks.json of the project `cwd` is in (nearest one walking up), else the config's default if `default`."""
-    for d in [Path(cwd), *Path(cwd).parents] if cwd else []:
-        if (d / "tasks.json").is_file():
-            return d / "tasks.json"
-    return Path(CFG["tasks"]) if default and CFG["tasks"] and Path(CFG["tasks"]).is_file() else None
 
 
 def graph_session(event, path=None):
     """(tasks.json, session id's first 8 chars, work_left) for the hook event's project; work_left None if not ours."""
     import taskgraph
-    path, sid8 = path or project_tasks(event.get("cwd")), str(event.get("session_id", ""))[:8]
-    return path, sid8, work_left(taskgraph.load(path), sid8) if path else None
-
-
-def work_left(tasks, sid8):
-    """(tasks this session holds, free agent tasks, progress mark), or None when this session never claimed a task."""
-    import taskgraph
-
-    def mine(agent):
-        return bool(sid8) and str(agent or "").endswith(":" + sid8)
-    claims = {t: s for t, v in tasks.items() if (s := taskgraph.claim_state(v)) and mine(s[1])}
-    ended = [t for t, v in tasks.items() if mine(v.get("ended_by"))]
-    if not claims and not ended:
-        return None
-    held = [t for t, s in claims.items() if s[0] == "live"]
-    expired = [t for t, v in tasks.items() if v.get("status") == "running"
-               and (s := taskgraph.claim_state(v)) and s[0] == "expired"]
-    free = [t for t in taskgraph.ready(tasks) + expired
-            if (not taskgraph.claim_state(tasks[t]) or t in expired) and tasks[t].get("owner", "agent") == "agent"]
-    return held, free, f"{sorted(claims)}|{sorted(ended)}"
-
-
-def session_pause(path, sid8):
-    """The owner's pause covering this session: all, its project, or any agent id it claims as in the graph."""
-    import flags
-    import taskgraph
-    tasks = taskgraph.load(path)
-    ids = {s[1] for v in tasks.values() if (s := taskgraph.claim_state(v))} | {v.get("ended_by") for v in tasks.values()}
-    mine = sorted(a for a in ids if a and a.endswith(":" + sid8)) or [sid8]
-    return next((f for a in mine if (f := flags.get("pause", flags.pause_scopes(path), agent=a))), None)
-
-
-def snapshot_path(tasks_path, sid8):
-    return tasks_path.parent / f"handoff-auto-{sid8}.md"
+    path, sid8 = path or taskgraph.project_tasks(event.get("cwd")), str(event.get("session_id", ""))[:8]
+    return path, sid8, taskgraph.work_left(taskgraph.load(path), sid8) if path else None
 
 
 def age(path):
@@ -266,6 +227,7 @@ def age(path):
 def stop(event, path=None):
     """Sends a session that worked the task graph back to work while it holds a task or agent tasks are free."""
     import eventlog
+    import flags
     cap = CFG["stop_nudges"]
     path, sid8, left = graph_session(event, path)
     if not cap or not left or not (left[0] or left[1]):
@@ -273,7 +235,7 @@ def stop(event, path=None):
     if m := STOP_REASON.search(event.get("last_assistant_message") or ""):
         eventlog.emit("stop-guard", "stopped", session=sid8, reason=m.group(1)[:300])
         return None
-    if session_pause(path, sid8):
+    if flags.session_pause(path, sid8):
         eventlog.emit("stop-guard", "paused", session=sid8)
         return None
     if event.get("background_tasks"):    # Claude Code wakes the session when one exits (eventlog.py wait)
@@ -352,8 +314,9 @@ def pre_compact(event, path=None):
     path, sid8, left = graph_session(event, path)
     if left is None:
         return None
+    import taskgraph
     held, free, _ = left
-    handoff, snap = path.parent / "handoff.md", snapshot_path(path, sid8)
+    handoff, snap = path.parent / "handoff.md", taskgraph.snapshot_path(path, sid8)
     snap.write_text("\n".join([
         f"# Snapshot before compaction ({datetime.now().isoformat(timespec='minutes')}, {event.get('trigger', '?')}, "
         f"session {sid8})", "", "Written by hooks.py, not the agent; handoff.md is the brief.", "",

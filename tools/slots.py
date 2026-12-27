@@ -6,6 +6,7 @@ import ctypes
 import json
 import math
 import os
+import shutil
 import sys
 import time
 import uuid
@@ -110,6 +111,11 @@ def memory_gb():
     m.dwLength = ctypes.sizeof(_MEM)
     ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
     return m.ullTotalPhys / 2 ** 30, m.ullAvailPhys / 2 ** 30
+
+
+def disks(drives=None, usage=shutil.disk_usage):
+    """{drive: free GB} for the configured drives; job outputs can fill a drive and block every write."""
+    return {d.rstrip("/\\") or "/": round(usage(d).free / 2**30, 1) for d in drives or CFG["disks"]}
 
 
 def pid_alive(pid):

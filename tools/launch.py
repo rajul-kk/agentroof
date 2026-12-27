@@ -8,10 +8,7 @@ import hashlib
 import json
 import math
 import os
-import shutil
-import subprocess
 import sys
-import time
 import traceback
 import uuid
 from pathlib import Path
@@ -21,12 +18,12 @@ sys.path.insert(0, str(HERE))
 import dispatch  # noqa: E402
 import eventlog  # noqa: E402
 import learn  # noqa: E402
+import proc  # noqa: E402
 import slots  # noqa: E402
 
 DEFAULT_GB = {"light": 1.0, "medium": 3.0, "heavy": 8.0}
 HEADROOM = 1.25
 HASH_MAX_BYTES = 100 * 2 ** 20  # bigger inputs are pinned by size and mtime: hashing them twice would delay the run
-POLL_S, IDLE_POLLS = 5, 60  # processes left behind that stay under 1% of a core for this many polls are helpers, not work
 
 
 def parse(argv):
@@ -89,24 +86,12 @@ def main(argv):
     if a.fg:
         return work(a, run, pinned)
     try:
-        spawn([sys.executable, str(Path(__file__).resolve()), "--run", run, "--pinned", json.dumps(pinned), a.dir,
-               a.job, a.cls, str(a.gb), a.expected_min, a.wait_min, a.log, *a.cmd])
+        proc.spawn([sys.executable, str(Path(__file__).resolve()), "--run", run, "--pinned", json.dumps(pinned), a.dir,
+                    a.job, a.cls, str(a.gb), a.expected_min, a.wait_min, a.log, *a.cmd])
     except OSError:
         eventlog.emit(a.job, "end", rc="launch-error", run=run)
         raise
     return 0
-
-
-def spawn(cmd, cwd=None, out=subprocess.DEVNULL, env=None):
-    """Start `cmd` so it outlives this shell and the agent's tool call."""
-    kw = dict(stdin=subprocess.DEVNULL, stdout=out, stderr=out, close_fds=True, cwd=cwd, env=env)
-    if os.name != "nt":
-        return subprocess.Popen(cmd, start_new_session=True, **kw)
-    flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-    try:    # out of the caller's job object, which may kill its processes when the tool call ends
-        return subprocess.Popen(cmd, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **kw)
-    except OSError:
-        return subprocess.Popen(cmd, creationflags=flags, **kw)
 
 
 WAIT_CAP_MIN = 720    # shortcut: a fixed 12 h cap on waiting past wait_min; make it a flag if a job needs longer
@@ -142,7 +127,7 @@ def work(a, run, pinned):
         eventlog.emit(a.job, "started", run=run, slot=sid)
         keep_awake()
         with open(log, "w", encoding="utf-8") as out:
-            rc, peak = run_measured([exe(a.cmd[0]), *a.cmd[1:]], a.dir, out, outlived)
+            rc, peak = proc.run_measured([proc.exe(a.cmd[0]), *a.cmd[1:]], a.dir, out, outlived)
         with open(log, "a", encoding="utf-8") as out:
             out.write(f"rc={rc}\n")
         slots.release(sid, root=slots.ROOT, rc=str(rc))
@@ -157,102 +142,9 @@ def work(a, run, pinned):
         return end("launch-error")
 
 
-def exe(name):
-    """On Windows `bash` would find WSL's in System32 first; prefer Git's, which the job scripts are written for."""
-    if os.name == "nt" and name in ("bash", "sh") and (git := shutil.which("git")):
-        b = Path(git).resolve().parents[1] / "bin" / "bash.exe"
-        if b.is_file():
-            return str(b)
-    return shutil.which(name) or (sys.executable if name == "python" else name)    # some systems have only python3
-
-
 def keep_awake():
     if os.name == "nt":   # cleared by Windows when this process exits
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001)
-
-
-def run_measured(cmd, cwd, out, outlived=None):
-    """(first process's exit code, peak RAM in GB: the whole tree on Windows, its largest process on POSIX; or None).
-
-    On Windows, `outlived(rc, left)` asks to wait for the processes the first one left behind, and hears how many remain.
-    """
-    if os.name != "nt":
-        proc = subprocess.Popen(cmd, cwd=cwd, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
-        _, status, used = os.wait4(proc.pid, 0)    # this child only: RUSAGE_CHILDREN keeps the peak of every earlier one
-        proc.returncode = os.waitstatus_to_exitcode(status)
-        return proc.returncode, used.ru_maxrss / (2 ** 30 if sys.platform == "darwin" else 2 ** 20)    # bytes on macOS
-    k, job = _kernel32(), None
-    proc = subprocess.Popen(cmd, cwd=cwd, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                            creationflags=subprocess.CREATE_NO_WINDOW | 0x4)   # suspended until it is in the job
-    try:
-        job = k.CreateJobObjectW(None, None)
-        if not (job and k.AssignProcessToJobObject(job, int(proc._handle))):
-            job = None
-    finally:
-        k.NtResumeProcess(int(proc._handle))
-        rc = proc.wait()
-    if not job:
-        return rc, None
-    if outlived:
-        _wait_for_rest(k, job, lambda left: outlived(rc, left))
-    info = _JobInfo()
-    ok = k.QueryInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info), None)  # extended limit info
-    k.CloseHandle(job)
-    return rc, info.PeakJobMemoryUsed / 2 ** 30 if ok else None
-
-
-def _wait_for_rest(k, job, tell):
-    """Until the job has no process left or the rest sit idle; `tell` gets the count at each poll."""
-    info, used, idle = _JobAccounting(), None, 0
-
-    def left():
-        ok = k.QueryInformationJobObject(job, 1, ctypes.byref(info), ctypes.sizeof(info), None)
-        return info.ActiveProcesses if ok else 0
-    for _ in range(10):    # a console host closes just after the last program does
-        if not left():
-            return
-        time.sleep(0.1)
-    while (n := left()) or used is not None:
-        tell(n)
-        cpu = info.TotalUserTime + info.TotalKernelTime    # in 100 ns
-        # polls, not time: a laptop asleep is not an idle job
-        idle = idle + 1 if used is not None and cpu - used < POLL_S * 1e5 else 0
-        if not n or idle >= IDLE_POLLS:
-            return
-        used = cpu
-        time.sleep(POLL_S)
-
-
-def _kernel32():
-    from ctypes import wintypes
-    k = ctypes.WinDLL("kernel32", use_last_error=True)
-    k.CreateJobObjectW.restype = wintypes.HANDLE
-    k.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
-    k.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
-    k.QueryInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p)
-    k.CloseHandle.argtypes = (wintypes.HANDLE,)
-    k.NtResumeProcess = ctypes.WinDLL("ntdll").NtResumeProcess
-    k.NtResumeProcess.argtypes = (wintypes.HANDLE,)
-    return k
-
-
-class _JobAccounting(ctypes.Structure):
-    """JOBOBJECT_BASIC_ACCOUNTING_INFORMATION."""
-    _fields_ = [("TotalUserTime", ctypes.c_int64), ("TotalKernelTime", ctypes.c_int64),
-                ("ThisPeriodTotalUserTime", ctypes.c_int64), ("ThisPeriodTotalKernelTime", ctypes.c_int64),
-                ("TotalPageFaultCount", ctypes.c_uint32), ("TotalProcesses", ctypes.c_uint32),
-                ("ActiveProcesses", ctypes.c_uint32), ("TotalTerminatedProcesses", ctypes.c_uint32)]
-
-
-class _JobInfo(ctypes.Structure):
-    """JOBOBJECT_EXTENDED_LIMIT_INFORMATION."""
-    _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
-                ("LimitFlags", ctypes.c_uint32), ("MinimumWorkingSetSize", ctypes.c_size_t),
-                ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", ctypes.c_uint32),
-                ("Affinity", ctypes.c_size_t), ("PriorityClass", ctypes.c_uint32), ("SchedulingClass", ctypes.c_uint32),
-                *[(f"Io{i}", ctypes.c_uint64) for i in range(6)], ("ProcessMemoryLimit", ctypes.c_size_t),
-                ("JobMemoryLimit", ctypes.c_size_t), ("PeakProcessMemoryUsed", ctypes.c_size_t),
-                ("PeakJobMemoryUsed", ctypes.c_size_t)]
 
 
 if __name__ == "__main__":

@@ -31,9 +31,7 @@ import dispatch
 import eventlog
 import flags
 import handoffs
-import hooks
-import launch
-import loop
+import proc
 import resume
 import skillcheck
 import slots
@@ -239,7 +237,7 @@ def detect(cfg=None, cfg_path=None, cwd=None, roots=(), max_depth=2, include_pro
                "margin_gb": slots.MARGIN_GB, "medium_min_free_gb": slots.MEDIUM_MIN_FREE_GB, "sources": {}}
         errors["resources"] = f"{type(exc).__name__}: {exc}"
     try:
-        disk_free = loop.disks(cfg["disks"])
+        disk_free = slots.disks(cfg["disks"])
     except Exception as exc:  # noqa: BLE001
         disk_free = {}
         errors["disks"] = f"{type(exc).__name__}: {exc}"
@@ -267,7 +265,7 @@ def detect(cfg=None, cfg_path=None, cwd=None, roots=(), max_depth=2, include_pro
         if name == "python":
             found = sys.executable
         elif name == "bash":
-            cand = launch.exe("bash")
+            cand = proc.exe("bash")
             found = cand if cand != "bash" or shutil.which("bash") else None
         else:
             found = shutil.which(name)
@@ -283,7 +281,7 @@ def detect(cfg=None, cfg_path=None, cwd=None, roots=(), max_depth=2, include_pro
     }
     orch_set = set(cfg_info["orchestration"])
     proj_dirs = {cwd}
-    if (nearest := hooks.project_tasks(cwd, default=False)):
+    if (nearest := taskgraph.project_tasks(cwd, default=False)):
         proj_dirs.add(nearest.resolve().parent)
     try:
         for g in resume.graphs(now):
@@ -715,7 +713,7 @@ def _resolve_project_arg(ap, folder, here, init_tasks=False, allow_init=False):
     if folder and here:
         ap.error("use either a folder path or --here, not both")
     if here:
-        found = hooks.project_tasks(os.getcwd(), default=False)
+        found = taskgraph.project_tasks(os.getcwd(), default=False)
         if found:
             return found.resolve().parent
         if init_tasks:

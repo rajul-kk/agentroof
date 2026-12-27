@@ -16,7 +16,7 @@ from pathlib import Path
 
 import codegraph
 import eventlog
-import launch
+import proc
 
 FIELDS = ("cmd", "setup", "outputs")
 TANGLES = ("eager_cycles", "cycles", "hidden")
@@ -42,7 +42,7 @@ def argv(tree, cmd):
     own = next((str(p) for e in endings if (p := tree / (cmd[0] + e)).is_file()), None)
     if not own and Path(cmd[0]).name != cmd[0]:    # a PATH search would find the working tree's copy for both sides
         raise SystemExit(f"{tree / cmd[0]} is missing; `setup` can build it")
-    return [own or launch.exe(cmd[0]), *cmd[1:]]
+    return [own or proc.exe(cmd[0]), *cmd[1:]]
 
 
 def checkout(repo, ref, folder):
@@ -61,7 +61,7 @@ def sample(tree, bench):
             os.utime(f, (0, 0))    # so even a run shorter than the clock's tick shows as a write
     with tempfile.TemporaryFile() as out:
         start = time.perf_counter()
-        rc, peak = launch.run_measured(argv(tree, bench["cmd"]), tree, out)
+        rc, peak = proc.run_measured(argv(tree, bench["cmd"]), tree, out)
         seconds = time.perf_counter() - start
         out.seek(0)
         printed = out.read()

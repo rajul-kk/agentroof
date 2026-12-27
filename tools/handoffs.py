@@ -158,8 +158,7 @@ def main(argv):
     a = p.parse_intermixed_args(rest)
     try:
         if cmd == "send":
-            import hooks
-            graph = a.task and hooks.project_tasks(os.getcwd())
+            graph = a.task and taskgraph.project_tasks(os.getcwd())
             if a.task and not graph:
                 raise SystemExit(f"--task {a.task}: no tasks.json above this folder and none set as tasks in ~/.devstack.json")
             print(send(a.id, a.agent, a.kind, a.task, a.due, " ".join(a.note), graph=graph))

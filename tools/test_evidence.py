@@ -205,15 +205,17 @@ def test_build_report_policy_checks_review_independence_and_nonleaf_tests(tmp_pa
 def test_lock_waits_out_a_windows_delete_pending_lock(tmp_path, monkeypatch):
     import os
     from types import SimpleNamespace
-    calls, original = [], tg.try_lock
+
+    import stalelock
+    calls = []
 
     def race(path):
         calls.append(1)
         if len(calls) == 1:
             raise PermissionError('delete pending')
-        return original(path)
-    monkeypatch.setattr(tg, 'try_lock', race)
-    monkeypatch.setattr(tg, 'os', SimpleNamespace(**dict(vars(os), name='nt')))
+        return open(path, 'a+')
+    monkeypatch.setattr(stalelock, 'try_lock', race)
+    monkeypatch.setattr(stalelock, 'os', SimpleNamespace(**dict(vars(os), name='nt')))
     with tg.locked(tmp_path / 'ledger'):
         assert len(calls) == 2
 

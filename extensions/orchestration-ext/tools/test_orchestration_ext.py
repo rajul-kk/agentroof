@@ -9,7 +9,6 @@ import pytest
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[2] / "tools")]
-import hooks
 import slots
 import stackconfig
 import taskgraph
@@ -164,7 +163,7 @@ def test_can_is_bound_to_actual_graph_and_bad_flags_fail_closed(tmp_path, monkey
     with pytest.raises(SystemExit):
         flags.main(["set", "pause", "--scope", "project:ambiguous"])
     flags.main(["set", "pause", "--here"])
-    assert hooks.session_pause(a, "s") and not hooks.session_pause(b, "s")
+    assert flags.session_pause(a, "s") and not flags.session_pause(b, "s")
     flags.main(["clear", "pause", "--here"])
     flags.main(["set", "away", "--here"])
     flags.main(["can", "decide"])

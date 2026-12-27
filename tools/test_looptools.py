@@ -392,7 +392,7 @@ def test_loop_status_sections(tmp_path, monkeypatch):
     assert loop.watches_section(sched)[0]["state"].startswith("fired")
     m = loop.machine_section(root=tmp_path, mem=lambda: (16.0, 8.0), disk=lambda: {"D": 0.0})
     assert m["heavy"] is None and m["free_gb"] == 8.0 and m["disk_free_gb"] == {"D": 0.0}
-    assert loop.disks(("D:/",), usage=lambda d: loop.shutil._ntuple_diskusage(10, 7, 3 * 2**30)) == {"D:": 3.0}
+    assert slots.disks(("D:/",), usage=lambda d: slots.shutil._ntuple_diskusage(10, 7, 3 * 2**30)) == {"D:": 3.0}
 
 
 def test_status_leaves_out_commit_queue_sections_without_the_module(monkeypatch, capsys):
@@ -1473,8 +1473,8 @@ def test_a_launched_job_ends_with_its_last_process_not_its_first(launcher, monke
     seen = []
     release = slots.release
     monkeypatch.setattr(slots, "release", lambda *b, **k: (seen.append((d / "done").exists()), release(*b, **k))[1])
-    monkeypatch.setattr(launch, "POLL_S", 0.5)
-    monkeypatch.setattr(launch, "IDLE_POLLS", 4)                       # busy for longer than an idle helper is given
+    monkeypatch.setattr(launch.proc, "POLL_S", 0.5)
+    monkeypatch.setattr(launch.proc, "IDLE_POLLS", 4)                       # busy for longer than an idle helper is given
     assert launch.work(a, "r3", {}) == 1
     assert seen == [True] and slots.holders(slots.ROOT) == []         # the slot was held until the work was done
     assert run_events("r3") == ["started", "outlived", "end"]
@@ -1485,8 +1485,8 @@ def test_a_launched_job_ends_with_its_last_process_not_its_first(launcher, monke
 @pytest.mark.skipif(os.name != "nt", reason="the process tree is only followed on Windows")
 def test_an_idle_helper_left_behind_does_not_hold_the_slot(launcher, monkeypatch):
     launch, d = launcher
-    monkeypatch.setattr(launch, "POLL_S", 0.2)
-    monkeypatch.setattr(launch, "IDLE_POLLS", 15)
+    monkeypatch.setattr(launch.proc, "POLL_S", 0.2)
+    monkeypatch.setattr(launch.proc, "IDLE_POLLS", 15)
     (d / "wrap.py").write_text(WRAPPER, encoding="utf-8")
     (d / "work.py").write_text("import time\ntime.sleep(60)\n", encoding="utf-8")
     a = launch.parse([str(d), "j", "light", "0.5", "5", "1", "j.log", sys.executable, "wrap.py", "0"])
@@ -1665,7 +1665,7 @@ def test_services_tick_restarts_a_crashed_daemon_not_a_stopped_one_and_runs_due_
     from stalelock import try_lock
     lock, marker, out = tmp_path / "d.lock", tmp_path / "RUNNING", tmp_path / "ran.txt"
     started = []
-    monkeypatch.setattr(services.launch, "spawn", lambda cmd, **k: started.append((cmd, k["cwd"])))
+    monkeypatch.setattr(services.proc, "spawn", lambda cmd, **k: started.append((cmd, k["cwd"])))
     write = [sys.executable, "-c", f"open(r'{out}', 'a').write('x'); print('said')"]
     monkeypatch.setitem(services.CFG, "services", {"p": {"start": write, "every_min": 15},
                                                    "d": {"start": ["daemon"], "cwd": str(tmp_path), "lock": "d.lock",
@@ -1749,7 +1749,7 @@ def test_handoffs_are_recorded_by_the_sender_expire_unanswered_and_show_in_statu
     monkeypatch.chdir(tmp_path)
     handoffs.main(["send", "o7-second", "rev", "--task", "o7", "--due", "30m", "check", "the", "diff"])
     assert handoffs.load()["o7-second"]["graph"].endswith("/tasks.json")                # the graph above the cwd
-    monkeypatch.setattr(hooks, "project_tasks", lambda cwd, default=True: None)
+    monkeypatch.setattr(handoffs.taskgraph, "project_tasks", lambda cwd, default=True: None)
     with pytest.raises(SystemExit, match="no tasks.json above"):
         handoffs.main(["send", "o7-other", "rev", "--task", "o7"])
     assert handoffs.load()["o7-second"]["note"] == "check the diff"
@@ -1899,7 +1899,7 @@ def running():
     assert graph in resume.graphs(later) and not resume.due(graph, later)
     monkeypatch.setattr(resume.adapter(), "running", lambda: [])
     monkeypatch.setitem(resume.CFG, "resume_cmd", ["start", "{session}", "{account}"])
-    monkeypatch.setattr(resume.launch, "spawn", lambda *a, **k: (_ for _ in ()).throw(OSError("spawn failed")))
+    monkeypatch.setattr(resume.proc, "spawn", lambda *a, **k: (_ for _ in ()).throw(OSError("spawn failed")))
     with pytest.raises(OSError, match="spawn failed"):
         resume.run([graph], later)
     assert not resume.launched_today(later)
@@ -1909,7 +1909,7 @@ def running():
         m.setattr(resume.resumestate, "reserve", lambda *a: seen.append(a[2]))
         assert resume.run([graph]) is None and seen == [None]
     calls = []
-    monkeypatch.setattr(resume.launch, "spawn", lambda cmd, **kw: calls.append(cmd))
+    monkeypatch.setattr(resume.proc, "spawn", lambda cmd, **kw: calls.append(cmd))
     assert resume.run([graph], later) == "abcd1234"
     assert calls == [["start", "abcd1234-full", "custom"]]
 

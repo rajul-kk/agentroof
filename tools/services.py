@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import eventlog
-import launch
+import proc
 import stackconfig
 import taskgraph
 from stackconfig import CFG
@@ -77,7 +77,7 @@ def _start(name, s, now=None):
     argv = [os.path.expanduser(a) for a in s["start"]]
     with open(_state_path().with_name(f"service-{name}.log"), "a", encoding="utf-8") as out:
         if "lock" in s:
-            launch.spawn(argv, cwd=_cwd(s), out=out)
+            proc.spawn(argv, cwd=_cwd(s), out=out)
             return eventlog.emit("services", "started", name=name)
         started = now or datetime.now()
         try:
