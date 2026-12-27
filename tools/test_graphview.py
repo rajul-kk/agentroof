@@ -4,6 +4,7 @@ import json
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 import graphview
 import pytest
@@ -121,7 +122,7 @@ def test_a_large_project_shows_folders_and_a_comparison_only_what_changed(repo):
     got = graphview.view(repo)
     assert boxes(got).keys() == {"src", "main.py", "model.py", "data.py", "alone.py"}
     assert next(x["n"] for x in got["links"] if x["from"] == "src") == 2
-    many = graphview.view(repo, "src\\app")
+    many = graphview.view(repo, str(Path("src/app")))
     assert many["boxes"] == [] and "too many" in many["note"] and "src/app" in many["places"]
     commit(repo)
     assert graphview.view(repo, against="HEAD")["note"] == "No file or import was added or removed."
