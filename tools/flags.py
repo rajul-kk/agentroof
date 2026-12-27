@@ -100,6 +100,14 @@ def powers():
     return p
 
 
+def session_pause(path, sid8):
+    """The owner's pause covering this session: all, its project, or any agent id it claims as in the graph."""
+    tasks = taskgraph.load(path)
+    ids = {s[1] for v in tasks.values() if (s := taskgraph.claim_state(v))} | {v.get("ended_by") for v in tasks.values()}
+    mine = sorted(a for a in ids if a and a.endswith(":" + sid8)) or [sid8]
+    return next((f for a in mine if (f := get("pause", pause_scopes(path), agent=a))), None)
+
+
 def can(power, scopes=("all",), now=None):
     """The live `away` flag when the owner granted `power` for their absence in an opted-in project, else None."""
     if not stackconfig.ext_on():
@@ -139,8 +147,7 @@ def main(argv):
     ap.add_argument("--for", dest="hours", type=hours)
     a = ap.parse_intermixed_args(argv)
     if a.here:
-        import hooks
-        if not (tasks := hooks.project_tasks(os.getcwd(), default=False)):
+        if not (tasks := taskgraph.project_tasks(os.getcwd(), default=False)):
             ap.error("--here: no tasks.json above this folder")
         a.scope = project_scope(tasks)
     a.scope = a.scope or "all"
@@ -156,9 +163,8 @@ def main(argv):
     elif not a.name or a.cmd in ("clear", "can") and (a.reason or a.hours):
         ap.error(f"{a.cmd} takes one name" + (" and no reason or --for" if a.cmd != "set" else ""))
     elif a.cmd == "can":
-        import hooks
         scopes = {"all"}
-        if t := hooks.project_tasks(os.getcwd(), default=False):
+        if t := taskgraph.project_tasks(os.getcwd(), default=False):
             scopes.add(project_scope(t))
         if a.scope not in scopes:
             ap.error("can only checks the current project or all")
