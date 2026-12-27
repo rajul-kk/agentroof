@@ -34,7 +34,7 @@ the behaviour.
 | `bench.py` | is the working tree faster than a commit, with the same output, no more memory and no new tangles |
 | `quality.py`, `buildreport.py`, `boundaries.py` | advisory baseline, shared report checks and import rules |
 | `codegraph.py` | import graph and git co-change for untangle |
-| `graphview.py` | draws the import graph: a project, one file, or what changed since a commit |
+| `graphview.py` | draws the import graph (modules, inside one, one file, or what changed since a commit) and checks modules for loops |
 | `skillcheck.py` | the skills folder is complete and linked into every harness |
 | `hooks.py`, `gitguard.py` | harness hooks and git hooks that enforce the hard rules |
 | `install.py` | link skills and add hooks, with rollback |
@@ -379,11 +379,23 @@ scripts beside each other); pass `--roots` to the CLI to see links between scrip
 
 ## graphview.py
 
-`python graphview.py <repo> <out.html>` draws the working tree's imports, an arrow from each file to one it imports; the dashboard's
-code tab draws the same picture on request. `--file <path>` shows one file with what imports it and what it imports, tests included.
-`--against <commit>` marks new files and imports green (red if they are in a loop) and removed ones dashed red; run it with the commit before an untangle pass to see what the pass moved.
-Links in a loop are red. The whole-project view leaves tests out. Over 25 files it asks for a file or a commit, and a comparison
-draws only the files whose imports changed, with their neighbours. It reads imports only: data, processes and shared files don't show.
+`python graphview.py <repo> <out.html>` draws the working tree's imports as one HTML file that works offline, an arrow from each
+module or file to one it imports; the dashboard's code tab draws the same picture, and choosing a box there looks inside it.
+
+| Option | Shows |
+|---|---|
+| none | the project's modules, or its files when there are no named modules and at most 25 files; tests left out |
+| `--at <module or folder>` | what is inside it, tests left out |
+| `--at <file>` | what imports the file and what it imports, tests included |
+| `--against <commit>` | new files and imports in green, removed ones dashed red; over 25 files, only the changed ones and their neighbours |
+| `--check` | no drawing: lists modules that import each other in a loop and files that could not be read; exits 1 if there are any |
+
+Links in a loop are red. Folders are the modules unless `graph.json` at the repo root names them, first match wins:
+`{"modules": {"Jobs": ["tools/launch.py", "tools/slot*.py"]}}`. Past 25 boxes it asks for a folder, a file or a commit.
+It reads imports only: data, processes and shared files don't show.
+
+`graphview.py` chooses the boxes and links; `graph.js` draws them, placed by ELK's layered layout. `elk.bundled.js` is elkjs
+0.11.1, unchanged, under EPL-2.0 (`elk.LICENSE.md`).
 
 ## bench.py
 
@@ -510,7 +522,8 @@ adds a second row.
 | `/` | the page with the snapshot already inside, so the first paint needs no second request |
 | `/api/snapshot` | everything but the notes; `304` when nothing changed, `?refresh=1` also rereads the machine facts |
 | `/api/notes?project=<path>` | `handoff.md` and the ends of `context.md` and `decisions.md` |
-| `/api/graph?project=<path>&file=<path>&against=<commit>` | the import graph as `svg`, a `note` on what was left out and the project's `files`; `file` and `against` are optional |
+| `/api/graph?project=<path>&at=<module, folder or file>&against=<commit>` | the import graph's `boxes` and `links`, a `note` on what was left out and the `places` that `at` can name; `at` and `against` are optional |
+| `/graph.js`, `/elk.bundled.js` | the scripts that draw it, loaded on the first drawing |
 | `/api/trail?project=<path>&task=<id>` | the events in the last megabyte of the event log, the `decisions.md` and `context.md` lines and the git commits that name a task |
 | `/manifest.webmanifest`, `/icon.svg` | what a browser needs to install the page as an app |
 | `POST /api/answer` `{project, question, answer}` | the new decision id; `409` once the question is gone, `503` while the task lock is held |
