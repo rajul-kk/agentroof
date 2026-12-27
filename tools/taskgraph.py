@@ -10,7 +10,6 @@ CLI: python taskgraph.py <tasks.json> next | blocked | check | claims | plan [ai
                          | land <id> <agent> <attempt> [worktree=.]
 """
 import json
-import os
 import re
 import sys
 import time
@@ -21,7 +20,8 @@ from pathlib import Path
 
 import eventlog
 import hub
-from stalelock import try_lock
+from stackconfig import CFG
+from stalelock import FileLock, write_atomic
 
 LEASE_H = 4.0
 
@@ -44,18 +44,32 @@ def save(path, tasks, ambitions=None, work=None):
     hub.push(path, shared, text, write_atomic, work) if shared else write_atomic(path, text)
 
 
-def write_atomic(path, text):
-    """Write beside the file, then replace it, so a reader never sees half a file."""
-    tmp = Path(f"{path}.tmp")
-    tmp.write_text(text, encoding="utf-8")
-    end = time.monotonic() + 5
-    while True:
-        try:
-            return os.replace(tmp, path)
-        except PermissionError:    # Windows refuses while a reader has the file open
-            if os.name != "nt" or time.monotonic() > end:
-                raise
-            time.sleep(0.02)
+def project_tasks(cwd, default=True):
+    """The tasks.json of the project `cwd` is in (nearest one walking up), else the config's default if `default`."""
+    for d in [Path(cwd), *Path(cwd).parents] if cwd else []:
+        if (d / "tasks.json").is_file():
+            return d / "tasks.json"
+    return Path(CFG["tasks"]) if default and CFG["tasks"] and Path(CFG["tasks"]).is_file() else None
+
+
+def work_left(tasks, sid8):
+    """(tasks this session holds, free agent tasks, progress mark), or None when this session never claimed a task."""
+    def mine(agent):
+        return bool(sid8) and str(agent or "").endswith(":" + sid8)
+    claims = {t: s for t, v in tasks.items() if (s := claim_state(v)) and mine(s[1])}
+    ended = [t for t, v in tasks.items() if mine(v.get("ended_by"))]
+    if not claims and not ended:
+        return None
+    held = [t for t, s in claims.items() if s[0] == "live"]
+    expired = [t for t, v in tasks.items() if v.get("status") == "running"
+               and (s := claim_state(v)) and s[0] == "expired"]
+    free = [t for t in ready(tasks) + expired
+            if (not claim_state(tasks[t]) or t in expired) and tasks[t].get("owner", "agent") == "agent"]
+    return held, free, f"{sorted(claims)}|{sorted(ended)}"
+
+
+def snapshot_path(tasks_path, sid8):
+    return tasks_path.parent / f"handoff-auto-{sid8}.md"
 
 
 # ---- ambitions: long-term aims, hashed out over time into the goals (tasks) that serve them ----
@@ -129,29 +143,15 @@ def serve(path, tid, aid):
     edit_doc(path, change)
 
 
-class locked:
-    """Exclusive OS lock on a file beside `path`, held across load-change-save; the OS drops it when the holder exits,
-    so a slow live holder keeps it and a dead one never blocks."""
+class locked(FileLock):
+    """The graph's lock; for a shared graph it also reads the shared copy first."""
 
     def __init__(self, path, wait_s=None, pull=True):
-        self.path, self.lock, self.shared, self.pull = path, Path(f"{path}.lock"), hub.of(path), pull
-        self.wait_s = (60.0 if self.shared else 10.0) if wait_s is None else wait_s
+        self.path, self.shared, self.pull = path, hub.of(path), pull
+        super().__init__(path, (60.0 if self.shared else 10.0) if wait_s is None else wait_s)
 
     def __enter__(self):
-        end = time.monotonic() + self.wait_s
-        while True:
-            try:
-                self.fh = try_lock(self.lock)
-            except PermissionError:
-                # Windows denies opening a file that age-based code is deleting or a scanner holds: wait it out
-                if os.name != "nt" or time.monotonic() > end:
-                    raise
-                self.fh = None
-            if self.fh:
-                break
-            if time.monotonic() > end:
-                raise SystemExit(f"{self.lock} is held; try again")
-            time.sleep(0.1)
+        super().__enter__()
         if self.shared and self.pull:
             try:
                 hub.pull(self.path, self.shared, write_atomic)
@@ -159,9 +159,6 @@ class locked:
                 self.fh.close()
                 raise
         return self
-
-    def __exit__(self, *_):
-        self.fh.close()
 
     def now(self):
         return hub.clock(self.shared) if self.shared else now()

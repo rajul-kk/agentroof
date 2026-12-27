@@ -1,4 +1,4 @@
-"""Lock helpers: break a lock left by a crashed holder without deleting one a live holder just took; OS file locks."""
+"""Shared files: OS file locks, atomic writes, and breaking a lock left by a crashed holder but not a live one."""
 import os
 import time
 from pathlib import Path
@@ -54,3 +54,44 @@ def lock_held(path):
         return True
     fh.close()
     return False
+
+
+class FileLock:
+    """Exclusive OS lock on a file beside `path`, held across load-change-save; the OS drops it when the holder exits,
+    so a slow live holder keeps it and a dead one never blocks."""
+
+    def __init__(self, path, wait_s=10.0):
+        self.lock, self.wait_s = Path(f"{path}.lock"), wait_s
+
+    def __enter__(self):
+        end = time.monotonic() + self.wait_s
+        while True:
+            try:
+                self.fh = try_lock(self.lock)
+            except PermissionError:
+                # Windows denies opening a file that age-based code is deleting or a scanner holds: wait it out
+                if os.name != "nt" or time.monotonic() > end:
+                    raise
+                self.fh = None
+            if self.fh:
+                return self
+            if time.monotonic() > end:
+                raise SystemExit(f"{self.lock} is held; try again")
+            time.sleep(0.1)
+
+    def __exit__(self, *_):
+        self.fh.close()
+
+
+def write_atomic(path, text):
+    """Write beside the file, then replace it, so a reader never sees half a file."""
+    tmp = Path(f"{path}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    end = time.monotonic() + 5
+    while True:
+        try:
+            return os.replace(tmp, path)
+        except PermissionError:    # Windows refuses while a reader has the file open
+            if os.name != "nt" or time.monotonic() > end:
+                raise
+            time.sleep(0.02)
