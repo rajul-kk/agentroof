@@ -218,6 +218,58 @@ def core_blockers(paths, now=None):
     return {"blockers": blockers, "flags": active_flags, "errors": errors}
 
 
+def git(cwd, *args):
+    r = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       timeout=2, check=False)    # the session hook has 20 s for the whole status
+    return r.stdout.splitlines() if r.returncode == 0 else []
+
+
+def worktrees(cwd="."):
+    """The working folders of the repo `cwd` is in, the main one first; none outside a repo."""
+    try:
+        rows = git(cwd, "worktree", "list", "--porcelain")
+    except subprocess.TimeoutExpired:
+        return []
+    return [r[9:] for r in rows if r.startswith("worktree ") and (Path(r[9:]) / ".git").exists()]
+
+
+def loose_ends(cwd=".", days=7, most=5):
+    """Work a new session could redo: recent branches not merged into HEAD, and other worktrees with uncommitted changes."""
+    end, here, trees = time.time() + 4, Path(cwd).resolve(), worktrees(cwd)
+    rows = [r.split("\t", 4) for r in git(cwd, "for-each-ref", "--no-merged=HEAD", "--sort=-committerdate", "refs/heads", "--format="
+                                          "%(refname:short)%09%(committerdate:unix)%09%(committerdate:relative)%09%(worktreepath)%09%(subject)")]
+    out = [f"branch {name}, {age}: {subject}" + (f" ({tree})" if tree else "") for name, when, age, tree, subject in rows
+           if time.time() - int(when) < days * 86400 and tree not in trees[:1]]
+    for tree in [t for t in trees if not here.is_relative_to(Path(t).resolve())]:
+        if len(out) >= most:
+            break
+        try:
+            if time.time() > end:
+                raise subprocess.TimeoutExpired("git", 4)
+            if n := len(git(tree, "status", "--porcelain")):
+                out.append(f"worktree {tree}: {n} uncommitted")
+        except subprocess.TimeoutExpired:
+            out.append(f"worktree {tree}: not checked, git took too long")
+    return out[:most] + ([f"and {len(out) - most} more"] if len(out) > most else [])
+
+
+def standing_rules(cwd="."):
+    """The `Standing:` rows of the project's decisions.md that no later row supersedes: `D4: rule [evidence]`."""
+    book = Path((worktrees(cwd) or [cwd])[0]) / "decisions.md"
+    if not book.is_file():
+        return []
+    rows = [[c.strip() for c in re.split(r"(?<!\\)\|", line.strip().removesuffix("|"))[1:]]
+            for line in book.read_text(encoding="utf-8").splitlines() if re.match(r"\s*\| *D\d+ *\|", line)]
+    gone = {i for r in rows if len(r) == 7 for i in re.findall(r"\bD\d+\b", r[6])}
+    out = []
+    for r in rows:
+        rule = re.match(r"[*`]*standing:[*`]*\s*(.*)", r[3] if len(r) > 3 else "", re.IGNORECASE)
+        if rule and r[0] not in gone:
+            out.append(f"{r[0]}: {rule[1]} [{r[5] or 'no check yet'}]" if len(r) == 7 else
+                       f"{' | '.join(r)} [this row needs 7 columns, a | in a cell written as \\|]")
+    return out
+
+
 def _default_learning(a):
     return learning_section()
 
@@ -228,7 +280,8 @@ SECTIONS = [("flags", lambda a: flags_section(a)), ("tasks", lambda a: tasks_sec
             ("skills", lambda a: skillcheck.check()), ("learning", _default_learning),
             ("resume", lambda a: resume_section()), ("services", lambda a: sorted(services.view().items())),
             ("handoffs", lambda a: sorted(handoffs.pending().items())),
-            ("agents", lambda a: sorted(agents.downs().items())), ("usage", lambda a: usage_section(a))]
+            ("agents", lambda a: sorted(agents.downs().items())), ("usage", lambda a: usage_section(a)),
+            ("standing", lambda a: standing_rules()), ("loose_ends", lambda a: loose_ends())]
 
 
 def project(a):
@@ -304,6 +357,13 @@ def show(r):
         print(f"loop: {lp}.")
     elif lp != "full":
         print(f"loop: {lp}. The owner set it: skip the off steps, record no receipt for them, report them as off.")
+    for name, say in (("standing", "standing rules (they hold for everything added too; check each before saying done):"),
+                      ("loose_ends", "loose ends (before giving out or redoing the same work, look here; another session may hold one):")):
+        rows = r.get(name)
+        if isinstance(rows, dict):
+            print(f"{name}:", rows["error"])
+        elif rows:
+            print(say, *rows, sep="\n  ")
     t = r["tasks"]
     if "error" in t:
         print("tasks:", t["error"])

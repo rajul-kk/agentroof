@@ -13,7 +13,7 @@ the behaviour.
 | `inbox.py` (extension) | owner tasks, questions and alerts; optional tick delivery |
 | `releases.py` (extension), `release_entry.py` | test a version, switch stable entry points, roll back |
 | `services.py` | the daemons and periodic commands this machine keeps running, and `tick`, which starts and runs them |
-| `loop.py` | one status call: tasks, jobs, machine, commit timer, watches, memory drift, usage warnings (extension) |
+| `loop.py` | one status call: the project's standing rules (`Standing:` rows of `decisions.md`) and loose ends (branches of the last 7 days not merged into HEAD, other worktrees with uncommitted changes; at most 5), tasks, jobs, machine, commit timer, watches, memory drift, usage warnings (extension) |
 | `ps.py` (extension) | one table of what runs: sessions and their claims, agents, open handoffs, jobs in slots, services |
 | `taskgraph.py` | task graph: order, claims, waves, ambitions |
 | `evidence.py` | acceptance evidence: verifies a protected task's pinned manifest or build report for its attempt |

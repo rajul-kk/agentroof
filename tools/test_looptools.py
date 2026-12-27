@@ -408,6 +408,58 @@ def test_status_leaves_out_commit_queue_sections_without_the_module(monkeypatch,
     assert "timer" in loop.status(None)
 
 
+def test_status_shows_unmerged_work_and_standing_rules_to_a_new_session(tmp_path, monkeypatch, capsys):
+    import loop
+    repo, tree = tmp_path / "repo", tmp_path / "tree"
+    repo.mkdir()
+
+    def git(cwd, *args, **env):
+        subprocess.run(["git", "-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@t", *args], check=True,
+                       capture_output=True, env={**os.environ, **env})
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "start")
+    git(repo, "branch", "merged")
+    git(repo, "checkout", "-q", "-b", "old")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "old work", GIT_COMMITTER_DATE="2020-01-01T00:00:00")
+    git(repo, "checkout", "-q", "main")
+    assert loop.loose_ends(repo) == [] and loop.standing_rules(repo) == []
+    git(repo, "worktree", "add", "-q", "-b", "prices", str(tree))
+    git(tree, "commit", "-q", "--allow-empty", "-m", "Add prices")
+    (tree / "half.py").write_text("x")
+    ends = loop.loose_ends(repo)
+    assert len(ends) == 2 and ends[0].startswith("branch prices, ") and ": Add prices (" in ends[0] and ends[1].endswith("tree: 1 uncommitted")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "main moves on")
+    assert loop.loose_ends(tree) == []
+    git(repo, "branch", "joins", "prices")
+    assert loop.loose_ends(repo, most=1)[1:] == ["and 1 more"]
+    git(repo, "branch", "-D", "joins")
+    run = loop.git
+
+    def slow(cwd, *args):
+        if args[0] == "status":
+            raise subprocess.TimeoutExpired("git", 2)
+        return run(cwd, *args)
+    with monkeypatch.context() as m:
+        m.setattr(loop, "git", slow)
+        assert ["prices" in e for e in loop.loose_ends(repo)] == [True, False] and "not checked" in loop.loose_ends(repo)[1]
+    (repo / "decisions.md").write_text(
+        "| id | date | who | decision | why | evidence | supersedes |\n|---|---|---|---|---|---|---|\n"
+        "| D1 | d | owner | Standing: names \\| 30 | w | test_names | - |\n"
+        "| D2 | d | owner | Standing: monthly commands take `--csv` | w |  | - |\n"
+        "| D3 | d | lead | once only | w | after D2 | - |\n| D4 | d | owner | any name | w | e | D1 |\n"
+        "| D5 | d | owner | **Standing:** no network | w | e | -\n| D6 | d | owner | Standing: `a|b` | w | e | - |\n")
+    rules = loop.standing_rules(tree)
+    assert rules[:2] == ["D2: monthly commands take `--csv` [no check yet]", "D5: no network [e]"]
+    assert len(rules) == 3 and "D6" in rules[2] and "needs 7 columns" in rules[2]
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(loop, "SECTIONS", [s for s in loop.SECTIONS if s[0] in ("standing", "loose_ends")])
+    loop.show({**{n: {"error": "x"} for n in ("tasks", "jobs", "machine", "memory")}, **loop.status(None)})
+    out = capsys.readouterr().out
+    assert "  D2: monthly" in out and "  branch prices, " in out
+    monkeypatch.chdir(tmp_path)
+    assert loop.loose_ends() == [] and loop.standing_rules() == []
+
+
 def test_lock_held_sees_another_holder(tmp_path):
     from stalelock import lock_held
     p = tmp_path / "x.lock"
