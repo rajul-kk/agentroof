@@ -178,3 +178,7 @@ def test_no_arrow_runs_through_a_box(repo):
             for (ax, ay), (bx, by) in zip(pts, pts[1:]):
                 for x, y, w, h in rects:
                     assert (max(ax, bx) <= x + .1 or min(ax, bx) >= x + w - .1 or max(ay, by) <= y + .1 or min(ay, by) >= y + h - .1), d
+
+
+def test_devloops_own_modules_import_in_one_direction():
+    assert graphview.check(graphview.HERE.parent) == []
