@@ -3,12 +3,11 @@
 CLI: python codegraph.py <repo> [--commits 400] [--paths src tests] [--roots src]
 """
 import ast
-import io
 import json
+import os
 import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 from collections import Counter
 from contextlib import contextmanager
@@ -207,6 +206,11 @@ def py_files(top):
     return sorted(f for f in set(listed) if f and (Path(top) / f).is_file())
 
 
+def stamp(top):
+    """Changes whenever a Python file of the working tree does."""
+    return tuple((f, s.st_mtime_ns, s.st_size) for f in py_files(top) for s in [(Path(top) / f).stat()])
+
+
 def commit(repo, name):
     """The commit a branch, tag or id stands for."""
     try:
@@ -226,12 +230,13 @@ def checkout(repo, ref=None):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         tree = Path(tmp) / top.name                            # same folder name: a root package keeps its import name
         tree.mkdir()
-        if ref and any(f.endswith(".py") for f in git(top, "ls-tree", "-r", "-z", "--name-only", ref).split("\0")):
-            data = subprocess.run(["git", "-C", str(top), "archive", ref, "--", "*.py"], capture_output=True,
-                                  check=True).stdout
-            with tarfile.open(fileobj=io.BytesIO(data)) as tar:
-                tar.extractall(tree)
-        elif not ref:
+        if ref:                                                # a spare index, as `git archive` drops export-ignore files
+            env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp) / "index")}
+            subprocess.run(["git", "-C", str(top), "read-tree", ref], env=env, capture_output=True, check=True)
+            names = subprocess.run(["git", "-C", str(top), "ls-files", "-z", "--", "*.py"], env=env, capture_output=True, check=True).stdout
+            subprocess.run(["git", "-C", str(top), "checkout-index", "-z", "--stdin", f"--prefix={tree.as_posix()}/"], input=names,
+                           env=env, capture_output=True, check=True)
+        else:
             for f in py_files(top):
                 (tree / f).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(top / f, tree / f)
