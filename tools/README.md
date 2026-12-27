@@ -11,13 +11,12 @@ the behaviour.
 | `handoffs.py` | the ledger of reviews, triage and work sent to other agents, until each is triaged or flagged |
 | `usage.py` (extension) | runs and units used per agent or resource, warned against the owner's budgets |
 | `inbox.py` (extension) | owner tasks, questions and alerts; optional tick delivery |
-| `releases.py` (extension), `release_entry.py` | test a version, switch stable entry points, roll back |
+| `releases.py`, `release_entry.py` (extension) | test a version, switch stable entry points, roll back |
 | `services.py` | the daemons and periodic commands this machine keeps running, and `tick`, which starts and runs them |
 | `loop.py` | one status call: the project's standing rules (`Standing:` rows of `decisions.md`) and loose ends (branches of the last 7 days not merged into HEAD, other worktrees with uncommitted changes; at most 5), tasks, jobs, machine, commit timer, watches, memory drift, usage warnings (extension) |
 | `ps.py` (extension) | one table of what runs: sessions and their claims, agents, open handoffs, jobs in slots, services |
 | `taskgraph.py` | task graph: order, claims, waves, ambitions |
 | `hub.py` | the git side of a task list several computers share (used by `taskgraph.py`) |
-| `evidence.py` | acceptance evidence: verifies a protected task's pinned manifest or build report for its attempt |
 | `brief.py` | a read-only restart brief for one task (`devloop.py brief <tasks.json> <task>`): claim, lease, pause, evidence state, its goals.md section, decisions.md ids, the newest three context.md lines and its handoffs (each labelled current or earlier attempt by send time against the claim's start, with the recipient's end event, searched in the current and rotated event logs, shown apart from the reply and triage state); one JSON line of at most 1,024 bytes: long lines and the pause reason are cut, then the oldest list entries and the largest fields are dropped, each named under `omitted` |
 | `slots.py` | job slots with a RAM budget |
 | `dispatch.py` | a first-come queue in front of the slots, so jobs that wait get their slot in turn |
@@ -32,21 +31,21 @@ the behaviour.
 | `claimcheck.py` | lists a write-up's numbers that no data file it cites holds |
 | `resume.py` | keeps claims in step with their sessions and resumes a session gone idle with work left |
 | `bench.py` | is the working tree faster than a commit, with the same output, no more memory and no new tangles |
-| `quality.py`, `buildreport.py`, `boundaries.py` | advisory baseline, shared report checks and import rules |
-| `codegraph.py` | import graph and git co-change for untangle |
+| `codegraph.py`, `boundaries.py` | import graph, its loops and git co-change for untangle |
 | `graphview.py` | draws the import graph (modules, inside one, one file, or what changed since a commit) and checks modules for loops |
 | `skillcheck.py` | the skills folder is complete and linked into every harness |
 | `hooks.py`, `gitguard.py` | harness hooks and git hooks that enforce the hard rules |
 | `install.py` | link skills and add hooks, with rollback |
 | `pack.py`, `hook.sh` | the plugin manifests, written from the skill tree; the plugin hooks' Python launcher |
 | `stackconfig.py` | per-machine settings over portable defaults |
-| `onboard.py` | environment detection, autonomy presets, enrollment, resource/budget planning, terminal wizard and rollback |
+| `onboard.py` | environment detection, autonomy presets, the owner's loop, enrollment and rollback |
 | `dashboard.py`, `dashboard_page.py` | local web dashboard (`127.0.0.1`): what needs the owner (with answers to open questions), running work, each project's tasks, plan and notes, the machine, job timeline, learning trend and desktop alerts |
 | `mcp_server.py` | MCP server whose one tool shows that dashboard inside a chat |
 | `proc.py` | starts a program detached or measured for peak RAM, and finds Git's `bash` on Windows |
-| `stalelock.py`, `container_done.py` | helpers |
+| `stalelock.py` | file locks and atomic writes |
 
-The tools marked (extension) are in `extensions/orchestration-ext/tools/`, documented in its [README](../extensions/orchestration-ext/tools/README.md); they work only where that extension is on.
+The tools marked (extension) are in `extensions/orchestration-ext/tools/`, documented in its [README](../extensions/orchestration-ext/tools/README.md); they work only where that extension is on. Acceptance evidence and the
+`quality` comparison are in `extensions/evidence-ext/tools/` ([README](../extensions/evidence-ext/tools/README.md)).
 
 ## taskgraph.py
 
@@ -65,15 +64,8 @@ Status is `todo`, `running`, `done` or `dropped`; `deps`, `serves` and `uses` ar
   A `done` or `drop` that finds the lease expired just before its write is refused, and one whose write lands after
   expiry (its process suspended at the write) is undone and refused.
   While your own lease is live, `claim` is refused: renew instead.
-  A trusted reviewer then sets `{"manifest": PATH, "pin": SHA256}` (numerical claim) or `{"report": PATH, "pin":
-  SHA256}` for a build report from `quality.py REPO REF PROFILE OUTPUT --task TASK --attempt ID`. A frozen report
-  (one with any of `checker`, `contracts` or `required_contracts`) also needs `checker`, `ref`, `author`, `review` and `review_pin` in the
-  policy for an independent review receipt; an ordinary report takes none of them. Paths are relative to the graph's folder and must
-  stay under it, spelled exactly. `done` runs `evidence.validate` outside the lock, then refuses if the task changed
-  meanwhile; any state but `valid` (`stale`, `unknown`, `failed`, `unsupported`) refuses completion. A manifest pins
-  each declared input's digest plus result, tests and review records bound to the task, attempt, command and
-  toolchain, and to its `run_id` when the manifest or a record names one; numbers are parsed as exact decimals and the claim compared exactly within its tolerance. The graph and pins are trusted: this
-  catches stale or mismatched evidence, not a writer who controls both pin and evidence. Tasks without
+  `done` also needs the evidence to verify, which `extensions/evidence-ext` does (its README says how to set it up);
+  while that extension is off, `done` on a protected task is refused. Tasks without
   `acceptance` keep the old rules.
 - **Starting a list:** `taskgraph.py <tasks.json> add <id> <what>` adds a todo task and creates the file when there is none.
 - **Shared list:** for agents on several computers. `share <url> [branch]` puts the list in a git repo beside the project's
@@ -368,7 +360,7 @@ for those, the agent itself waits in the background on what it needs (`eventlog.
 
 ## codegraph.py
 
-`python tools/codegraph.py . --paths tools extensions/orchestration-ext/tools --roots tools extensions/orchestration-ext/tools --json` scans Python imports and compares them with
+`python tools/codegraph.py . --paths tools extensions/orchestration-ext/tools extensions/evidence-ext/tools --roots tools extensions/orchestration-ext/tools extensions/evidence-ext/tools --json` scans Python imports and compares them with
 co-change over the last 400 commits by default. It reports hidden, needless and volatile links, cycles across all
 imports and eager cycles separately. Edges carry a phase (eager, deferred inside a function, or type-only under
 `TYPE_CHECKING`) and spelling (bare, package or relative). Explicit roots index targets beyond the scanned paths;
@@ -425,32 +417,6 @@ It exits 0 on `faster` and `no change`, 1 otherwise, and logs a `bench` event th
 A run that fails, or doesn't write a named output, stops it with that run's last output. The rules for when to run it
 and how to climb are in `core/devloop/speed.md`.
 
-## quality.py
-
-From the checkout, `python -B tools/devloop.py quality . HEAD tools/quality.json ../comparison.json` writes a new
-report. Use trusted sources: this executes tests with your permissions. The profile selects directories (`paths`),
-Python search `roots`, pytest `tests`, generated file `outputs`, allowed external import names (`external`) and
-`policy`. Include the roots and all fixtures in paths. The supplied profile runs seven smoke tests, not the full suite, over the core and extension tools.
-
-The reference is a resolved Git commit with checkout filters. The candidate includes tracked files as they are on
-disk and nonignored new files, minus deletions. CRLF-only differences are listed separately. Each side runs twice in fresh directories with scratch home,
-config, logs and slots, an empty pytest configuration, local conftests, no plugin autoload and hash seed zero.
-The report records file and output hashes, interpreter and installed distribution fingerprints, test outcomes,
-warnings, public module function arguments, elapsed seconds and peak traced Python allocations (not process RAM).
-`changes.functions` compares non-test functions, methods and nested helpers by file and qualified name. It shows physical span,
-control decisions and deepest nesting, ignoring moves that only shift line numbers. Decisions count if/else-if,
-conditional expressions, loops, exception handlers and match cases, excluding nested definitions. Added and
-removed functions are separate entries. Use these as review prompts, not scores or blocking thresholds.
-This detects differences; it does not lock dependencies or reproduce an entire machine.
-
-`clean` concerns the selected checks and output bytes only. Inspect changes and architecture separately. A failed
-baseline, missing check, unstable repeats, timeout, execution error, incomplete scan or environment mismatch is
-not a clean comparison. Outcomes are advisory: read the JSON, not the process exit code. A malformed profile or
-existing output fails the command. `policy.allowed` maps source globs to permitted target globs; unmatched
-sources are unrestricted. Exceptions name an exact source, target and phase with a reason and an exclusive
-`until` date (local YYYY-MM-DD). The report separates new, inherited, resolved and waived edges, flags expired
-waivers still in use and compares eager cycle groups by membership. No hook enforces the report.
-
 ## skillcheck.py
 
 Flags a skill folder without a valid `SKILL.md`, an installed skill missing, copied or mislinked in a harness
@@ -500,12 +466,12 @@ links, and `stackconfig` takes `skills_dir` from where the tools sit when that f
 tools, harnesses, projects and active threads without mutating files or reading secrets. Presets (`autonomy`:
 `supervised`, `balanced`, `autonomous`) map onto `stop_nudges`, `resume_idle_min` and `resume_max_per_day` while
 preserving custom overrides unless `--force-preset` is given. `loop <full|no-triage> [--set step=value]` sets the
-owner's loop (`loop` key, checked by `stackconfig.loop_steps`). `enroll-agent`, `unenroll-agent`, `enroll-project`,
-`unenroll-project` and `limits` validate changes and write only on `--apply` under `<config>.lock`, backing up the
+owner's loop (`loop` key, checked by `stackconfig.loop_steps`). `enroll-agent`, `unenroll-agent`, `enroll-project` and
+`unenroll-project` validate changes and write only on `--apply` under `<config>.lock`, backing up the
 old file and writing a digest-checked rollback record beside the event log (`onboard rollback <record>` spares edits
 made since apply). Default `autonomy` (`""`), `resources` (`{}`) and `loop` (`{}`) are omitted on write for older-release
-compatibility. Running `onboard` in a terminal (or `--wizard`) opens the stdlib prompt wizard (autonomy, loop preset,
-project enrollment, RAM reserve, hand pushes), defaulting to No.
+compatibility. `resources` and `budgets` are edited in the file
+itself; a bad value is refused when it is read.
 
 `dashboard.py` (`devloop.py dashboard [--port 8765] [--tasks <tasks.json>] [--no-open | --app | --once | --shortcut]`)
 serves a single-file page bound strictly to `127.0.0.1` (other `Host` names refused, strict CSP, `nosniff`, no
