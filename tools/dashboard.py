@@ -412,7 +412,7 @@ class State:
         if not isinstance(question, str) or not question.strip() or not text or len(text) > 2000:
             raise ValueError("send the question and an answer of at most 2000 characters")
         hand, dec = root / "handoff.md", root / "decisions.md"
-        with taskgraph.locked(root / "tasks.json"):
+        with taskgraph.locked(root / "tasks.json", pull=False):
             lines = hand.read_text(encoding="utf-8").splitlines(keepends=True) if hand.is_file() else []
             keep = [ln for ln in lines if not (ln.startswith("Owner: ") and ln[7:].strip() == question.strip())]
             if len(keep) == len(lines):
