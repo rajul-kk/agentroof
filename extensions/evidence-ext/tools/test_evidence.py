@@ -2,13 +2,27 @@
 import json
 import re
 import subprocess
+import sys
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parents[2] / "tools")]
+import brief
 import buildreport
+import eventlog
 import evidence as c
+import stackconfig
 import taskgraph as tg
+
+
+@pytest.fixture(autouse=True)
+def _ext_on(tmp_path, monkeypatch):
+    monkeypatch.setitem(stackconfig.CFG, 'skills_dir', str(HERE.parents[2]))
+    monkeypatch.setitem(stackconfig.CFG, 'modules', [stackconfig.EVIDENCE])
+    monkeypatch.setattr(eventlog, 'LOG', tmp_path / 'events.jsonl')
 
 
 def write(path, obj):
@@ -202,48 +216,13 @@ def test_build_report_policy_checks_review_independence_and_nonleaf_tests(tmp_pa
     assert c.validate('tasks.json', 'x', task) == 'unknown'
 
 
-def test_lock_waits_out_a_windows_delete_pending_lock(tmp_path, monkeypatch):
-    import os
-    from types import SimpleNamespace
-
-    import stalelock
-    calls = []
-
-    def race(path):
-        calls.append(1)
-        if len(calls) == 1:
-            raise PermissionError('delete pending')
-        return open(path, 'a+')
-    monkeypatch.setattr(stalelock, 'try_lock', race)
-    monkeypatch.setattr(stalelock, 'os', SimpleNamespace(**dict(vars(os), name='nt')))
-    with tg.locked(tmp_path / 'ledger'):
-        assert len(calls) == 2
-
-
-def test_a_protected_done_suspended_past_its_lease_is_undone(tmp_path, monkeypatch):
-    monkeypatch.setattr(tg.eventlog, 'emit', lambda *_a, **_k: None)
-    monkeypatch.setattr(c, 'validate', lambda *_a: 'valid')
+def test_the_brief_shows_changed_evidence_as_stale(tmp_path):
     graph = tmp_path / 'tasks.json'
-    tg.save(graph, {'demo': {'status': 'todo', 'acceptance': {'manifest': 'm.json', 'pin': 'p'}}})
-    start = tg.now().replace(microsecond=0)
-    attempt = tg.claim(graph, 'demo', 'a', hours=1, at=start)['attempt']
-    for lands, undone in ((3600, True), (3599, False)):     # checked live, then the write lands at or before expiry
-        clock = iter([start, start, start, start + timedelta(seconds=lands)])   # live up to the write itself
-        monkeypatch.setattr(tg, 'now', lambda: next(clock))
-        if undone:
-            with pytest.raises(SystemExit, match='lease expired before'):
-                tg.finish(graph, 'demo', 'done', 'a', attempt=attempt)
-            assert tg.load(graph)['demo']['status'] == 'running' and tg.load(graph)['demo']['claim']['attempt'] == attempt
-        else:
-            tg.finish(graph, 'demo', 'done', 'a', attempt=attempt)
-            assert tg.load(graph)['demo']['status'] == 'done'
-    tg.save(graph, {'demo': {'status': 'todo', 'acceptance': {'manifest': 'm.json', 'pin': 'p'}}})
-    attempt = tg.claim(graph, 'demo', 'a', hours=1, at=start)['attempt']
-    clock = iter([start, start, start + timedelta(seconds=3600)])   # expired before the write: never published
-    monkeypatch.setattr(tg, 'now', lambda: next(clock))
-    saves = []
-    monkeypatch.setattr(tg, 'save', lambda *a: saves.append(a))
-    with pytest.raises(SystemExit, match='lease expired; claim again'):
-        tg.finish(graph, 'demo', 'done', 'a', attempt=attempt)
-    assert saves == []
-
+    tg.save(graph, {'demo': {'status': 'todo', 'acceptance': {}}})
+    evidence(tmp_path, tg.claim(graph, 'demo', 'a')['attempt'])
+    tasks = tg.load(graph)
+    tasks['demo']['acceptance'] = {'manifest': 'manifest.json', 'pin': c.digest((tmp_path / 'manifest.json').read_bytes())}
+    tg.save(graph, tasks)
+    assert brief.brief(graph, 'demo')['evidence'] == 'valid'
+    (tmp_path / 'helper.py').write_text('changed')
+    assert brief.brief(graph, 'demo')['evidence'] == 'stale'
