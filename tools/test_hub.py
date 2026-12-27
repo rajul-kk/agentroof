@@ -106,7 +106,7 @@ def test_evidence_is_checked_on_the_shared_copy_and_clock(pcs, monkeypatch):
     mine = tg.claim(q, "a", "x")["attempt"]
     tg.edit_doc(p, lambda d: d["tasks"]["a"].update(acceptance={"pin": "new"}))
     seen = []
-    monkeypatch.setattr("evidence.validate", lambda path, tid, task: seen.append(task["acceptance"]["pin"]) or "valid")
+    monkeypatch.setattr(tg, "evidence_state", lambda path, tid, task: seen.append(task["acceptance"]["pin"]) or "valid")
     monkeypatch.setattr(tg, "now", lambda: datetime.now().astimezone() + timedelta(hours=5))
     tg.finish(q, "a", "done", "x", attempt=mine)
     assert seen == ["new"]
