@@ -24,6 +24,7 @@ the behaviour.
 | `jobq.py` | the queue as one command for people and agents without the rest of devloop |
 | `taskboard.py` | the task graph as one command for people and agents without the rest of devloop |
 | `safemerge.py` | tests a branch combined with the newest main before main moves |
+| `worktrees.py` | removes only worktrees that hold nothing unsaved; lists the ones that will conflict |
 | `sweep.py` | resume a sweep by finished case, keyed on the case inputs and the code hash |
 | `with_slot.sh` | the older bash launcher: a slot, a log and an `end` event, with no run id (the caller detaches it) |
 | `eventlog.py` | append-only event log shared by jobs and sessions |
@@ -187,6 +188,23 @@ refuses it) and `main` moves from the exact commit that was tested: by a fast-fo
 out, else by a compare-and-swap of the ref. If `main` moved meanwhile, all of it starts again, 3 times at most. It is the
 one-computer counterpart of `taskgraph.py land`, which needs a shared repo with a required check; it does not push or touch
 claims. A test that writes to tracked files does not change what lands.
+
+## worktrees.py
+
+`worktrees [status] | clean [--apply] | conflicts`, with `--into main` and `--idle-hours 24`. A worktree is safe to remove when all of
+these hold; anything else is kept and the reason printed:
+
+- merging its commit into `main` would change nothing (`git merge-tree`), so a squashed or rebased branch counts as merged too;
+- it has no edits, no untracked files, no ignored files except caches a tool makes again (`CACHES`), and no file git was told to
+  ignore changes in;
+- it is not locked, not the current folder, and not used in the last day: a worktree an agent just made looks merged and clean too.
+
+`clean --apply` first renames the folder and back on Windows, where that fails while a program uses it, then deletes the caches without
+following links, then runs `git worktree remove` without `--force`. Branches are never deleted.
+
+`conflicts` merges every two worktrees, and each with `main`, in memory. Edits to tracked files count even before they are committed
+(`git stash create` makes a commit of them that nothing points to); new files count once git knows them. Exit code 1 when any two
+conflict. Two changes that merge cleanly can still break each other: that is what `safemerge.py` tests.
 
 ## sweep.py
 
