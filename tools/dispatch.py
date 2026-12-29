@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 
 import eventlog
 import slots
-import taskgraph
+from stalelock import write_atomic
 
 
 def _queue(root):
@@ -30,10 +30,10 @@ def _tickets(root):
 
 def _write(root, t):
     _queue(root).mkdir(parents=True, exist_ok=True)
-    taskgraph.write_atomic(_queue(root) / f"{t['id']}.json", json.dumps(t))
+    write_atomic(_queue(root) / f"{t['id']}.json", json.dumps(t))
 
 
-def request(job, cls, ram_gb, expected_min, pid, root=slots.ROOT, mem=slots.memory_gb):
+def request(job, cls, ram_gb, expected_min, pid, root=slots.ROOT, mem=slots.memory_gb, tid=None):
     """Ticket id, or None and why when the job could never get a slot."""
     eff = slots.effective_limits()
     if cls not in eff["limits"]:
@@ -42,7 +42,7 @@ def request(job, cls, ram_gb, expected_min, pid, root=slots.ROOT, mem=slots.memo
         return None, f"all 0 {cls} slots taken"
     if float(ram_gb) > mem()[0] - eff["os_reserve_gb"]:
         return None, f"{ram_gb} GB is more than this machine can ever reserve"
-    t = {"id": uuid.uuid4().hex[:8], "job": job, "cls": cls, "ram_gb": float(ram_gb),
+    t = {"id": tid or uuid.uuid4().hex[:8], "job": job, "cls": cls, "ram_gb": float(ram_gb),
          "expected_min": float(expected_min), "pid": int(pid)}
     with slots._Mutex(_queue(root)):
         # Windows clocks tick in milliseconds, so back-to-back requests could tie and fall to the random id
@@ -156,6 +156,13 @@ def wait(ticket, timeout_min=60, poll_s=30, root=slots.ROOT, mem=slots.memory_gb
         except TimeoutError:  # a waiter killed mid-tick leaves the lock until it goes stale; withdraw after that
             pass
         time.sleep(poll_s)
+
+
+def withdraw(ticket, root=slots.ROOT):
+    """Take a ticket that has no slot yet out of the line; its waiter then gets None."""
+    with slots._Mutex(_queue(root)):
+        if any(t["id"] == ticket and not t.get("sid") for t in _tickets(root)):
+            (_queue(root) / f"{ticket}.json").unlink(missing_ok=True)
 
 
 def join(job, cls, ram_gb, expected_min, pid, root=slots.ROOT, mem=slots.memory_gb):

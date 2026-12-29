@@ -2,6 +2,7 @@
 import ctypes
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -31,14 +32,21 @@ def spawn(cmd, cwd=None, out=subprocess.DEVNULL, env=None):
         return subprocess.Popen(cmd, creationflags=flags, **kw)
 
 
-def run_measured(cmd, cwd, out, outlived=None):
+def run_measured(cmd, cwd, out, outlived=None, stop=None):
     """(first process's exit code, peak RAM in GB: the whole tree on Windows, its largest process on POSIX; or None).
 
     On Windows, `outlived(rc, left)` asks to wait for the processes the first one left behind, and hears how many remain.
+    Once `stop()` is true the whole tree is killed (on POSIX, the command's session).
     """
     if os.name != "nt":
-        proc = subprocess.Popen(cmd, cwd=cwd, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
-        _, status, used = os.wait4(proc.pid, 0)    # this child only: RUSAGE_CHILDREN keeps the peak of every earlier one
+        proc = subprocess.Popen(cmd, cwd=cwd, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                start_new_session=bool(stop))
+        # this child only: RUSAGE_CHILDREN keeps the peak of every earlier one
+        while not (ended := os.wait4(proc.pid, os.WNOHANG if stop else 0))[0]:
+            if stop():
+                os.killpg(proc.pid, signal.SIGKILL)
+            time.sleep(0.2)
+        _, status, used = ended
         proc.returncode = os.waitstatus_to_exitcode(status)
         return proc.returncode, used.ru_maxrss / (2 ** 30 if sys.platform == "darwin" else 2 ** 20)    # bytes on macOS
     k, job = _kernel32(), None
@@ -50,18 +58,25 @@ def run_measured(cmd, cwd, out, outlived=None):
             job = None
     finally:
         k.NtResumeProcess(int(proc._handle))
+        while stop:
+            try:
+                proc.wait(0.5)
+                break
+            except subprocess.TimeoutExpired:
+                if stop():
+                    k.TerminateJobObject(job, 1) if job else proc.kill()
         rc = proc.wait()
     if not job:
         return rc, None
     if outlived:
-        _wait_for_rest(k, job, lambda left: outlived(rc, left))
+        _wait_for_rest(k, job, lambda left: outlived(rc, left), stop)
     info = _JobInfo()
     ok = k.QueryInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info), None)  # extended limit info
     k.CloseHandle(job)
     return rc, info.PeakJobMemoryUsed / 2 ** 30 if ok else None
 
 
-def _wait_for_rest(k, job, tell):
+def _wait_for_rest(k, job, tell, stop):
     """Until the job has no process left or the rest sit idle; `tell` gets the count at each poll."""
     info, used, idle = _JobAccounting(), None, 0
 
@@ -73,6 +88,8 @@ def _wait_for_rest(k, job, tell):
             return
         time.sleep(0.1)
     while (n := left()) or used is not None:
+        if stop and stop():
+            k.TerminateJobObject(job, 1)
         tell(n)
         cpu = info.TotalUserTime + info.TotalKernelTime    # in 100 ns
         # polls, not time: a laptop asleep is not an idle job
@@ -90,6 +107,7 @@ def _kernel32():
     k.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
     k.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
     k.QueryInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p)
+    k.TerminateJobObject.argtypes = (wintypes.HANDLE, wintypes.UINT)
     k.CloseHandle.argtypes = (wintypes.HANDLE,)
     k.NtResumeProcess = ctypes.WinDLL("ntdll").NtResumeProcess
     k.NtResumeProcess.argtypes = (wintypes.HANDLE,)
