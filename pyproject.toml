@@ -11,8 +11,10 @@ license = { text = "MIT" }
 
 [project.scripts]
 jobq = "jobq:main"
+taskboard = "taskboard:main"
+safemerge = "safemerge:main"
 devloop = "suite:main"
 
 [tool.setuptools]
 package-dir = { "" = "tools" }
-py-modules = ["jobq", "launch", "dispatch", "slots", "proc", "eventlog", "resumestate", "learn", "stackconfig", "stalelock", "suite"]
+py-modules = ["jobq", "launch", "dispatch", "slots", "proc", "eventlog", "resumestate", "learn", "stackconfig", "stalelock", "taskboard", "taskgraph", "hub", "safemerge", "suite"]
