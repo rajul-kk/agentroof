@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "task-board"
+version = "0.1.0"
+description = "One holder per task, for several coding agents on one project"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+[project.scripts]
+taskboard = "taskboard:main"
+
+[tool.setuptools]
+package-dir = { "" = "../../tools" }
+py-modules = ["taskboard", "taskgraph", "eventlog", "resumestate", "hub", "stackconfig", "stalelock"]
