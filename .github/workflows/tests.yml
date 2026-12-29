@@ -28,4 +28,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pytest .
-      - run: python -m pytest -q tools/test_jobq.py
+      - run: python -m pytest -q tools/test_jobq.py tools/test_suite.py
