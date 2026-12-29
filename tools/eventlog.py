@@ -10,6 +10,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from proc import pid_alive
 from stackconfig import CFG
 from stalelock import append_line
 
@@ -104,10 +105,15 @@ def wait(targets, timeout_min=720, poll_s=30, log=None, since=None):
 
 
 def has_worker(run):
-    """Whether a live process holds this run's place in the queue or its slot."""
-    import dispatch  # here, not at the top: both import this module
-    import slots
-    return any(r["id"] == run for r in [*dispatch.waiting(slots.ROOT), *slots.holders(slots.ROOT, prune=False)] if not r.get("stale"))
+    """Whether a live process holds this run's place in the queue or its slot (one file each, by dispatch.py and slots.py)."""
+    for kind in ("queue", "slots"):
+        f = Path(os.environ.get("SLOTS_DIR", CFG["slots_dir"]), kind, f"{run}.json")
+        try:
+            if pid_alive(json.loads(f.read_text(encoding="utf-8"))["pid"]) is not False:
+                return True
+        except (OSError, ValueError, KeyError):    # none, or being replaced
+            continue
+    return False
 
 
 def main(argv):

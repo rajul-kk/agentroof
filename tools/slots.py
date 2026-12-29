@@ -15,6 +15,7 @@ import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from proc import pid_alive
 from stackconfig import CFG
 from stalelock import break_stale
 
@@ -127,28 +128,6 @@ def mac_free_pages(vm_stat):
 def disks(drives=None, usage=shutil.disk_usage):
     """{drive: free GB} for the configured drives; job outputs can fill a drive and block every write."""
     return {d.rstrip("/\\") or "/": round(usage(d).free / 2**30, 1) for d in drives or CFG["disks"]}
-
-
-def pid_alive(pid):
-    if not pid:
-        return None
-    if os.name != "nt":
-        try:
-            os.kill(int(pid), 0)
-        except ProcessLookupError:
-            return False
-        except PermissionError:      # alive, owned by another user
-            return True
-        return True
-    k = ctypes.windll.kernel32
-    k.OpenProcess.restype = ctypes.c_void_p
-    h = k.OpenProcess(0x1000, False, int(pid))          # PROCESS_QUERY_LIMITED_INFORMATION
-    if not h:
-        return False if ctypes.GetLastError() == 87 else None  # invalid PID vs access denied
-    code = ctypes.c_ulong()
-    ok = k.GetExitCodeProcess(ctypes.c_void_p(h), ctypes.byref(code))
-    k.CloseHandle(ctypes.c_void_p(h))
-    return code.value == 259 if ok else None                             # STILL_ACTIVE
 
 
 class _Mutex:
