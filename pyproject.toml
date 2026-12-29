@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "devloop-jobq"
+version = "0.1.0"
+description = "A memory-aware job queue for several coding agents sharing one machine"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+[project.scripts]
+jobq = "jobq:main"
+
+[tool.setuptools]
+package-dir = { "" = "tools" }
+py-modules = ["jobq", "launch", "dispatch", "slots", "proc", "eventlog", "resumestate", "learn", "stackconfig", "stalelock"]

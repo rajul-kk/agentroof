@@ -1491,6 +1491,26 @@ def test_an_idle_helper_left_behind_does_not_hold_the_slot(launcher, monkeypatch
     assert eventlog.tail(1)[0]["left"] >= 1 and slots.holders(slots.ROOT) == []
 
 
+@pytest.mark.skipif(os.name != "nt", reason="the process tree is only followed on Windows")
+def test_cancelling_what_a_finished_first_process_left_behind_is_not_a_success(launcher, monkeypatch):
+    launch, d = launcher
+    monkeypatch.setattr(launch.proc, "POLL_S", 0.2)
+    (d / "wrap.py").write_text(WRAPPER, encoding="utf-8")
+    (d / "work.py").write_text("import time\ntime.sleep(60)\n", encoding="utf-8")
+    a = launch.parse([str(d), "j", "light", "0.5", "5", "1", "j.log", sys.executable, "wrap.py", "0"])
+    flag = launch.cancel_flag("r5")
+    emit = eventlog.emit
+
+    def cancel_once_outlived(job, event, **kw):
+        if event == "outlived":
+            flag.parent.mkdir(parents=True)
+            flag.touch()
+        return emit(job, event, **kw)
+    monkeypatch.setattr(eventlog, "emit", cancel_once_outlived)
+    assert launch.work(a, "r5", {}) == 1 and eventlog.tail(1)[0]["rc"] == "cancelled"
+    assert not slots.pid_alive(int((d / "pid").read_text())) and not flag.exists()
+
+
 def test_launch_ends_loudly_without_a_slot(launcher, monkeypatch):
     launch, d = launcher
     monkeypatch.setattr(slots, "memory_gb", lambda: (64.0, 1.0))

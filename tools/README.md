@@ -21,6 +21,7 @@ the behaviour.
 | `slots.py` | job slots with a RAM budget |
 | `dispatch.py` | a first-come queue in front of the slots, so jobs that wait get their slot in turn |
 | `launch.py` | run a command under a slot, detached, with a run id, pinned input files and its measured peak RAM |
+| `jobq.py` | the queue as one command for people and agents without the rest of devloop |
 | `sweep.py` | resume a sweep by finished case, keyed on the case inputs and the code hash |
 | `with_slot.sh` | the older bash launcher: a slot, a log and an `end` event, with no run id (the caller detaches it) |
 | `eventlog.py` | append-only event log shared by jobs and sessions |
@@ -157,6 +158,22 @@ code), `rc=launch-error` with the traceback in the log if the launcher itself fa
   3, heavy 8 GB) before the job has a measured run.
 - On Windows `bash` and `sh` run Git's bash (not WSL's in System32), with no console window; the machine is kept
   awake while the job runs.
+
+## jobq.py
+
+`jobq run|status|wait|cancel` is a front for `launch.py`, installable alone (`pyproject.toml` lists the files it needs;
+`test_jobq.py` runs exactly those). It shares slots, event log and measured peaks with the tools above when both are
+on one machine. `run` queues the command in the current folder, prints the run id (also its ticket and slot id) and
+writes output to `logs/` beside the event log, which nothing deletes. The class comes from the memory: up to 1 GB
+light, up to 3 GB medium, more heavy, so the class limits (4, 2 and 1 at once) apply. Without `--gb` it reserves the
+measured peak plus 25%, or 3 GB before the first run. A job that can never fit ends at once with `rc=no-slot`.
+
+`cancel` asks the job's own worker to stop by creating `cancel/<id>` in the slots folder, so it never kills by a pid
+another program may have since. The worker kills the whole tree (on Linux and macOS, the command's session) without a
+chance to save, and logs `rc=cancelled`; a waiting job answers within about 30 s. A `launch.py --fg` run and one whose
+worker is gone don't answer, and `cancel` says so after a minute.
+
+On macOS free memory is `vm_stat`'s free, speculative and inactive pages.
 
 ## sweep.py
 

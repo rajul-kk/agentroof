@@ -94,16 +94,22 @@ def main(argv):
     return 0
 
 
+def cancel_flag(run):
+    """The file whose existence asks this run's worker to stop."""
+    return slots.ROOT / "cancel" / run
+
+
 WAIT_CAP_MIN = 720    # shortcut: a fixed 12 h cap on waiting past wait_min; make it a flag if a job needs longer
 
 
 def work(a, run, pinned):
-    log, sid, late = Path(a.dir, a.log), None, {}
+    log, sid, late, flag = Path(a.dir, a.log), None, {}, cancel_flag(run)
     log.parent.mkdir(parents=True, exist_ok=True)
 
     def end(rc, note=None, **details):
         if note:
             log.write_text(note + "\n", encoding="utf-8")
+        flag.unlink(missing_ok=True)
         eventlog.emit(a.job, "end", rc=str(rc), run=run, out=str(log), **details)
         return 0 if rc == 0 else 1
 
@@ -112,13 +118,16 @@ def work(a, run, pinned):
             eventlog.emit(a.job, "outlived", run=run, rc=str(rc), left=left)
         late["left"] = left
     try:
-        tid, why = dispatch.request(a.job, a.cls, a.gb, a.expected_min, os.getpid(), root=slots.ROOT, mem=slots.memory_gb)
+        tid, why = dispatch.request(a.job, a.cls, a.gb, a.expected_min, os.getpid(), root=slots.ROOT, mem=slots.memory_gb,
+                                    tid=run)
         if not tid:
             return end("no-slot", f"no slot: {why}")
         sid = dispatch.wait(tid, float(a.wait_min), root=slots.ROOT, mem=slots.memory_gb, withdraw=False)
-        if not sid:  # keep its place in line and say so, rather than lose the turn and requeue at the back
+        if not sid and not flag.exists():  # keep its place in line and say so, rather than requeue at the back
             eventlog.emit(a.job, "waiting", run=run, ticket=tid, minutes=a.wait_min)
             sid = dispatch.wait(tid, max(WAIT_CAP_MIN - float(a.wait_min), 0), root=slots.ROOT, mem=slots.memory_gb)
+        if not sid and flag.exists():
+            return end("cancelled", "cancelled while it waited")
         if not sid:
             return end("no-slot", f"no slot within {max(WAIT_CAP_MIN, float(a.wait_min)):g} min; relaunch when RAM frees")
         if changed := [p for p, f in pinned.items() if not Path(p).is_file() or fingerprint(p) != f]:
@@ -127,7 +136,10 @@ def work(a, run, pinned):
         eventlog.emit(a.job, "started", run=run, slot=sid)
         keep_awake()
         with open(log, "w", encoding="utf-8") as out:
-            rc, peak = proc.run_measured([proc.exe(a.cmd[0]), *a.cmd[1:]], a.dir, out, outlived)
+            rc, peak = proc.run_measured([proc.exe(a.cmd[0]), *a.cmd[1:]], a.dir, out, outlived,
+                                         stop=None if a.fg else flag.exists)  # Ctrl-C stops a foreground run
+        if flag.exists() and (rc or late):
+            rc = "cancelled"
         with open(log, "a", encoding="utf-8") as out:
             out.write(f"rc={rc}\n")
         slots.release(sid, root=slots.ROOT, rc=str(rc))

@@ -6,7 +6,9 @@ import ctypes
 import json
 import math
 import os
+import re
 import shutil
+import subprocess
 import sys
 import time
 import uuid
@@ -98,12 +100,16 @@ class _MEM(ctypes.Structure):
 
 def memory_gb():
     """(total, free) physical RAM in GB."""
+    if sys.platform == "darwin":    # no /proc, and sysconf doesn't count available pages
+        page = os.sysconf("SC_PAGE_SIZE")
+        out = subprocess.run(["/usr/bin/vm_stat"], capture_output=True, text=True, check=True).stdout
+        return os.sysconf("SC_PHYS_PAGES") * page / 2 ** 30, mac_free_pages(out) * page / 2 ** 30
     if os.name != "nt":
         try:
             info = dict(ln.split(":", 1) for ln in Path("/proc/meminfo").read_text().splitlines() if ":" in ln)
             kb = lambda k: int(info[k].split()[0]) / 2 ** 20  # noqa: E731
             return kb("MemTotal"), kb("MemAvailable")
-        except (OSError, KeyError, ValueError):  # not Linux (e.g. macOS): free = free pages only, an underestimate
+        except (OSError, KeyError, ValueError):  # not Linux: free = free pages only, an underestimate
             page = os.sysconf("SC_PAGE_SIZE")
             return (os.sysconf("SC_PHYS_PAGES") * page / 2 ** 30,
                     os.sysconf("SC_AVPHYS_PAGES") * page / 2 ** 30 if "SC_AVPHYS_PAGES" in os.sysconf_names else 0.0)
@@ -111,6 +117,11 @@ def memory_gb():
     m.dwLength = ctypes.sizeof(_MEM)
     ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
     return m.ullTotalPhys / 2 ** 30, m.ullAvailPhys / 2 ** 30
+
+
+def mac_free_pages(vm_stat):
+    """Free, speculative and inactive pages: what macOS can hand out without swapping."""
+    return sum(int(n) for n in re.findall(r"^Pages (?:free|inactive|speculative):\s+(\d+)", vm_stat, re.M))
 
 
 def disks(drives=None, usage=shutil.disk_usage):

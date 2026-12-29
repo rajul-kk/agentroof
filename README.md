@@ -12,6 +12,7 @@
 
 <p>
   <a href="#quick-start-safe-preview-first">Quick start</a> ·
+  <a href="#just-the-job-queue">Just the job queue</a> ·
   <a href="#guided-setup-and-configuration">Guided setup</a> ·
   <a href="#project-files-plain-text-kept-in-your-project-folder">Project files</a> ·
   <a href="#how-a-typical-work-loop-runs">Work loop</a> ·
@@ -128,6 +129,30 @@ claude plugin install jobs@dev-loop           # optional add-ons: jobs, commit-q
 ### Or ask your coding assistant to install it
 
 > Install `dev-loop` from `https://github.com/rajul-kk/dev-loop` following its README. Run read-only previews first (`detect` and `install.py` without `--apply`) and show me the output. Ask before running `--apply`, installing third-party files, or scheduling any timer. Never guess settings for `LOCAL.md` or `~/.devstack.json`. Save the rollback record path and finish by running `tools/skillcheck.py` and `tools/devloop.py status`.
+
+## Just the job queue
+
+`jobq` works without the rest of `dev-loop`: no config, no skills, no background service. Agents and terminals that
+start their heavy commands with it share one line, and a command starts only when its memory fits.
+
+```bash
+uv tool install git+https://github.com/rajul-kk/dev-loop    # or: pipx install git+https://github.com/rajul-kk/dev-loop
+
+jobq run --gb 4 python train.py    # prints a job id; the job outlives this shell and the agent that started it
+jobq status                        # what runs and what waits
+jobq wait <id>                     # exits 0 only if the job succeeded
+jobq cancel <id>                   # stops it and every process it started
+```
+
+Leave out `--gb` after the first run: the job's measured peak plus 25% is used. A job doesn't start if a file named in
+its command changed while it waited. To make your agents use it, put this in their instructions file, such as `AGENTS.md`:
+
+> Start any command that may use over 1 GB of memory or run over 2 minutes with `jobq run --gb <estimate> <command>`,
+> then `jobq wait <id>`. Never cancel a job you did not start.
+
+It is cooperative: a command started without `jobq` only counts as used memory, and a job that uses more than it asked
+for is not stopped. On Linux and macOS the measured peak is the largest single process, so give `--gb` for a job with several
+big workers. Details: [tools/README.md](tools/README.md#jobqpy).
 
 ## Guided setup and configuration
 
