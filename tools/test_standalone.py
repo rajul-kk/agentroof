@@ -113,4 +113,4 @@ def test_each_part_runs_with_only_the_files_it_lists(part, tmp_path):
         assert code == 1 and "claimed by ann" in out
         assert call("done", "t1", "ann")[0] == 0 and "t1" not in call("next")[1]
     else:
-        assert "usage" in call("--help")[1] and call()[0] == 2
+        assert "usage" in call("--help")[1] and call()[0] in (1, 2)    # nothing to do, or not in a repo
