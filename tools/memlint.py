@@ -177,7 +177,7 @@ def next_id(letter, shared=SHARED):
 def cited(logs):
     """{lint id: times cited} over the log files (context.md lines such as "Lints applied: L15, A27")."""
     counts = {}
-    for p in logs:
+    for p in [q for p in logs for q in (Path(p), Path(p).with_name(f"{Path(p).stem}-archive.md"))]:
         try:
             text = Path(p).read_text(encoding="utf-8", errors="replace")
         except OSError:

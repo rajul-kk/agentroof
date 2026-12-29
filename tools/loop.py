@@ -8,7 +8,7 @@ import re
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -25,7 +25,9 @@ import services  # noqa: E402
 import skillcheck
 import slots  # noqa: E402
 from stalelock import lock_held  # noqa: E402
+import proc  # noqa: E402
 import taskgraph  # noqa: E402
+import tidy  # noqa: E402
 
 TASKS = CFG["tasks"]
 SCHED = Path(os.environ.get("COMMIT_SCHEDULE", CFG["commit_schedule"]))
@@ -82,7 +84,8 @@ def asleep_label(h, slept):
     return f" (asleep {s:%m-%d %H:%M}-{w:%H:%M}{more})"
 
 
-def machine_section(root=slots.ROOT, mem=slots.memory_gb, disk=slots.disks, sleep=sleeps):
+def machine_section(root=slots.ROOT, mem=slots.memory_gb, disk=slots.disks, sleep=sleeps, commit=slots.commit_gb,
+                    top=proc.top_memory):
     total, free = mem()
     owner = root / "heavy" / "owner.txt"
     heavy = None
@@ -92,6 +95,7 @@ def machine_section(root=slots.ROOT, mem=slots.memory_gb, disk=slots.disks, slee
     hs = slots.holders(root, prune=False)
     slept = sleep() if hs else []
     return dict(free_gb=round(free, 1), total_gb=round(total, 1), heavy=heavy, disk_free_gb=disk(),
+                commit_gb=commit(), top=top(),
                 slots=[f"{h['id']} {h['cls']} {h['ram_gb']} GB {h['job']}{slots.holder_label(h)}{asleep_label(h, slept)}"
                        for h in hs],
                 queue=[f"{t['job']} {t['cls']} {t['ram_gb']} GB {(time.time_ns() - t['t']) // 60_000_000_000} min"
@@ -264,6 +268,17 @@ def standing_rules(cwd="."):
     return out
 
 
+def tidy_section(a):
+    """What to tidy in the current project, the one whose tasks show, and the shared memory and skills folders."""
+    here = {p.resolve() for p in (Path((worktrees() or ["."])[0]), project(a)) if p}
+    out = [line for p in sorted(here) for line in tidy.report(p)]
+    for p in sorted({Path(CFG[k]).resolve() for k in ("memory_dir", "skills_dir")} - here):
+        n, mb, _ = tidy.clutter(p)
+        if n > tidy.MANY_BACKUPS:
+            out.append(f"{p} holds {n} backup files ({mb:.0f} MB)")
+    return out
+
+
 def _default_learning(a):
     return learning_section()
 
@@ -275,7 +290,8 @@ SECTIONS = [("flags", lambda a: flags_section(a)), ("tasks", lambda a: tasks_sec
             ("resume", lambda a: resume_section()), ("services", lambda a: sorted(services.view().items())),
             ("handoffs", lambda a: sorted(handoffs.pending().items())),
             ("agents", lambda a: sorted(agents.downs().items())), ("usage", lambda a: usage_section(a)),
-            ("standing", lambda a: standing_rules()), ("loose_ends", lambda a: loose_ends())]
+            ("standing", lambda a: standing_rules()), ("loose_ends", lambda a: loose_ends()),
+            ("tidy", tidy_section)]
 
 
 def project(a):
@@ -333,6 +349,15 @@ def status(a, scan=True, only=None):
     return out
 
 
+JOB_DAYS = 3
+
+
+def news(event):
+    """A job a session still has to know about: recent, and not ended well."""
+    recent = event.get("t", "") >= (datetime.now() - timedelta(days=JOB_DAYS)).isoformat()
+    return recent and not (event.get("event") == "end" and event.get("rc") in (None, "0"))
+
+
 def show(r):
     fl = r.get("flags", [])
     if isinstance(fl, dict):
@@ -359,6 +384,8 @@ def show(r):
             print(f"{name}:", rows["error"])
         elif rows:
             print(say, *rows, sep="\n  ")
+    if td := r.get("tidy"):
+        print("tidy:", *([td["error"]] if isinstance(td, dict) else td), sep="\n  ")
     t = r["tasks"]
     if "error" in t:
         print("tasks:", t["error"])
@@ -372,11 +399,20 @@ def show(r):
         for k in t.get("hashout", []):
             print("  HASH  ", k, "(ambition with no open goals: break it into goals)")
     print("jobs:")
-    for j, e in (r["jobs"].items() if "error" not in r["jobs"] else [("error", r["jobs"]["error"])]):
-        print(f"  {j}: {e}")
+    if "error" in r["jobs"]:
+        print("  error:", r["jobs"]["error"])
+    else:
+        live = {j: e for j, e in r["jobs"].items() if news(e)}
+        for j, e in live.items():
+            print(f"  {j}: {e}")
+        print(f"  and {len(r['jobs']) - len(live)} that ended well or are over {JOB_DAYS} days old (eventlog.py state)")
     m = r["machine"]
     print("machine:", m.get("error") or f"{m['free_gb']} of {m['total_gb']} GB free; heavy: {m['heavy'] or 'free'}; "
           f"slots: {', '.join(m['slots']) or 'none'}; queue: {', '.join(m['queue']) or 'empty'}")
+    if m.get("top"):
+        full = m.get("commit_gb")
+        print("most memory:", ", ".join(f"{name}{f' x{n}' if n > 1 else ''} {gb} GB" for name, n, gb in m["top"]) +
+              (f"; Windows has promised {full[0]:.1f} of the {full[1]:.1f} GB it can" if full else ""))
     if "disk_free_gb" in m:
         low = CFG["disk_low_gb"]
         print("disk free:", ", ".join(f"{d} {g} GB{f' LOW (under {low:g} GB): writes may fail' if g < low else ''}"

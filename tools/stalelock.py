@@ -86,7 +86,7 @@ class FileLock:
 def write_atomic(path, text):
     """Write beside the file, then replace it, so a reader never sees half a file."""
     tmp = Path(f"{path}.tmp")
-    tmp.write_text(text, encoding="utf-8")
+    tmp.write_bytes(text) if isinstance(text, bytes) else tmp.write_text(text, encoding="utf-8")
     end = time.monotonic() + 5
     while True:
         try:

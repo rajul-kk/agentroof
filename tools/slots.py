@@ -99,8 +99,23 @@ class _MEM(ctypes.Structure):
                 ("ullAvailVirtual", ctypes.c_ulonglong), ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
 
 
+def _windows_memory():
+    m = _MEM()
+    m.dwLength = ctypes.sizeof(_MEM)
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+    return m
+
+
+def commit_gb():
+    """(promised, limit) in GB on Windows, where programs crash once RAM plus page file is all promised; None elsewhere."""
+    if os.name != "nt":
+        return None
+    m = _windows_memory()
+    return (m.ullTotalPageFile - m.ullAvailPageFile) / 2 ** 30, m.ullTotalPageFile / 2 ** 30
+
+
 def memory_gb():
-    """(total, free) physical RAM in GB."""
+    """(total, free) RAM in GB; on Windows free is at most what it can still promise."""
     if sys.platform == "darwin":    # no /proc, and sysconf doesn't count available pages
         page = os.sysconf("SC_PAGE_SIZE")
         out = subprocess.run(["/usr/bin/vm_stat"], capture_output=True, text=True, check=True).stdout
@@ -114,10 +129,8 @@ def memory_gb():
             page = os.sysconf("SC_PAGE_SIZE")
             return (os.sysconf("SC_PHYS_PAGES") * page / 2 ** 30,
                     os.sysconf("SC_AVPHYS_PAGES") * page / 2 ** 30 if "SC_AVPHYS_PAGES" in os.sysconf_names else 0.0)
-    m = _MEM()
-    m.dwLength = ctypes.sizeof(_MEM)
-    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
-    return m.ullTotalPhys / 2 ** 30, m.ullAvailPhys / 2 ** 30
+    m = _windows_memory()
+    return m.ullTotalPhys / 2 ** 30, min(m.ullAvailPhys, m.ullAvailPageFile) / 2 ** 30
 
 
 def mac_free_pages(vm_stat):

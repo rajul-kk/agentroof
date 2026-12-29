@@ -383,10 +383,10 @@ def test_upkeep_lists_loose_ends_in_the_records(tmp_path):
     (tmp_path / "tasks.json").write_text(json.dumps({"tasks": {
         "a": {"what": "x", "status": "todo", "claim": claim}, "b": {"what": "y", "status": "running"}},
         "ambitions": {}}), encoding="utf-8")
-    (tmp_path / "context.md").write_text("- x\n" * 401, encoding="utf-8")
+    (tmp_path / "context.md").write_text("- x\n" * 20000, encoding="utf-8")
     out = dashboard.project_view(tmp_path)["upkeep"]
     assert len(out) == 3 and out[0].startswith("a") and "b is marked running but nobody holds it" in out[1]
-    assert "context.md has 401 lines" in out[2]
+    assert "context.md is " in out[2] and "(limit 60)" in out[2]
 
 
 def test_t3_threads_reads_session_titles_and_tolerates_no_database(tmp_path):

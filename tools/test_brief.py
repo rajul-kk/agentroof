@@ -23,7 +23,8 @@ def graph(tmp_path, monkeypatch):
     tg.save(path, {"demo": {"status": "todo", "what": "port the brief"}})
     (tmp_path / "goals.md").write_text("## Brief [task: demo]\nDone when the tests pass.\n\n## Other [task: x]\nno\n")
     (tmp_path / "decisions.md").write_text("| D1 | owner | demo first |\n| D2 | owner | other |\n")
-    (tmp_path / "context.md").write_text("- old demo line\n- unrelated\n- new demo line\n")
+    (tmp_path / "context-archive.md").write_text("- old demo line\n")
+    (tmp_path / "context.md").write_text("- unrelated\n- new demo line\n")
     return path
 
 
@@ -110,5 +111,5 @@ def test_newest_decisions_kept_rotated_receipts_seen_and_wide_text_bounded(graph
     eventlog.LOG.rename(eventlog.LOG.with_name(eventlog.LOG.stem + ".1.jsonl"))
     b = brief.brief(graph, "demo")
     assert len(brief.text(b).encode()) < brief.LIMIT and b["paused"] and b["goal"] == "Goal."
-    assert b["decisions"][0] == "D200" and b["log"] == ["- demo done."]
+    assert b["decisions"][0] == "D200" and b["log"] == ["- demo done.", "- old demo line"]
     assert b["handoffs"]["r1"]["ended"] is True

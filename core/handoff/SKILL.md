@@ -11,7 +11,7 @@ A brief the next reader can act on without this conversation. Idea from TStack (
 ## Where
 
 `<project>/handoff.md`, untracked like `context.md`: list it in `.git/info/exclude`, not `.gitignore` (never commit it; check `git check-ignore`).
-Overwrite it; the old one is history in `context.md`. Add one `context.md` line: "handoff written <time>".
+Overwrite it and keep it under 12 KB; the old one is history in `context.md`. Add one `context.md` line: "handoff written <time>".
 
 ## What it holds (short; tables where possible)
 

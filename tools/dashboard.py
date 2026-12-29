@@ -42,6 +42,7 @@ import services
 import slots
 import stackconfig
 import taskgraph
+import tidy
 from dashboard_page import ICON, PAGE
 
 CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; "
@@ -101,14 +102,10 @@ def upkeep(path, doc, now=None):
             out.append(f"{tid} is marked running but nobody holds it: claim it or set it back to todo")
     log, hand = path / "context.md", path / "handoff.md"
     if log.is_file():
-        with open(log, "rb") as f:
-            n = sum(1 for _ in f)
-        if n > 400:
-            out.append(f"context.md has {n} lines: move all but the newest 100 to context-archive.md")
         if hand.is_file() and log.stat().st_mtime - hand.stat().st_mtime > 2 * 86400:
             when = datetime.fromtimestamp(hand.stat().st_mtime).strftime("%d %b")
             out.append(f"handoff.md was last written {when} and the log has moved on since: bring it up to date")
-    return out
+    return out + tidy.too_long(path)
 
 
 def project_view(path, now=None):
@@ -407,7 +404,7 @@ class State:
             text = f.read_text(encoding="utf-8", errors="replace") if f.is_file() else ""
             return [ln for ln in text.splitlines() if word.search(ln)]
         return {"acceptance": task.get("acceptance"), "events": events[-40:], "decisions": lines("decisions.md")[-20:],
-                "log": lines("context.md")[-30:], "commits": commits(root, tid)}
+                "log": (lines("context-archive.md") + lines("context.md"))[-30:], "commits": commits(root, tid)}
 
     def answer(self, project, question, text):
         """Record the owner's answer to a handoff `Owner:` question: a decisions.md row, then the question's line

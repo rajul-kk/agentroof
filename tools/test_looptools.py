@@ -20,6 +20,7 @@ import gitguard  # noqa: E402
 import hooks  # noqa: E402
 import learn  # noqa: E402
 import memlint  # noqa: E402
+import proc  # noqa: E402
 import receipts  # noqa: E402
 import slots  # noqa: E402
 import stalelock  # noqa: E402
@@ -385,7 +386,37 @@ def test_loop_status_sections(tmp_path, monkeypatch):
     assert loop.watches_section(sched)[0]["state"].startswith("fired")
     m = loop.machine_section(root=tmp_path, mem=lambda: (16.0, 8.0), disk=lambda: {"D": 0.0})
     assert m["heavy"] is None and m["free_gb"] == 8.0 and m["disk_free_gb"] == {"D": 0.0}
+    assert loop.machine_section(root=tmp_path, commit=lambda: (30.0, 31.0), top=lambda: [("x", 2, 3.0)])["commit_gb"] == (30.0, 31.0)
     assert slots.disks(("D:/",), usage=lambda d: slots.shutil._ntuple_diskusage(10, 7, 3 * 2**30)) == {"D:": 3.0}
+
+
+def test_status_lists_only_jobs_that_need_a_look_and_what_uses_memory(capsys):
+    import loop
+    now = datetime.now().isoformat()
+    loop.show({"tasks": {"error": "x"}, "memory": {"error": "x"}, "tidy": ["notes too long"], "jobs": {
+        "good": {"t": now, "event": "end", "rc": "0"}, "bad": {"t": now, "event": "end", "rc": "1"},
+        "runs": {"t": now, "event": "start"}, "ancient": {"t": "2020-01-01T00:00:00", "event": "end", "rc": "1"}},
+        "machine": {"free_gb": 1, "total_gb": 2, "heavy": None, "slots": [], "queue": [], "commit_gb": (30.0, 31.7),
+                    "top": [("web", 3, 2.5), ("vm", 1, 1.0)]}})
+    out = capsys.readouterr().out
+    assert "  bad:" in out and "  runs:" in out and "good:" not in out and "ancient:" not in out and "and 2 that ended well" in out
+    assert "most memory: web x3 2.5 GB, vm 1.0 GB; Windows has promised 30.0 of the 31.7 GB it can" in out
+    assert "tidy:\n  notes too long" in out
+
+
+def test_top_memory_adds_up_the_processes_of_one_program():
+    def listing(text):
+        return lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=text)
+    windows = '"a.exe","1","C","0","1,048,576 K"\n"b.exe","2","C","0","2.097.152 K"\n"a.exe","3","C","0","2,097,152 K"\n'
+    assert proc.top_memory(run=listing(windows), nt=True) == [("a.exe", 2, 3.0), ("b.exe", 1, 2.0)]
+    assert proc.top_memory(1, listing("1048576 /usr/bin/my app\n  10 sh\n"), nt=False) == [("my app", 1, 1.0)]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="only Windows refuses memory once all of it is promised")
+def test_free_memory_is_at_most_what_windows_can_still_promise(monkeypatch):
+    low = slots._MEM(ullTotalPhys=16 * 2**30, ullAvailPhys=8 * 2**30, ullTotalPageFile=32 * 2**30, ullAvailPageFile=2**30)
+    monkeypatch.setattr(slots, "_windows_memory", lambda: low)
+    assert slots.memory_gb() == (16.0, 1.0) and slots.commit_gb() == (31.0, 32.0)
 
 
 def test_status_leaves_out_commit_queue_sections_without_the_module(monkeypatch, capsys):

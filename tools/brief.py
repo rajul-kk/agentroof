@@ -83,7 +83,9 @@ def brief(graph, tid, at=None):
     for key, name, read in (("goal", "goals.md", goal), ("decisions", "decisions.md", decisions),
                             ("log", "context.md", log)):
         try:
-            out[key] = read((graph.parent / name).read_text(encoding="utf-8"), tid)
+            older = graph.parent / "context-archive.md"
+            prior = older.read_text(encoding="utf-8") if key == "log" and older.is_file() else ""
+            out[key] = read(prior + (graph.parent / name).read_text(encoding="utf-8"), tid)
         except (OSError, UnicodeDecodeError):
             out["omitted"].append(f"{key} ({name} unreadable)")
     try:
