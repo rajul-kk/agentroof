@@ -15,6 +15,7 @@ OWNER = "rajul-kk"
 REPO = "https://github.com/rajul-kk/dev-loop"
 MARKET = "A dev loop for agent-driven repos, with opt-in modules for commit queues, jobs and multi-agent orchestration."
 CORE ="The dev loop: lints first, review round, untangle, learn, docs, receipts; gates, handoff and claims."
+ALONE = ["explain", "handoff"]    # skills that need none of the tools, hooks or config
 
 
 def hook(name, timeout, *args):
@@ -31,7 +32,9 @@ def core_hooks():
 
 def manifests(root=ROOT):
     """{path relative to root: manifest dict}."""
-    plugins = [{"name": "devloop", "source": "./", "description": CORE, "skills": ["./core/"], "hooks": core_hooks()}]
+    plugins = [{"name": "devloop", "source": "./", "description": CORE, "skills": ["./core/"], "hooks": core_hooks()},
+               {"name": "devloop-skills", "source": "./", "skills": [f"./core/{n}" for n in ALONE],
+                "description": f"Only the skills that work alone ({', '.join(ALONE)}): no hooks, no setup. The devloop plugin has them too."}]
     for name, p in skillcheck.available(root).items():
         if p.parent.name == "core":
             continue
