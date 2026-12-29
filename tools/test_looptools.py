@@ -22,6 +22,7 @@ import learn  # noqa: E402
 import memlint  # noqa: E402
 import receipts  # noqa: E402
 import slots  # noqa: E402
+import stalelock  # noqa: E402
 from stalelock import lock_held, try_lock  # noqa: E402
 import taskgraph  # noqa: E402
 
@@ -147,14 +148,14 @@ def test_events_survive_a_reader_at_rotation_and_atomic_writes_wait_for_one(tmp_
 def test_two_writers_at_the_size_limit_rotate_once(tmp_path, monkeypatch):
     log, old = tmp_path / "events.jsonl", tmp_path / "events.1.jsonl"
     log.write_text("x" * eventlog.ROTATE_BYTES + chr(10), encoding="utf-8")
-    real = eventlog.os.replace
+    real = os.replace
 
     def another_writer_first(path):
         real(log, old)
         log.write_text("{}" + chr(10), encoding="utf-8")
         return try_lock(path)
-    monkeypatch.setattr(eventlog, "try_lock", another_writer_first)
-    eventlog.emit("j", "end", log=log)
+    monkeypatch.setattr(stalelock, "try_lock", another_writer_first)
+    eventlog.emit("j", "x", log=log)
     assert old.stat().st_size > eventlog.ROTATE_BYTES and len(log.read_text(encoding="utf-8").splitlines()) == 2
 
 
@@ -977,7 +978,6 @@ def test_hand_pushes_allowed_unless_configured(monkeypatch):
 
 
 def test_break_stale_keeps_fresh_locks_and_breaks_old_ones(tmp_path):
-    import stalelock
     lock = tmp_path / "x.lock"
     lock.write_text("", encoding="utf-8")
     assert stalelock.break_stale(lock, 60) is False and lock.exists()         # fresh: a live holder's
@@ -1115,6 +1115,17 @@ def test_wait_returns_once_every_job_has_finished(tmp_path):
     with pytest.raises(SystemExit):                                  # a log= detail would leave the shared log
         eventlog.main(["emit", "g3", "end", "rc=0", f"log={tmp_path / 'job.log'}"])
     assert not (tmp_path / "job.log").exists()
+
+
+def test_wait_ends_a_run_whose_worker_is_gone_but_not_one_still_in_line(tmp_path, monkeypatch):
+    monkeypatch.setenv("SLOTS_DIR", str(tmp_path / "locks"))
+    monkeypatch.setattr(eventlog, "LOST_S", 0)
+    eventlog.emit("j", "queued", run="here", out="here.log")
+    dispatch.request("j", "light", 1, 30, os.getpid(), root=tmp_path / "locks", mem=lambda: (15.7, 1.0), tid="here")
+    assert eventlog.wait(["run:here"], timeout_min=0.005, poll_s=0.05) == {}
+    dispatch.withdraw("here", tmp_path / "locks")                               # as when its worker is killed
+    e = eventlog.wait(["run:here"], timeout_min=1, poll_s=0)["run:here"]
+    assert (e["event"], e["rc"], e["out"]) == ("end", "lost", "here.log")
 
 
 def test_wait_follows_one_run_a_task_or_events_since_a_time(tmp_path, monkeypatch):
@@ -1985,3 +1996,21 @@ def test_devloop_core_onboard_and_dashboard_smoke(tmp_path, monkeypatch, capsys)
     assert json.loads(capsys.readouterr().out)["config"]["configured"] is False
     assert devloop.main(["dashboard", "--once"]) == 0
     assert "inbox" in json.loads(capsys.readouterr().out)
+
+
+@pytest.mark.parametrize("call", ["eventlog.emit(k, 'tick', n=i, pad='x' * 200)", "learn.hit(k, i, sys.argv[2])"])
+def test_records_written_at_the_same_moment_all_arrive(tmp_path, call):
+    code = f"import eventlog, learn, sys\nk = sys.argv[1]\nfor i in range(150): {call}"
+    jobs = [subprocess.Popen([sys.executable, "-c", code, str(k), str(tmp_path / "log.jsonl")], cwd=Path(eventlog.__file__).parent,
+                             env={**os.environ, "EVENTLOG": str(tmp_path / "log.jsonl")})
+            for k in range(4)]
+    assert [j.wait(60) for j in jobs] == [0] * 4
+    got = [json.loads(line) for line in (tmp_path / "log.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert len({(e.get("job") or e["lint"], str(e.get("n", e.get("where")))) for e in got}) == len(got) == 600
+
+
+def test_a_record_is_written_even_while_its_lock_stays_held(tmp_path, monkeypatch):
+    log = tmp_path / "held.jsonl"
+    with stalelock.FileLock(f"{log}.append"):
+        stalelock.append_line(log, "x", wait_s=0.2)
+    assert log.read_text(encoding="utf-8") == "x\n"

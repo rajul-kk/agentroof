@@ -20,6 +20,29 @@ def exe(name):
     return shutil.which(name) or (sys.executable if name == "python" else name)    # some systems have only python3
 
 
+def pid_alive(pid):
+    """True, False, or None when it cannot be told."""
+    if not pid:
+        return None
+    if os.name != "nt":
+        try:
+            os.kill(int(pid), 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:      # alive, owned by another user
+            return True
+        return True
+    k = ctypes.windll.kernel32
+    k.OpenProcess.restype = ctypes.c_void_p
+    h = k.OpenProcess(0x1000, False, int(pid))          # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return False if ctypes.GetLastError() == 87 else None  # invalid PID vs access denied
+    code = ctypes.c_ulong()
+    ok = k.GetExitCodeProcess(ctypes.c_void_p(h), ctypes.byref(code))
+    k.CloseHandle(ctypes.c_void_p(h))
+    return code.value == 259 if ok else None                             # STILL_ACTIVE
+
+
 def spawn(cmd, cwd=None, out=subprocess.DEVNULL, env=None):
     """Start `cmd` so it outlives this shell and the agent's tool call."""
     kw = dict(stdin=subprocess.DEVNULL, stdout=out, stderr=out, close_fds=True, cwd=cwd, env=env)

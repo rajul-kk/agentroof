@@ -22,6 +22,9 @@ the behaviour.
 | `dispatch.py` | a first-come queue in front of the slots, so jobs that wait get their slot in turn |
 | `launch.py` | run a command under a slot, detached, with a run id, pinned input files and its measured peak RAM |
 | `jobq.py` | the queue as one command for people and agents without the rest of devloop |
+| `taskboard.py` | the task graph as one command for people and agents without the rest of devloop |
+| `safemerge.py` | tests a branch combined with the newest main before main moves |
+| `worktrees.py` | removes only worktrees that hold nothing unsaved; lists the ones that will conflict |
 | `sweep.py` | resume a sweep by finished case, keyed on the case inputs and the code hash |
 | `with_slot.sh` | the older bash launcher: a slot, a log and an `end` event, with no run id (the caller detaches it) |
 | `eventlog.py` | append-only event log shared by jobs and sessions |
@@ -37,6 +40,7 @@ the behaviour.
 | `skillcheck.py` | the skills folder is complete and linked into every harness |
 | `hooks.py`, `gitguard.py` | harness hooks and git hooks that enforce the hard rules |
 | `install.py` | link skills and add hooks, with rollback |
+| `suite.py` | the installed package's `devloop` command: `setup` downloads the suite and runs `install.py`, anything else runs `devloop.py` |
 | `pack.py`, `hook.sh` | the plugin manifests, written from the skill tree; the plugin hooks' Python launcher |
 | `stackconfig.py` | per-machine settings over portable defaults |
 | `onboard.py` | environment detection, autonomy presets, the owner's loop, enrollment and rollback |
@@ -139,7 +143,7 @@ same arguments as `with_slot.sh`. It prints a run id, logs a `queued` event with
 that outlives the shell and the agent's tool call (`--fg` runs it in place). The worker files a queue ticket, waits
 up to `wait_min` for its slot, runs the command in `<dir>` with its output in `<log>` (relative to `<dir>`), then
 appends `rc=<code>`, releases the slot and logs `end` with `rc`, `run`, `out` and `peak_gb`. Every outcome ends
-with an `end` event carrying the run id, so `eventlog.py wait run:<id>` always wakes: at `wait_min` it logs
+with an `end` event carrying the run id (a killed worker's is logged by whoever waits, `rc=lost`), so `eventlog.py wait run:<id>` always wakes: at `wait_min` it logs
 `waiting` and keeps its place in line, and `rc=no-slot` comes only when no slot frees within 12 hours, `rc=changed` when a pinned file changed while the job queued (it does not start; relaunch to run the new
 code), `rc=launch-error` with the traceback in the log if the launcher itself fails.
 
@@ -161,7 +165,7 @@ code), `rc=launch-error` with the traceback in the log if the launcher itself fa
 
 ## jobq.py
 
-`jobq run|status|wait|cancel` is a front for `launch.py`, installable alone (`pyproject.toml` lists the files it needs;
+`jobq run|status|wait|cancel` is a front for `launch.py`, installable alone (`standalone/job-queue` lists the files it needs;
 `test_jobq.py` runs exactly those). It shares slots, event log and measured peaks with the tools above when both are
 on one machine. `run` queues the command in the current folder, prints the run id (also its ticket and slot id) and
 writes output to `logs/` beside the event log, which nothing deletes. The class comes from the memory: up to 1 GB
@@ -175,6 +179,33 @@ worker is gone don't answer, and `cancel` says so after a minute.
 
 On macOS free memory is `vm_stat`'s free, speculative and inactive pages.
 
+## safemerge.py
+
+`safemerge [--into main] [--land] <branch> <test command>...` makes a detached worktree of `main`'s tip in the temp folder,
+merges the branch there with `--no-commit --no-ff`, and runs the test command in it. Without `--land` it stops there and
+only removes the worktree. With it, the merge is committed there (so the repo's commit hooks run, and a queued repo's guard
+refuses it) and `main` moves from the exact commit that was tested: by a fast-forward in the worktree that has it checked
+out, else by a compare-and-swap of the ref. If `main` moved meanwhile, all of it starts again, 3 times at most. It is the
+one-computer counterpart of `taskgraph.py land`, which needs a shared repo with a required check; it does not push or touch
+claims. A test that writes to tracked files does not change what lands.
+
+## worktrees.py
+
+`worktrees [status] | clean [--apply] | conflicts`, with `--into main` and `--idle-hours 24`. A worktree is safe to remove when all of
+these hold; anything else is kept and the reason printed:
+
+- merging its commit into `main` would change nothing (`git merge-tree`), so a squashed or rebased branch counts as merged too;
+- it has no edits, no untracked files, no ignored files except caches a tool makes again (`CACHES`), and no file git was told to
+  ignore changes in;
+- it is not locked, not the current folder, and not used in the last day: a worktree an agent just made looks merged and clean too.
+
+`clean --apply` first renames the folder and back on Windows, where that fails while a program uses it, then deletes the caches without
+following links, then runs `git worktree remove` without `--force`. Branches are never deleted.
+
+`conflicts` merges every two worktrees, and each with `main`, in memory. Edits to tracked files count even before they are committed
+(`git stash create` makes a commit of them that nothing points to); new files count once git knows them. Exit code 1 when any two
+conflict. Two changes that merge cleanly can still break each other: that is what `safemerge.py` tests.
+
 ## sweep.py
 
 A sweep imports it to save each finished case to an append-only JSONL and to skip finished cases after a crash. `case_key(inputs)` hashes the case's inputs as canonical JSON. `code_hash(*files)` hashes the files the results depend on, so changed code reruns every case. `save(path, key, code, row)` appends one row and syncs it to disk. `finished(path, code)` returns the cases done under that code, first dropping a row cut off mid-append (L117). With `registered=True` it refuses to resume a run that has any saved rows, from any code, unless `allow_resume=True`, and then logs a `resumed` event: a registered gate never resumes silently. The usual course is to keep the partial file as an interrupted record and start again. One process writes each results file; parallel workers each get their own.
@@ -183,11 +214,12 @@ A sweep imports it to save each finished case to an append-only JSONL and to ski
 
 One JSON line per event in `EVENTLOG` (or the config's `events_log`): `t` (local time), `job`, `event`, plus
 details (`emit("g92e", "start", pid=1234)`). `state()` gives each job's last event in the current file, so after a
-crash or reboot one call shows what ran and how it ended. Reads only the last 1 MB; before an append, a file over
+crash or reboot one call shows what ran and how it ended. Reads only the last 1 MB; appends take a lock (`<name>.append.lock`), since two at once would overwrite each other on Windows; before one, a file over
 5 MB is rotated to `<name>.1.jsonl`, so `state()` no longer sees jobs whose last event was before the rotation.
 `wait <target>...` polls every 30 s (for up to 12 h, `--timeout-min`) until each target's last event ends it,
 and prints them. A target is a job name (its last event is `end`, `run-end`, `recorded`, `downloaded` or `failed`),
-`run:<id>` (one `launch.py` run; another launch of the same job name never wakes it) or `task:<id>` (a task-graph
+`run:<id>` (one `launch.py` run; another launch of the same job name never wakes it; if its worker has been gone for a
+minute, killed or lost to a restart, `wait` itself logs `end rc=lost`) or `task:<id>` (a task-graph
 task marked done or dropped, in any graph). `--since <local ISO time>` ignores earlier events, for a job name reused across
 launches. Run it as a background command and Claude Code wakes the session when it exits. `launch.py` and
 `with_slot.sh` log `end rc=<code>` themselves, so a slot job needs no one watching.
@@ -472,7 +504,7 @@ file changed since the install as it is; running it twice changes nothing.
 ## pack.py and hook.sh
 
 `pack.py` writes the Claude Code marketplace (`.claude-plugin/marketplace.json`: a `devloop` plugin with `core/` and
-every hook in `install.py`'s list, plus one plugin per module and extension, all sharing the repo root) and the
+every hook in `install.py`'s list, `devloop-skills` with only the skills that work alone, plus one plugin per module and extension, all sharing the repo root) and the
 Codex plugin files (`.codex-plugin/plugin.json`, `.agents/plugins/marketplace.json`, core only). `--check` exits 1
 while any is stale; the suite runs it. The plugin hooks call `sh hook.sh <hook>`, which runs `hooks.py` with the first
 of `python3`, `python`, `py` that starts. In a plugin hook (`CLAUDE_PLUGIN_ROOT` set) `skillcheck` expects no skill

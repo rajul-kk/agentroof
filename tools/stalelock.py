@@ -95,3 +95,23 @@ def write_atomic(path, text):
             if os.name != "nt" or time.monotonic() > end:
                 raise
             time.sleep(0.02)
+
+
+def append_line(path, line, rotate_bytes=None, wait_s=10.0):
+    """Add one line to a shared log, first moving a log over `rotate_bytes` to `<name>.1<ext>`."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    def write():
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+    try:
+        with FileLock(f"{path}.append", wait_s):    # Windows appends by seek then write: two at once overwrite each other
+            try:
+                if rotate_bytes and path.stat().st_size > rotate_bytes:
+                    os.replace(path, path.with_name(f"{path.stem}.1{path.suffix}"))
+            except OSError:    # no log yet, or another process has it open: a later line rotates it
+                pass
+            write()
+    except SystemExit:    # held too long: a line that might be overwritten beats one never written
+        write()

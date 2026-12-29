@@ -3,15 +3,19 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "devloop-jobq"
-version = "0.1.0"
-description = "A memory-aware job queue for several coding agents sharing one machine"
+name = "dev-loop"
+version = "0.2.0"
+description = "Keeps several coding agents on one machine out of each other's way: a memory-aware job queue, or the whole loop"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 
 [project.scripts]
 jobq = "jobq:main"
+taskboard = "taskboard:main"
+safemerge = "safemerge:main"
+worktrees = "worktrees:main"
+devloop = "suite:main"
 
 [tool.setuptools]
 package-dir = { "" = "tools" }
-py-modules = ["jobq", "launch", "dispatch", "slots", "proc", "eventlog", "resumestate", "learn", "stackconfig", "stalelock"]
+py-modules = ["jobq", "launch", "dispatch", "slots", "proc", "eventlog", "resumestate", "learn", "stackconfig", "stalelock", "taskboard", "taskgraph", "hub", "safemerge", "worktrees", "suite"]

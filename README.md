@@ -12,7 +12,7 @@
 
 <p>
   <a href="#quick-start-safe-preview-first">Quick start</a> ·
-  <a href="#just-the-job-queue">Just the job queue</a> ·
+  <a href="#use-only-one-part">Use only one part</a> ·
   <a href="#guided-setup-and-configuration">Guided setup</a> ·
   <a href="#project-files-plain-text-kept-in-your-project-folder">Project files</a> ·
   <a href="#how-a-typical-work-loop-runs">Work loop</a> ·
@@ -22,10 +22,16 @@
 
 </div>
 
-**Keep a coding assistant on track across days, sessions, and parallel threads.**
-`dev-loop` is a small set of Markdown instructions ("skills") and Python command-line tools (standard library only, Python 3.10+) that store a project's plan, progress, decisions, and handoff notes as plain files on disk.
+**Run several coding agents on one computer without them tripping over each other.**
+Use whatever app you like to start your agents. `dev-loop` handles what happens next:
 
-Instead of relying on a long chat history that eventually gets summarized or forgotten, each session reads those files to see what is done, what is running, and what to work on next. Multiple sessions can share the same project by claiming separate tasks from one task file.
+- **Two agents start heavy jobs at once.** They share one queue, and each job starts only when its memory fits.
+- **A six-hour run outlives the chat that started it.** It keeps going, and its result and peak memory are recorded.
+- **An agent says "done" but skipped the review.** Each step leaves a record, and optional hooks can block the commit.
+- **Last week's mistake comes back.** It's saved as a lesson and shown when similar files are edited. Some lessons are automatic checks.
+
+Plain files and standard Python 3.10+, on Windows, Linux and macOS. Start with [just the job queue](standalone/job-queue), or use
+the whole loop.
 
 > [!TIP]
 > Everything starts read-only. `detect`, `onboard`, and `install.py` preview every change before touching your config, links, or project files.
@@ -45,6 +51,18 @@ Instead of relying on a long chat history that eventually gets summarized or for
 ## Quick start (safe, preview-first)
 
 Nothing changes on your machine until you explicitly confirm or pass `--apply`.
+
+The whole suite in one command:
+
+```bash
+uv tool install git+https://github.com/rajul-kk/dev-loop    # gives you `devloop`, and `jobq`, `taskboard`, `safemerge`, `worktrees`
+devloop setup            # downloads the suite to ~/.claude-shared-skills and previews every change
+devloop setup --apply    # skills, hooks and add-ons; prints a rollback record path
+devloop status           # from then on, every `python tools/devloop.py <command>` below is `devloop <command>`
+```
+
+`setup` turns on every add-on except `commit-queue`, which needs [a scheduler of your own](#not-included); pass
+`--modules jobs`, for example, for fewer. Or do the same steps by hand:
 
 ```bash
 git clone https://github.com/rajul-kk/dev-loop.git ~/.claude-shared-skills
@@ -118,6 +136,7 @@ If your coding tool supports plugins:
 ```bash
 claude plugin marketplace add rajul-kk/dev-loop
 claude plugin install devloop@dev-loop        # core workflows, rules and hooks
+claude plugin install devloop-skills@dev-loop # or only the skills that work alone (explain, handoff): no hooks, no setup
 claude plugin install jobs@dev-loop           # optional add-ons: jobs, commit-queue, orchestration-ext, evidence-ext
 ```
 
@@ -130,29 +149,22 @@ claude plugin install jobs@dev-loop           # optional add-ons: jobs, commit-q
 
 > Install `dev-loop` from `https://github.com/rajul-kk/dev-loop` following its README. Run read-only previews first (`detect` and `install.py` without `--apply`) and show me the output. Ask before running `--apply`, installing third-party files, or scheduling any timer. Never guess settings for `LOCAL.md` or `~/.devstack.json`. Save the rollback record path and finish by running `tools/skillcheck.py` and `tools/devloop.py status`.
 
-## Just the job queue
+## Use only one part
 
-`jobq` works without the rest of `dev-loop`: no config, no skills, no background service. Agents and terminals that
-start their heavy commands with it share one line, and a command starts only when its memory fits.
+Each of these works without the rest of `dev-loop`: no config, no skills, no background service.
 
-```bash
-uv tool install git+https://github.com/rajul-kk/dev-loop    # or: pipx install git+https://github.com/rajul-kk/dev-loop
+| Part | What it does | Install |
+|---|---|---|
+| [job-queue](standalone/job-queue) (`jobq`) | heavy commands share one line and start only when their memory fits | `uv tool install "git+https://github.com/rajul-kk/dev-loop#subdirectory=standalone/job-queue"` |
+| [task-board](standalone/task-board) (`taskboard`) | a task has one holder at a time | `uv tool install "git+https://github.com/rajul-kk/dev-loop#subdirectory=standalone/task-board"` |
+| [safe-merge](standalone/safe-merge) (`safemerge`) | tests a branch combined with the newest `main` before `main` moves | `uv tool install "git+https://github.com/rajul-kk/dev-loop#subdirectory=standalone/safe-merge"` |
+| [worktree-care](standalone/worktree-care) (`worktrees`) | removes only worktrees that hold nothing unsaved; lists branches that will conflict | `uv tool install "git+https://github.com/rajul-kk/dev-loop#subdirectory=standalone/worktree-care"` |
 
-jobq run --gb 4 python train.py    # prints a job id; the job outlives this shell and the agent that started it
-jobq status                        # what runs and what waits
-jobq wait <id>                     # exits 0 only if the job succeeded
-jobq cancel <id>                   # stops it and every process it started
-```
+For agents whose dev servers fight over a port, look at [portless](https://github.com/vercel-labs/portless): it gives each
+worktree its own local address. It needs Node.js 24, and its first HTTPS run adds a certificate to your system's trust store
+(`--no-tls` avoids that).
 
-Leave out `--gb` after the first run: the job's measured peak plus 25% is used. A job doesn't start if a file named in
-its command changed while it waited. To make your agents use it, put this in their instructions file, such as `AGENTS.md`:
-
-> Start any command that may use over 1 GB of memory or run over 2 minutes with `jobq run --gb <estimate> <command>`,
-> then `jobq wait <id>`. Never cancel a job you did not start.
-
-It is cooperative: a command started without `jobq` only counts as used memory, and a job that uses more than it asked
-for is not stopped. On Linux and macOS the measured peak is the largest single process, so give `--gb` for a job with several
-big workers. Details: [tools/README.md](tools/README.md#jobqpy).
+Install either single parts or the whole package, which has all of these commands plus `devloop`, not both.
 
 ## Guided setup and configuration
 
@@ -264,6 +276,8 @@ All tools run through `python tools/devloop.py`:
 | `devloop.py onboard [status \| preset \| loop \| enroll-agent \| enroll-project \| rollback]` | Preview-first setup and configuration management. |
 | `devloop.py dashboard [--port 8765] [--no-open \| --app \| --once \| --shortcut]` | Start the local web UI (`127.0.0.1`), open it as an app window, print one JSON snapshot, or add a Start menu entry. |
 | `devloop.py plan \| next \| claim \| renew \| release \| done` | Task-graph operations on the nearest `tasks.json` above the current directory. |
+| `devloop.py safemerge [--land] <branch> <test command>` | Test a branch combined with the newest `main` before `main` moves. |
+| `devloop.py worktrees [status \| conflicts \| clean [--apply]]` | Which git worktrees can go without losing anything, and which will conflict. |
 | `devloop.py pause \| unpause \| flags` | Owner-only standing flags with scope and optional expiry. |
 | `devloop.py agents \| handoffs \| services \| tick \| brief \| receipts \| learn \| slots \| queue \| launch` | Direct access to each core helper tool. |
 | `devloop.py inbox [--grouped] [--json] \| ps \| usage \| away \| back \| releases` | Extension commands (available only where `orchestration-ext` is enabled). |
@@ -298,6 +312,7 @@ These guards catch honest mistakes, not deliberate bypasses.
 | `modules/` | Optional add-on skills (`jobs`, `commit-queue`). |
 | `extensions/orchestration-ext/` | Opt-in multi-project extension (skill, tools, tests, control-flow doc). |
 | `extensions/evidence-ext/` | Opt-in proof-before-done extension (skill, tools, tests). |
+| `standalone/` | One folder per part that installs alone (`job-queue`, `task-board`, `safe-merge`, `worktree-care`). |
 | `tools/` | Standard-library Python CLI tools and unit tests (`test_*.py`). |
 | `lints/` | 91 starter lessons (code and architecture) copied only into an empty notes folder. |
 | `studies/` | Pre-registered evaluations testing `dev-loop`'s own claims. |

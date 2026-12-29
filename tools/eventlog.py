@@ -10,8 +10,9 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from proc import pid_alive
 from stackconfig import CFG
-from stalelock import try_lock
+from stalelock import append_line
 
 LOG = Path(os.environ.get("EVENTLOG", CFG["events_log"]))
 ROTATE_BYTES = 5 * 1024 * 1024
@@ -21,14 +22,6 @@ TASK_ENDS = {"done", "dropped"}
 
 def emit(job, event, log=None, **details):
     log = Path(log or LOG)
-    log.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        if log.stat().st_size > ROTATE_BYTES and (lock := try_lock(f"{log}.lock")):
-            with lock:
-                if log.stat().st_size > ROTATE_BYTES:    # another writer may have rotated it since
-                    os.replace(log, log.with_name(log.stem + ".1.jsonl"))
-    except OSError:    # no log yet, or another process has it open: a later event rotates it
-        pass
     rec = {"t": datetime.now().isoformat(timespec="seconds"), "job": job, "event": event, **details}
     if log == LOG:
         import resumestate
@@ -37,8 +30,7 @@ def emit(job, event, log=None, **details):
         except (OSError, ValueError, KeyError, TypeError, SystemExit) as exc:
             # A broken resume store must not swallow the completion that other waiters need.
             print(f"resume state update failed: {exc}", file=sys.stderr)
-    with open(log, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(rec, default=str) + "\n")
+    append_line(log, json.dumps(rec, default=str), ROTATE_BYTES)
     return rec
 
 
@@ -85,9 +77,14 @@ def ends(target, e):
     return e.get("event") in (TASK_ENDS if target.startswith("task:") else FINISHED)
 
 
+LOST_S = 60    # a worker is between two records for less than this, even on a busy machine
+
+
 def wait(targets, timeout_min=720, poll_s=30, log=None, since=None):
-    """{target: last event since `since`} once every target has ended, or those ended by the timeout."""
-    end = time.monotonic() + timeout_min * 60
+    """{target: last event since `since`} once every target has ended, or those ended by the timeout.
+
+    A queued run whose worker is gone (killed, or the machine restarted) is ended here with rc=lost."""
+    end, missing = time.monotonic() + timeout_min * 60, {}
     while True:
         last = {}
         for e in tail(0, log):
@@ -99,7 +96,24 @@ def wait(targets, timeout_min=720, poll_s=30, log=None, since=None):
         done = {t: e for t, e in last.items() if ends(t, e)}
         if len(done) == len(targets) or time.monotonic() >= end:
             return done
+        for t, e in last.items():
+            if not t.startswith("run:") or t in done or has_worker(t[4:]):
+                missing.pop(t, None)
+            elif time.monotonic() - missing.setdefault(t, time.monotonic()) >= LOST_S:
+                emit(e["job"], "end", log, rc="lost", run=t[4:], out=e.get("out"))
         time.sleep(poll_s)
+
+
+def has_worker(run):
+    """Whether a live process holds this run's place in the queue or its slot (one file each, by dispatch.py and slots.py)."""
+    for kind in ("queue", "slots"):
+        f = Path(os.environ.get("SLOTS_DIR", CFG["slots_dir"]), kind, f"{run}.json")
+        try:
+            if pid_alive(json.loads(f.read_text(encoding="utf-8"))["pid"]) is not False:
+                return True
+        except (OSError, ValueError, KeyError):    # none, or being replaced
+            continue
+    return False
 
 
 def main(argv):
