@@ -12,7 +12,7 @@ import pytest
 import slots
 
 TOOLS = Path(__file__).resolve().parent
-MODULES = re.search(r"py-modules = (\[.*\])", (TOOLS.parent / "pyproject.toml").read_text(encoding="utf-8")).group(1)
+MODULES = re.search(r"py-modules = (\[.*\])", (TOOLS.parent / "standalone" / "job-queue" / "pyproject.toml").read_text(encoding="utf-8")).group(1)
 
 
 @pytest.fixture
