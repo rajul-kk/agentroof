@@ -140,7 +140,7 @@ same arguments as `with_slot.sh`. It prints a run id, logs a `queued` event with
 that outlives the shell and the agent's tool call (`--fg` runs it in place). The worker files a queue ticket, waits
 up to `wait_min` for its slot, runs the command in `<dir>` with its output in `<log>` (relative to `<dir>`), then
 appends `rc=<code>`, releases the slot and logs `end` with `rc`, `run`, `out` and `peak_gb`. Every outcome ends
-with an `end` event carrying the run id, so `eventlog.py wait run:<id>` always wakes: at `wait_min` it logs
+with an `end` event carrying the run id (a killed worker's is logged by whoever waits, `rc=lost`), so `eventlog.py wait run:<id>` always wakes: at `wait_min` it logs
 `waiting` and keeps its place in line, and `rc=no-slot` comes only when no slot frees within 12 hours, `rc=changed` when a pinned file changed while the job queued (it does not start; relaunch to run the new
 code), `rc=launch-error` with the traceback in the log if the launcher itself fails.
 
@@ -184,11 +184,12 @@ A sweep imports it to save each finished case to an append-only JSONL and to ski
 
 One JSON line per event in `EVENTLOG` (or the config's `events_log`): `t` (local time), `job`, `event`, plus
 details (`emit("g92e", "start", pid=1234)`). `state()` gives each job's last event in the current file, so after a
-crash or reboot one call shows what ran and how it ended. Reads only the last 1 MB; before an append, a file over
+crash or reboot one call shows what ran and how it ended. Reads only the last 1 MB; appends take a lock (`<name>.append.lock`), since two at once would overwrite each other on Windows; before one, a file over
 5 MB is rotated to `<name>.1.jsonl`, so `state()` no longer sees jobs whose last event was before the rotation.
 `wait <target>...` polls every 30 s (for up to 12 h, `--timeout-min`) until each target's last event ends it,
 and prints them. A target is a job name (its last event is `end`, `run-end`, `recorded`, `downloaded` or `failed`),
-`run:<id>` (one `launch.py` run; another launch of the same job name never wakes it) or `task:<id>` (a task-graph
+`run:<id>` (one `launch.py` run; another launch of the same job name never wakes it; if its worker has been gone for a
+minute, killed or lost to a restart, `wait` itself logs `end rc=lost`) or `task:<id>` (a task-graph
 task marked done or dropped, in any graph). `--since <local ISO time>` ignores earlier events, for a job name reused across
 launches. Run it as a background command and Claude Code wakes the session when it exits. `launch.py` and
 `with_slot.sh` log `end rc=<code>` themselves, so a slot job needs no one watching.

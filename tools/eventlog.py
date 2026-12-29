@@ -76,9 +76,14 @@ def ends(target, e):
     return e.get("event") in (TASK_ENDS if target.startswith("task:") else FINISHED)
 
 
+LOST_S = 60    # a worker is between two records for less than this, even on a busy machine
+
+
 def wait(targets, timeout_min=720, poll_s=30, log=None, since=None):
-    """{target: last event since `since`} once every target has ended, or those ended by the timeout."""
-    end = time.monotonic() + timeout_min * 60
+    """{target: last event since `since`} once every target has ended, or those ended by the timeout.
+
+    A queued run whose worker is gone (killed, or the machine restarted) is ended here with rc=lost."""
+    end, missing = time.monotonic() + timeout_min * 60, {}
     while True:
         last = {}
         for e in tail(0, log):
@@ -90,7 +95,19 @@ def wait(targets, timeout_min=720, poll_s=30, log=None, since=None):
         done = {t: e for t, e in last.items() if ends(t, e)}
         if len(done) == len(targets) or time.monotonic() >= end:
             return done
+        for t, e in last.items():
+            if not t.startswith("run:") or t in done or has_worker(t[4:]):
+                missing.pop(t, None)
+            elif time.monotonic() - missing.setdefault(t, time.monotonic()) >= LOST_S:
+                emit(e["job"], "end", log, rc="lost", run=t[4:], out=e.get("out"))
         time.sleep(poll_s)
+
+
+def has_worker(run):
+    """Whether a live process holds this run's place in the queue or its slot."""
+    import dispatch  # here, not at the top: both import this module
+    import slots
+    return any(r["id"] == run for r in [*dispatch.waiting(slots.ROOT), *slots.holders(slots.ROOT, prune=False)] if not r.get("stale"))
 
 
 def main(argv):
