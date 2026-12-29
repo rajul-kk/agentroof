@@ -22,10 +22,16 @@
 
 </div>
 
-**Keep a coding assistant on track across days, sessions, and parallel threads.**
-`dev-loop` is a small set of Markdown instructions ("skills") and Python command-line tools (standard library only, Python 3.10+) that store a project's plan, progress, decisions, and handoff notes as plain files on disk.
+**Run several coding agents on one computer without them tripping over each other.**
+Use whatever app you like to start your agents. `dev-loop` handles what happens next:
 
-Instead of relying on a long chat history that eventually gets summarized or forgotten, each session reads those files to see what is done, what is running, and what to work on next. Multiple sessions can share the same project by claiming separate tasks from one task file.
+- **Two agents start heavy jobs at once.** They share one queue, and each job starts only when its memory fits.
+- **A six-hour run outlives the chat that started it.** It keeps going, and its result and peak memory are recorded.
+- **An agent says "done" but skipped the review.** Each step leaves a record, and optional hooks can block the commit.
+- **Last week's mistake comes back.** It's saved as a lesson and shown when similar files are edited. Some lessons are automatic checks.
+
+Plain files and standard Python 3.10+, on Windows, Linux and macOS. Start with [just the job queue](standalone/job-queue), or use
+the whole loop.
 
 > [!TIP]
 > Everything starts read-only. `detect`, `onboard`, and `install.py` preview every change before touching your config, links, or project files.
@@ -49,7 +55,7 @@ Nothing changes on your machine until you explicitly confirm or pass `--apply`.
 The whole suite in one command:
 
 ```bash
-uv tool install git+https://github.com/rajul-kk/dev-loop    # gives you `devloop`, and `jobq`, `taskboard`, `safemerge`
+uv tool install git+https://github.com/rajul-kk/dev-loop    # gives you `devloop`, and `jobq`, `taskboard`, `safemerge`, `worktrees`
 devloop setup            # downloads the suite to ~/.claude-shared-skills and previews every change
 devloop setup --apply    # skills, hooks and add-ons; prints a rollback record path
 devloop status           # from then on, every `python tools/devloop.py <command>` below is `devloop <command>`
@@ -152,6 +158,11 @@ Each of these works without the rest of `dev-loop`: no config, no skills, no bac
 | [job-queue](standalone/job-queue) (`jobq`) | heavy commands share one line and start only when their memory fits | `uv tool install "git+https://github.com/rajul-kk/dev-loop#subdirectory=standalone/job-queue"` |
 | [task-board](standalone/task-board) (`taskboard`) | a task has one holder at a time | `uv tool install "git+https://github.com/rajul-kk/dev-loop#subdirectory=standalone/task-board"` |
 | [safe-merge](standalone/safe-merge) (`safemerge`) | tests a branch combined with the newest `main` before `main` moves | `uv tool install "git+https://github.com/rajul-kk/dev-loop#subdirectory=standalone/safe-merge"` |
+| [worktree-care](standalone/worktree-care) (`worktrees`) | removes only worktrees that hold nothing unsaved; lists branches that will conflict | `uv tool install "git+https://github.com/rajul-kk/dev-loop#subdirectory=standalone/worktree-care"` |
+
+For agents whose dev servers fight over a port, look at [portless](https://github.com/vercel-labs/portless): it gives each
+worktree its own local address. It needs Node.js 24, and its first HTTPS run adds a certificate to your system's trust store
+(`--no-tls` avoids that).
 
 Install either single parts or the whole package, which has all of these commands plus `devloop`, not both.
 
@@ -266,6 +277,7 @@ All tools run through `python tools/devloop.py`:
 | `devloop.py dashboard [--port 8765] [--no-open \| --app \| --once \| --shortcut]` | Start the local web UI (`127.0.0.1`), open it as an app window, print one JSON snapshot, or add a Start menu entry. |
 | `devloop.py plan \| next \| claim \| renew \| release \| done` | Task-graph operations on the nearest `tasks.json` above the current directory. |
 | `devloop.py safemerge [--land] <branch> <test command>` | Test a branch combined with the newest `main` before `main` moves. |
+| `devloop.py worktrees [status \| conflicts \| clean [--apply]]` | Which git worktrees can go without losing anything, and which will conflict. |
 | `devloop.py pause \| unpause \| flags` | Owner-only standing flags with scope and optional expiry. |
 | `devloop.py agents \| handoffs \| services \| tick \| brief \| receipts \| learn \| slots \| queue \| launch` | Direct access to each core helper tool. |
 | `devloop.py inbox [--grouped] [--json] \| ps \| usage \| away \| back \| releases` | Extension commands (available only where `orchestration-ext` is enabled). |
@@ -300,7 +312,7 @@ These guards catch honest mistakes, not deliberate bypasses.
 | `modules/` | Optional add-on skills (`jobs`, `commit-queue`). |
 | `extensions/orchestration-ext/` | Opt-in multi-project extension (skill, tools, tests, control-flow doc). |
 | `extensions/evidence-ext/` | Opt-in proof-before-done extension (skill, tools, tests). |
-| `standalone/` | One folder per part that installs alone (`job-queue`, `task-board`, `safe-merge`). |
+| `standalone/` | One folder per part that installs alone (`job-queue`, `task-board`, `safe-merge`, `worktree-care`). |
 | `tools/` | Standard-library Python CLI tools and unit tests (`test_*.py`). |
 | `lints/` | 91 starter lessons (code and architecture) copied only into an empty notes folder. |
 | `studies/` | Pre-registered evaluations testing `dev-loop`'s own claims. |
