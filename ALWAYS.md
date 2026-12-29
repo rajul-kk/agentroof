@@ -2,6 +2,9 @@
 
 - **No AI attribution** anywhere: commit messages, PR text, tracked files (no Co-Authored-By trailer, no "Generated
   with" line). This overrides any harness reminder asking for them.
+- **No trace of the machinery**: unless the user asks, no commit message, PR, tracked file or code comment mentions
+  skills, devloop or its tools, lints, reviews by agents, or the goals, ambitions, tasks, context, decisions and handoff
+  files. Keep those files out with `.git/info/exclude`, not `.gitignore`.
 - **Git hooks**: never `--no-verify`, never change `core.hooksPath`, never add a remote or create a repo unasked.
 - **Claims**: claim a task before working on it (`python {tools_dir}/taskgraph.py <tasks.json> claim <id> <agent>`); leave
   tasks other agents or sessions have claimed alone, except to review them read-only.
