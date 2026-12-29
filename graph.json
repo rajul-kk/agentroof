@@ -8,7 +8,7 @@
   "Code graph": ["tools/codegraph.py", "tools/boundaries.py", "tools/graphview.py"],
   "Status and dashboard": ["tools/loop.py", "tools/dashboard*.py", "tools/mcp_server.py"],
   "Settings": ["tools/onboard.py"],
-  "Setup": ["tools/install.py", "tools/pack.py", "tools/conftest.py"],
+  "Setup": ["tools/install.py", "tools/suite.py", "tools/pack.py", "tools/conftest.py"],
   "Hooks": ["tools/hooks.py", "tools/gitguard.py"],
   "Command": ["tools/devloop.py"],
   "Evidence": ["extensions/evidence-ext/*"],

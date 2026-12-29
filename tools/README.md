@@ -37,6 +37,7 @@ the behaviour.
 | `skillcheck.py` | the skills folder is complete and linked into every harness |
 | `hooks.py`, `gitguard.py` | harness hooks and git hooks that enforce the hard rules |
 | `install.py` | link skills and add hooks, with rollback |
+| `suite.py` | the installed package's `devloop` command: `setup` downloads the suite and runs `install.py`, anything else runs `devloop.py` |
 | `pack.py`, `hook.sh` | the plugin manifests, written from the skill tree; the plugin hooks' Python launcher |
 | `stackconfig.py` | per-machine settings over portable defaults |
 | `onboard.py` | environment detection, autonomy presets, the owner's loop, enrollment and rollback |
@@ -472,7 +473,7 @@ file changed since the install as it is; running it twice changes nothing.
 ## pack.py and hook.sh
 
 `pack.py` writes the Claude Code marketplace (`.claude-plugin/marketplace.json`: a `devloop` plugin with `core/` and
-every hook in `install.py`'s list, plus one plugin per module and extension, all sharing the repo root) and the
+every hook in `install.py`'s list, `devloop-skills` with only the skills that work alone, plus one plugin per module and extension, all sharing the repo root) and the
 Codex plugin files (`.codex-plugin/plugin.json`, `.agents/plugins/marketplace.json`, core only). `--check` exits 1
 while any is stale; the suite runs it. The plugin hooks call `sh hook.sh <hook>`, which runs `hooks.py` with the first
 of `python3`, `python`, `py` that starts. In a plugin hook (`CLAUDE_PLUGIN_ROOT` set) `skillcheck` expects no skill

@@ -46,6 +46,18 @@ Instead of relying on a long chat history that eventually gets summarized or for
 
 Nothing changes on your machine until you explicitly confirm or pass `--apply`.
 
+The whole suite in one command, once the [package](#just-the-job-queue) is installed:
+
+```bash
+uv tool install git+https://github.com/rajul-kk/dev-loop    # gives you `devloop` and `jobq`
+devloop setup            # downloads the suite to ~/.claude-shared-skills and previews every change
+devloop setup --apply    # skills, hooks and add-ons; prints a rollback record path
+devloop status           # from then on, every `python tools/devloop.py <command>` below is `devloop <command>`
+```
+
+`setup` turns on every add-on except `commit-queue`, which needs [a scheduler of your own](#not-included); pass
+`--modules jobs`, for example, for fewer. Or do the same steps by hand:
+
 ```bash
 git clone https://github.com/rajul-kk/dev-loop.git ~/.claude-shared-skills
 cd ~/.claude-shared-skills
@@ -118,6 +130,7 @@ If your coding tool supports plugins:
 ```bash
 claude plugin marketplace add rajul-kk/dev-loop
 claude plugin install devloop@dev-loop        # core workflows, rules and hooks
+claude plugin install devloop-skills@dev-loop # or only the skills that work alone (explain, handoff): no hooks, no setup
 claude plugin install jobs@dev-loop           # optional add-ons: jobs, commit-queue, orchestration-ext, evidence-ext
 ```
 
