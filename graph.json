@@ -2,7 +2,7 @@
  "modules": {
   "Base": ["tools/stackconfig.py", "tools/stalelock.py", "tools/eventlog.py", "tools/resumestate.py", "tools/proc.py"],
   "Coordination": ["tools/taskgraph.py", "tools/hub.py", "tools/handoffs.py", "tools/agents.py", "tools/flags.py", "tools/brief.py", "tools/resume.py"],
-  "Jobs": ["tools/slots.py", "tools/dispatch.py", "tools/launch.py", "tools/services.py", "tools/sweep.py"],
+  "Jobs": ["tools/slots.py", "tools/dispatch.py", "tools/launch.py", "tools/jobq.py", "tools/services.py", "tools/sweep.py"],
   "Lints": ["tools/memlint.py", "tools/learn.py", "tools/autolint.py", "tools/claimcheck.py", "tools/skillcheck.py"],
   "Reviews": ["tools/receipts.py", "tools/bench.py"],
   "Code graph": ["tools/codegraph.py", "tools/boundaries.py", "tools/graphview.py"],

@@ -3,6 +3,8 @@ LOCAL.md
 __pycache__/
 .pytest_cache/
 .ruff_cache/
+build/
+*.egg-info/
 *.bak-*
 *.tmp
 *.lock
