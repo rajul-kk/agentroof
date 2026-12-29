@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from stackconfig import CFG
-from stalelock import try_lock
+from stalelock import append_line
 
 LOG = Path(os.environ.get("EVENTLOG", CFG["events_log"]))
 ROTATE_BYTES = 5 * 1024 * 1024
@@ -21,14 +21,6 @@ TASK_ENDS = {"done", "dropped"}
 
 def emit(job, event, log=None, **details):
     log = Path(log or LOG)
-    log.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        if log.stat().st_size > ROTATE_BYTES and (lock := try_lock(f"{log}.lock")):
-            with lock:
-                if log.stat().st_size > ROTATE_BYTES:    # another writer may have rotated it since
-                    os.replace(log, log.with_name(log.stem + ".1.jsonl"))
-    except OSError:    # no log yet, or another process has it open: a later event rotates it
-        pass
     rec = {"t": datetime.now().isoformat(timespec="seconds"), "job": job, "event": event, **details}
     if log == LOG:
         import resumestate
@@ -37,8 +29,7 @@ def emit(job, event, log=None, **details):
         except (OSError, ValueError, KeyError, TypeError, SystemExit) as exc:
             # A broken resume store must not swallow the completion that other waiters need.
             print(f"resume state update failed: {exc}", file=sys.stderr)
-    with open(log, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(rec, default=str) + "\n")
+    append_line(log, json.dumps(rec, default=str), ROTATE_BYTES)
     return rec
 
 

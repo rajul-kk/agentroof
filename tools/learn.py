@@ -14,6 +14,7 @@ from pathlib import Path
 from statistics import median
 
 from stackconfig import CFG
+from stalelock import append_line
 
 LOG = Path(CFG["learn_log"])
 OUTCOMES = ("lint", "widened", "missed", "none")
@@ -30,11 +31,8 @@ def records(log=None):
 
 
 def append(rec, log=None):
-    p = Path(log or LOG)
-    p.parent.mkdir(parents=True, exist_ok=True)
     rec = {"t": now().isoformat(timespec="seconds"), **rec}
-    with open(p, "a", encoding="utf-8") as f:
-        f.write(json.dumps(rec) + "\n")
+    append_line(log or LOG, json.dumps(rec))
     return rec
 
 
