@@ -1118,12 +1118,12 @@ def test_wait_returns_once_every_job_has_finished(tmp_path):
 
 
 def test_wait_ends_a_run_whose_worker_is_gone_but_not_one_still_in_line(tmp_path, monkeypatch):
-    monkeypatch.setattr(slots, "ROOT", tmp_path / "locks")
+    monkeypatch.setenv("SLOTS_DIR", str(tmp_path / "locks"))
     monkeypatch.setattr(eventlog, "LOST_S", 0)
     eventlog.emit("j", "queued", run="here", out="here.log")
-    dispatch.request("j", "light", 1, 30, os.getpid(), root=slots.ROOT, mem=lambda: (15.7, 1.0), tid="here")
+    dispatch.request("j", "light", 1, 30, os.getpid(), root=tmp_path / "locks", mem=lambda: (15.7, 1.0), tid="here")
     assert eventlog.wait(["run:here"], timeout_min=0.005, poll_s=0.05) == {}
-    dispatch.withdraw("here", slots.ROOT)                                       # as when its worker is killed
+    dispatch.withdraw("here", tmp_path / "locks")                               # as when its worker is killed
     e = eventlog.wait(["run:here"], timeout_min=1, poll_s=0)["run:here"]
     assert (e["event"], e["rc"], e["out"]) == ("end", "lost", "here.log")
 
