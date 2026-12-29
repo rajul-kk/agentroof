@@ -24,7 +24,7 @@ the one that governs a step before acting, and before reporting done check the w
    `autonomous` / keep defaults), loop preset (`full` / `no-triage` / keep), projects and cross-thread enrollment, resource and usage limits, optional modules
    (`install.py` preview only), and the dashboard entrypoint. Write nothing until the owner responds;
    always show the `devloop.py onboard ...` preview diff before running `--apply`. Skip when already configured.
-1. Read the status block. After a reboot, `devloop.py tick` restarts what `services` lists; restart any other
+1. Read the status block; before a heavy job, `most memory` says what fills the machine. After a reboot, `devloop.py tick` restarts what `services` lists; restart any other
    scheduler and relaunch dead jobs (`commit-queue`, `jobs`, whichever are installed); log it in `context.md`.
 2. Resuming: read `handoff.md` first if it exists (`handoff`) and check its jobs, files and next action against
    reality; the records below win where they disagree. The status block's `loose ends` are unmerged branches and
@@ -114,7 +114,7 @@ every step, check and review they require, whatever the loop says.
 | 5 | Learn (not done while an incident is open): for each incident in `learn.py open` (review findings, failed jobs and FAIL verdicts the status scan picked up), write or widen the lint first, then `learn.py decide <id> lint\|widened\|missed <Lnn> "<why>"`, or `decide <id> none "<why>"` (a real negative result, a typo). New lints go in their topic file or the architecture lints with origin and `Predicted: ...; observed: ...`, id from `memlint.py next L\|A`; widen one before adding one. Once per gate: `learn.py report` (each lint under "make a check" gets a hook, test or script and an "Enforced by", only if it fires on the recorded mistake and its hits on existing code are mostly real; an automatic check that flags correct work: `learn.py false <Lnn> "<why>"`; job estimates use its actual/expected ratios) and `memlint.py prune` (merge duplicates, `retire <id> "<why>"`) | `devloop` |
 | 6 | Docs update: every document the change makes stale is fixed in the same change (`docs-update.md` beside this file); record "Docs updated: ..." or "Docs: none stale, checked ..." | `devloop` |
 | 7 | Last review, with the claim check on any doc edited at step 6 | `review-round` |
-| 8 | Lint and test suite green (LOCAL lists per-repo suites) | `devloop` |
+| 8 | Lint and test suite green (LOCAL lists per-repo suites); first, for a project that runs on more than one system, `cross-os.md` beside this file | `devloop` |
 | 9 | Receipts for steps 3, 4, 7 | `review-round` |
 | 10 | Commit, then 3-5 lines in `context.md` | the repo's commit route (`commit-queue` if queued) |
 | - | Heavy job, containers, remote compute | `jobs` |
@@ -137,11 +137,23 @@ guard or test that something still relies on (Ponytail, below).
 |---|---|---|
 | `tasks.json`, `goals.md`, `ambitions.md` | status and order; goal prose; long-term aims | Goals, above |
 | `context.md` | the log: 3-5 lines per commit, a line per job launch, failure, relaunch or finish (what, where, expected end, next action) | checked against reality before any status report |
-| `context-archive.md` | older log entries | past about 400 lines, move all but the newest 100 lines of `context.md` to the end of the archive, leaving one line saying so; first copy anything still open into `goals.md`, `decisions.md` or `handoff.md` |
+| `context-archive.md` | older log entries | written by `devloop.py tidy trim` (below), not by hand |
 | `decisions.md` | one row per decision: id (D1..), date, who (owner words quoted), decision, why, evidence, supersedes | a row for each owner decision, re-plan, reverted approach or choice a later session could undo by mistake; never edit a row, supersede it. **A rule that also covers later work** gets its own row, `Standing: <the owner's rule>`, also when nothing falls under it yet: never `not needed yet`. The status block shows it to every session until a row supersedes it. Quote it in each brief it touches; the first change under it adds a test that finds every case by itself (all commands, not a list), named under evidence by a superseding `Standing:` row. A change that breaks one is not done, and only the owner lifts one |
 | `handoff.md` | the current state for the next session | `handoff` |
 
 Back up a ledger before a large edit (`<file>.bak-<date><tag>`).
+
+**Notes grown too long.** Every session pays for these files, so each has a size limit (`LIMIT_KB` in `tidy.py`), and the status
+block's `tidy:` lines name one that is over it. Shorten it before the next goal; when another session works in that project, tell it
+first:
+
+1. `devloop.py tidy trim <file>` lists the headings, and the lines that may still matter, in the part that would go.
+2. Read that part itself, not only the list. Write what a later session still needs to a scratch file: standing rules and owner
+   words, open items checked against `tasks.json` and the queue, facts recorded nowhere else. Where another file holds it, point there.
+3. `devloop.py tidy trim <file> --carry <scratch file> --apply`. The rest goes word for word to `<name>-archive.md`.
+
+`goals.md`, `ambitions.md` and `handoff.md` are not logs: write the shorter version and pass it as `--carry` with `--keep-kb 0`.
+Backup files the block counts: delete your own once the change they guard has held, and ask about the others.
 
 ## Ponytail
 

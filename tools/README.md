@@ -13,7 +13,7 @@ the behaviour.
 | `inbox.py` (extension) | owner tasks, questions and alerts; optional tick delivery |
 | `releases.py`, `release_entry.py` (extension) | test a version, switch stable entry points, roll back |
 | `services.py` | the daemons and periodic commands this machine keeps running, and `tick`, which starts and runs them |
-| `loop.py` | one status call: the project's standing rules (`Standing:` rows of `decisions.md`) and loose ends (branches of the last 7 days not merged into HEAD, other worktrees with uncommitted changes; at most 5), tasks, jobs, machine, commit timer, watches, memory drift, usage warnings (extension) |
+| `loop.py` | one status call: the project's standing rules (`Standing:` rows of `decisions.md`) and loose ends (branches of the last 7 days not merged into HEAD, other worktrees with uncommitted changes; at most 5), what to tidy, tasks, jobs that did not end well in the last 3 days (`--json` has all), machine and the five programs using the most memory, commit timer, watches, memory drift, usage warnings (extension) |
 | `ps.py` (extension) | one table of what runs: sessions and their claims, agents, open handoffs, jobs in slots, services |
 | `taskgraph.py` | task graph: order, claims, waves, ambitions |
 | `hub.py` | the git side of a task list several computers share (used by `taskgraph.py`) |
@@ -25,6 +25,7 @@ the behaviour.
 | `taskboard.py` | the task graph as one command for people and agents without the rest of devloop |
 | `safemerge.py` | tests a branch combined with the newest main before main moves |
 | `worktrees.py` | removes only worktrees that hold nothing unsaved; lists the ones that will conflict |
+| `tidy.py` | names notes grown too long, backup clutter and projects that run on several systems; shortens a note without losing a line |
 | `sweep.py` | resume a sweep by finished case, keyed on the case inputs and the code hash |
 | `with_slot.sh` | the older bash launcher: a slot, a log and an `end` event, with no run id (the caller detaches it) |
 | `eventlog.py` | append-only event log shared by jobs and sessions |
@@ -103,7 +104,7 @@ Status is `todo`, `running`, `done` or `dropped`; `deps`, `serves` and `uses` ar
 ## slots.py
 
 A job takes a slot of its class (light <= 4, medium <= 2 unless `SLOTS_MEDIUM_LIMIT` raises it, heavy <= 1 at once) and reserves its peak RAM. It starts
-only if its class has a free slot, all reservations fit in physical RAM minus 4 GB, free RAM now is at least its
+only if its class has a free slot, all reservations fit in physical RAM minus 4 GB, free RAM now (on Windows, at most what it can still promise) is at least its
 peak plus a margin (`SLOTS_MARGIN_GB`, default 2; slots taken in the last 5 minutes count against free RAM, since
 their jobs may not have allocated yet), and, for medium, no heavy job runs while free RAM is under
 `SLOTS_MEDIUM_MIN_FREE_GB` (default 4). The folder is `SLOTS_DIR` or the config's `slots_dir`. Holders are files in
@@ -205,6 +206,18 @@ following links, then runs `git worktree remove` without `--force`. Branches are
 `conflicts` merges every two worktrees, and each with `main`, in memory. Edits to tracked files count even before they are committed
 (`git stash create` makes a commit of them that nothing points to); new files count once git knows them. Exit code 1 when any two
 conflict. Two changes that merge cleanly can still break each other: that is what `safemerge.py` tests.
+
+## tidy.py
+
+`tidy [status] [folder]` prints what the status block shows under `tidy:`: working files over their limit (`LIMIT_KB`), more than 20
+backup files (`.bak`, `.orig`, `.rej`, `~`; the scan stops after 1.5 s and then says "or more"), and a project whose CI workflows name
+more than one operating system. It deletes nothing.
+
+`tidy trim <file> [--keep-kb 24]` lists the headings, and the lines that may still matter, in the older part. With
+`--carry <file> --apply` it appends that part to `<name>-archive.md` byte for byte, checks that it is there, and leaves the title, the
+carried text, one line pointing to the archive, and the newest entries. `--carry none` says that nothing needs to stay. A line another
+session adds meanwhile is kept; a file rewritten meanwhile is left alone. The archive is kept out of git when the file was. `brief.py`,
+the dashboard's trail and `memlint.py prune` read the archive too.
 
 ## sweep.py
 

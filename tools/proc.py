@@ -1,4 +1,5 @@
-"""Start programs: detached, or measured for peak RAM; and find the right one on Windows."""
+"""Start programs: detached, or measured for peak RAM; find the right one on Windows; and see which use the most memory."""
+import csv
 import ctypes
 import os
 import shutil
@@ -41,6 +42,22 @@ def pid_alive(pid):
     ok = k.GetExitCodeProcess(ctypes.c_void_p(h), ctypes.byref(code))
     k.CloseHandle(ctypes.c_void_p(h))
     return code.value == 259 if ok else None                             # STILL_ACTIVE
+
+
+def top_memory(n=5, run=subprocess.run, nt=os.name == "nt"):
+    """[(program, processes, GB)] of the biggest users of RAM, processes of one name added up."""
+    try:
+        out = run(["tasklist", "/fo", "csv", "/nh"] if nt else ["ps", "-axo", "rss=,comm="], capture_output=True, text=True,
+                  errors="replace", timeout=5, check=False).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    rows = ([(r[0], r[4]) for r in csv.reader(out.splitlines()) if len(r) == 5] if nt else
+            [(os.path.basename(name), kb) for kb, name in (ln.split(None, 1) for ln in out.splitlines() if " " in ln.strip())])
+    used = {}
+    for name, kb in rows:
+        count, total = used.get(name, (0, 0))
+        used[name] = count + 1, total + int("".join(c for c in kb if c.isdigit()) or 0)
+    return [(name, count, round(kb / 2 ** 20, 1)) for name, (count, kb) in sorted(used.items(), key=lambda x: -x[1][1])[:n]]
 
 
 def spawn(cmd, cwd=None, out=subprocess.DEVNULL, env=None):
