@@ -358,7 +358,7 @@ function sharingSection(){
     disk.length?[h('h2',{},'Disk used by each project'),rows('disk',disk.map(p=>bar(nm(p),p.disk_gb,disk[0].disk_gb)),6)]:null];
 }
 function projectView(p){
-  const tabs=[['tasks','Goals and tasks'],...(EMBED?[]:[['notes','Notes']]),...(p.code&&(p.code.error||p.code.now.files||p.code.speed.length)?[['code','Code']]:[])];
+  const tabs=[['tasks','Goals and tasks'],...(EMBED?[]:[['notes','Notes']]),['code','Code']];
   if(!tabs.some(t=>t[0]===ui.tab))ui.tab='tasks';
   return [
     h('h1',{title:p.path,style:'margin-bottom:14px'},names()(p)),
@@ -402,6 +402,8 @@ function graphBox(p){
 }
 function codeTab(p){
   const c=p.code;
+  if(!c)return h('p.dim',{style:'margin-top:18px'},'The first scan is still running.');
+  if(c.none)return h('p.dim',{style:'margin-top:18px'},c.none);
   if(c.error)return h('p.you',{style:'margin-top:18px'},'The code scan failed: '+c.error);
   const n=c.now,row=(label,k,what)=>[label,[String(n[k]),h('div.where',{},what)]];
   const d=(x,k)=>x.before[k]===x.after[k]?String(x.after[k]):x.before[k]+' to '+x.after[k];
@@ -411,7 +413,7 @@ function codeTab(p){
     kv([row('Cycles at startup','eager_cycles','files that import each other as they load: break these first'),
       row('All import cycles','cycles','also counting imports made inside a function'),
       row('Hidden links','hidden','files that keep changing together without importing each other'),
-      row('Needless links','needless','imports between files that seldom change together'),
+      row('Needless links','needless','an import with only one or two users, between files that seldom change together'),
       row('Volatile imports','volatile','a file importing one that changes far more often'),
       n.errors?row('Scan problems','errors','files the scan could not read'):null]),
     EMBED?null:graphBox(p),
