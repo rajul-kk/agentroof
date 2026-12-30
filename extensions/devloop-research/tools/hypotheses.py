@@ -45,10 +45,12 @@ def digest(root, ref):
 
 
 def is_open(attack, root):
-    """An attack stands until someone else closed it on evidence that has not changed since."""
+    """An attack stands until someone else closed it, on evidence that has not changed since unless it was conceded."""
     ans = attack.get("answer")
     if not ans or not attack.get("ruling", {}).get("closed"):
         return True
+    if ans["how"] == "conceded":    # the changed claim closed it, not the file
+        return False
     return bool(ans.get("sha")) and (not Path(root, ans["evidence"]).is_file() or digest(root, ans["evidence"]) != ans["sha"])
 
 

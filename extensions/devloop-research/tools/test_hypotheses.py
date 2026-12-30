@@ -56,10 +56,11 @@ def test_an_attack_needs_evidence_and_someone_elses_ruling(run, tmp_path):
     assert not survives(run)
 
 
-def test_a_conceded_attack_narrows_the_claim_and_needs_a_new_round(run):
+def test_a_conceded_attack_narrows_the_claim_and_needs_a_new_round(run, tmp_path):
+    (tmp_path / "design.md").write_text("small cases")
     run("attack", "H1", "bob", "scope", "small cases only", "--test", "the largest case")
     run("round", "H1", "bob", *ALL)
-    run("answer", "H1", "1", "ann", "conceded", "fails above 1 mm")
+    run("answer", "H1", "1", "ann", "conceded", "fails above 1 mm", "--evidence", "design.md")
     with pytest.raises(SystemExit, match="revises or drops"):
         run("rule", "H1", "1", "bob", "closed", "ok")
     with pytest.raises(SystemExit, match="nothing changed"):
@@ -68,6 +69,7 @@ def test_a_conceded_attack_narrows_the_claim_and_needs_a_new_round(run):
     run("rule", "H1", "1", "bob", "closed", "the claim now says so")
     assert not survives(run)
     run("round", "H1", "bob", *ALL)
+    (tmp_path / "design.md").write_text("small cases, reworded")
     assert survives(run)
 
 
