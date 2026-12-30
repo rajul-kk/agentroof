@@ -171,7 +171,7 @@ def cycles(graph):
     return out
 
 
-def analyse(repo, paths=(".",), commits=400, min_together=3, min_share=0.5, max_needless_share=0.25, roots=None, tree=None):
+def analyse(repo, paths=(".",), commits=400, min_together=3, min_share=0.5, max_needless_share=0.25, roots=None, tree=None, shared=3):
     repo = Path(repo).resolve()
     report = scan(tree or repo, paths, roots)              # `tree`: a copy of the files; history stays the repo's
     graph = graph_of(report)
@@ -183,8 +183,10 @@ def analyse(repo, paths=(".",), commits=400, min_together=3, min_share=0.5, max_
     hidden = [dict(a=a, b=b, together=n, share=round(n / min(changes[a], changes[b]), 2))
               for (a, b), n in together.items() if n >= min_together and (a, b) not in linked
               and n / min(changes[a], changes[b]) >= min_share]
+    users = Counter(b for a, ds in graph.items() if not is_test(a) for b in ds)
+    earns = {(a, b) for a, ds in graph.items() for b in ds if not is_test(a) and users[b] < shared}     # a module with many users is meant to stay still
     needless = [dict(a=a, b=b, changes_a=changes[a], changes_b=changes[b], together=together[(a, b)]) for a, b in sorted(linked)
-                if changes[a] >= min_together and changes[b] >= min_together
+                if ((a, b) in earns or (b, a) in earns) and changes[a] >= min_together and changes[b] >= min_together
                 and together[(a, b)] <= max_needless_share * min(changes[a], changes[b])]
     volatile = [dict(importer=a, imported=b, changes_importer=changes[a], changes_imported=changes[b])
                 for a, ds in graph.items() for b in ds if changes[b] >= max(2 * changes[a], min_together)

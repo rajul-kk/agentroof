@@ -443,7 +443,8 @@ for those, the agent itself waits in the background on what it needs (`eventlog.
 
 `python tools/codegraph.py . --paths tools extensions/orchestration-ext/tools extensions/evidence-ext/tools --roots tools extensions/orchestration-ext/tools extensions/evidence-ext/tools --json` scans Python imports and compares them with
 co-change over the last 400 commits by default. It reports hidden, needless and volatile links, cycles across all
-imports and eager cycles separately. Edges carry a phase (eager, deferred inside a function, or type-only under
+imports and eager cycles separately. An import counts as needless only when it is not a test's and fewer than three
+files use the module, since a widely shared module is meant to change on its own. Edges carry a phase (eager, deferred inside a function, or type-only under
 `TYPE_CHECKING`) and spelling (bare, package or relative). Explicit roots index targets beyond the scanned paths;
 plain scripts also look beside themselves. See `errors` for ambiguous roots or parse problems and `unresolved`
 for unknown imports. Static imports are estimates: dynamic imports, package side effects and runtime path edits
@@ -600,7 +601,7 @@ an answer typed there goes to the thread as a message instead of to the records.
 ## stackconfig.py and stalelock.py
 
 `stackconfig` reads `~/.devstack.json` (or `$DEVSTACK_CONFIG`) over defaults under the home folder; values of the wrong type (except `loop`, which falls back to the full loop) and unknown keys
-are an error, so a typo can't fall back to a default silently. `loop_steps` resolves the owner's `loop` (a preset
+are an error, so a typo can't fall back to a default silently. `names` gives a project folder another name on the dashboard. `loop_steps` resolves the owner's `loop` (a preset
 from `LOOP_PRESETS` plus step overrides) over the full loop; an invalid value gets the full loop, and `strict`
 raises instead (onboarding's check). `agents for triage` returns no one while `triage` is off. `stalelock` holds OS file locks (`FileLock`, which `taskgraph.locked` extends for shared graphs), atomic writes and,
 for the slot directories, renames a stale lock to a unique name before deleting it, so only one waiter wins, and puts it back

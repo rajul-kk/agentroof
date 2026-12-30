@@ -101,6 +101,7 @@ def test_hidden_needless_and_volatile_links(repo):
     pairs = {(h["a"], h["b"]) for h in r["hidden"]}
     assert ("pkg/copy_a.py", "pkg/copy_b.py") in pairs
     assert ("pkg/core.py", "pkg/user.py") in {(n["a"], n["b"]) for n in r["needless"]}     # 1 shared commit of 4
+    assert codegraph.analyse(repo, ["pkg"], shared=1)["needless"] == []                    # a shared module is left out
     assert r["imports"]["pkg/user.py"] == ["pkg/core.py"] and r["cycles"] == []
     t0 = time.perf_counter()
     assert codegraph.analyse(repo, ["pkg"]) == r                  # cached
