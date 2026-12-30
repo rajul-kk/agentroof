@@ -1,6 +1,5 @@
 """Tests for the dashboard server (dashboard.py) and the MCP server that shows the same page (mcp_server.py)."""
 import json
-import os
 import sqlite3
 import subprocess
 import threading
@@ -176,13 +175,13 @@ def test_sharing_gives_each_job_its_project_and_leaves_the_rest_to_programs(tmp_
     proj, inner = tmp_path / "proj", tmp_path / "proj" / "sub"
     events = [{"job": "fit", "event": "queued", "dir": str(inner)}, {"job": "old", "event": "queued"}]
     holders = [{"job": j, "pid": pid, "cls": "light", "ram_gb": 2.0} for j, pid in (("fit", 10), ("old", 20))]
-    rows = [(10, "python.exe", 0.1), (11, "python.exe", 1.0), (12, "git.exe", 0.4), (20, "python.exe", 0.3), (30, "python.exe", 0.6)]
-    seen = dashboard.sharing(events, holders, [proj.as_posix(), tmp_path.as_posix()], rows, {11: 10, 12: 11, 20: 1, 30: 1})
+    rows = [(10, 1, "python.exe", 0.1), (11, 10, "python.exe", 1.0), (12, 11, "git.exe", 0.4), (20, 1, "python.exe", 0.3),
+            (30, 1, "python.exe", 0.6)]
+    seen = dashboard.sharing(events, holders, [proj.as_posix(), tmp_path.as_posix()], rows)
     assert [(j["job"], j["project"], j["reserved_gb"], j["used_gb"]) for j in seen["jobs"]] == [
         ("fit", proj.as_posix(), 2.0, 1.5), ("old", "", 2.0, 0.3)]
     assert seen["programs"] == [{"name": "python", "count": 1, "gb": 0.6}]
-    assert dashboard.sharing(events, holders, [], [], {}) is None     # not "0 GB"
-    assert os.getpid() in dashboard.proc.tree(os.getppid(), dashboard.proc.parents())
+    assert dashboard.sharing(events, holders, [], []) is None     # not "0 GB"
 
 
 def test_folder_gb_adds_up_files_below_it(tmp_path):
