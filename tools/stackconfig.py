@@ -43,7 +43,7 @@ DEFAULTS = {
     "resources": {},                                          # optional slots/RAM limits: os_reserve_gb, margin_gb, medium_min_free_gb, limits
     "loop": {},                                               # owner's loop: {preset?, step: value}; empty: the full loop
 }
-EXT, EVIDENCE = "orchestration-ext", "evidence-ext"
+EXT, EVIDENCE, RESEARCH = "orchestration-ext", "evidence-ext", "devloop-research"
 LOOP_STEPS = {"lints": True, "speed": True, "review": "panel", "triage": True, "untangle": True, "learn": True, "docs": True,
               "last_review": True, "tests": True}
 LOOP_PRESETS = {"full": {}, "no-triage": {"triage": False}}

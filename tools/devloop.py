@@ -8,6 +8,7 @@ CLI: python devloop.py status [--tasks <tasks.json>] [--json]
                      | inbox [--grouped] [--json] | ps [--json] | usage ... | releases ...   (orchestration-ext extension: its SKILL.md)
                      | bench <name> [--against REF]  (is the working tree faster than a commit, with nothing worse: bench.py)
                      | quality REPO REF PROFILE OUTPUT  (advisory comparison of trusted pytest snapshots: evidence-ext)
+                     | hypothesis <new|brief|attack|round|answer|rule|revise|drop|status|check> ...  (devloop-research)
                      | <taskgraph verb> [args]   (plan, next, claim, done, ...; on the tasks.json above the cwd)
                      | <tool> [args]             (tools: agents, handoffs, services, install, skills, sessions, events, learn, slots, queue,
                                                   launch, receipts, brief, onboard, detect, dashboard, mcp, safemerge, worktrees, tidy)
@@ -47,6 +48,10 @@ def main(argv):
         if not stackconfig.ext_tools(stackconfig.EVIDENCE):
             raise SystemExit("quality is in the evidence-ext extension, not installed here (install.py --modules)")
         return importlib.import_module(cmd).main(args)
+    elif cmd == "hypothesis":
+        if not stackconfig.ext_tools(stackconfig.RESEARCH):
+            raise SystemExit("hypothesis is in the devloop-research extension, not installed here (install.py --modules)")
+        return importlib.import_module("hypotheses").main(args)
     elif cmd in EXT_TOOLS:
         if not stackconfig.ext_tools():
             raise SystemExit(f"{cmd} is in the orchestration-ext extension, not installed here (install.py --modules)")

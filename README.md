@@ -137,7 +137,7 @@ If your coding tool supports plugins:
 claude plugin marketplace add rajul-kk/dev-loop
 claude plugin install devloop@dev-loop        # core workflows, rules and hooks
 claude plugin install devloop-skills@dev-loop # or only the skills that work alone (explain, handoff): no hooks, no setup
-claude plugin install jobs@dev-loop           # optional add-ons: jobs, commit-queue, orchestration-ext, evidence-ext
+claude plugin install jobs@dev-loop           # optional add-ons: jobs, commit-queue, orchestration-ext, evidence-ext, devloop-research
 ```
 
 - Plugins bundle the Markdown instructions and editor hooks. They do **not** create `~/.devstack.json`, write your local notes file (`LOCAL.md`), configure projects, or start background timers. Run `python tools/install.py --apply` from a clone for those.
@@ -263,6 +263,7 @@ Turn add-ons on or off with `python tools/install.py --modules <comma-list|all|n
 | `jobs` | Shared RAM slots, a heavy-job lock, detached launches with pinned input hashes and measured peak memory (`slots.py`, `dispatch.py`, `launch.py`) | Helpful on laptops or shared machines running parallel jobs. |
 | `commit-queue` | Integrates with an external paced commit/push scheduler; git hooks refuse accidental hand commits/pushes in queued repos (`gitguard.py`) | Only needed if you run a commit scheduler. |
 | `orchestration-ext` | Opt-in per project via `"orchestration"` in `~/.devstack.json`: unified owner inbox (`devloop.py inbox --grouped`), optional notifications with quiet hours, usage budgets, cross-project `ps`, delegated "away" decisions, and staged tool releases with rollback (`releases.py`) | Nothing turns on for a project until you list its absolute folder in `"orchestration"`. |
+| `devloop-research` | A review loop for research: each hypothesis is written down first, attacked by an agent that did not propose it, and answered with evidence, until it survives, is narrowed or is dropped (`devloop.py hypothesis`) | "Survived" means no attack tried broke it, not that it is true. |
 | `evidence-ext` | Tasks that can only be marked done with pinned proof (`acceptance` in `tasks.json`), and `devloop.py quality`, which runs the same tests on a commit and on your working tree and compares them | While it is off, a task that asks for proof can't be marked done. |
 
 ## Everyday commands
@@ -276,6 +277,7 @@ All tools run through `python tools/devloop.py`:
 | `devloop.py onboard [status \| preset \| loop \| enroll-agent \| enroll-project \| rollback]` | Preview-first setup and configuration management. |
 | `devloop.py dashboard [--port 8765] [--no-open \| --app \| --once \| --shortcut]` | Start the local web UI (`127.0.0.1`), open it as an app window, print one JSON snapshot, or add a Start menu entry. |
 | `devloop.py plan \| next \| claim \| renew \| release \| done` | Task-graph operations on the nearest `tasks.json` above the current directory. |
+| `devloop.py hypothesis <new \| brief \| attack \| answer \| rule \| check ...>` | The hypothesis review loop (only where `devloop-research` is installed). |
 | `devloop.py safemerge [--land] <branch> <test command>` | Test a branch combined with the newest `main` before `main` moves. |
 | `devloop.py worktrees [status \| conflicts \| clean [--apply]]` | Which git worktrees can go without losing anything, and which will conflict. |
 | `devloop.py tidy [status \| trim <file>]` | Notes grown too long and backup clutter. `trim` shortens a note and archives the rest word for word. |
@@ -283,7 +285,7 @@ All tools run through `python tools/devloop.py`:
 | `devloop.py agents \| handoffs \| services \| tick \| brief \| receipts \| learn \| slots \| queue \| launch` | Direct access to each core helper tool. |
 | `devloop.py inbox [--grouped] [--json] \| ps \| usage \| away \| back \| releases` | Extension commands (available only where `orchestration-ext` is enabled). |
 
-Full per-tool reference: [tools/README.md](tools/README.md), [extensions/orchestration-ext/tools/README.md](extensions/orchestration-ext/tools/README.md) and [extensions/evidence-ext/tools/README.md](extensions/evidence-ext/tools/README.md).
+Full per-tool reference: [tools/README.md](tools/README.md), [extensions/orchestration-ext/tools/README.md](extensions/orchestration-ext/tools/README.md), [extensions/evidence-ext/tools/README.md](extensions/evidence-ext/tools/README.md) and [extensions/devloop-research/tools/README.md](extensions/devloop-research/tools/README.md).
 Control-flow and recovery map: [extensions/orchestration-ext/tools/architecture.md](extensions/orchestration-ext/tools/architecture.md).
 
 ## What is checked automatically
@@ -312,6 +314,7 @@ These guards catch honest mistakes, not deliberate bypasses.
 | `core/` | Core Markdown skills (`devloop`, `review-round`, `orchestration`, `gate`, `handoff`, `pr`, `explain`). |
 | `modules/` | Optional add-on skills (`jobs`, `commit-queue`). |
 | `extensions/orchestration-ext/` | Opt-in multi-project extension (skill, tools, tests, control-flow doc). |
+| `extensions/devloop-research/` | Opt-in hypothesis review loop (skill, tools, tests). |
 | `extensions/evidence-ext/` | Opt-in proof-before-done extension (skill, tools, tests). |
 | `standalone/` | One folder per part that installs alone (`job-queue`, `task-board`, `safe-merge`, `worktree-care`). |
 | `tools/` | Standard-library Python CLI tools and unit tests (`test_*.py`). |

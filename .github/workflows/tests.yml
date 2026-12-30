@@ -16,6 +16,7 @@ jobs:
       - run: pip install pytest
       - run: python -m pytest -q tools
       - run: python -m pytest -q extensions/evidence-ext/tools
+      - run: python -m pytest -q extensions/devloop-research/tools
   standalone:
     strategy:
       fail-fast: false

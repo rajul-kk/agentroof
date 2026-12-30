@@ -39,7 +39,7 @@ def test_setup_previews_then_applies_and_the_command_then_runs_the_suite(tmp_pat
     code, out = devloop("setup", "--apply")
     assert "record:" in out, out
     record = re.search(r"record: (.+)", out).group(1)
-    assert set(json.loads(config.read_text(encoding="utf-8"))["modules"]) == {"jobs", "evidence-ext", "orchestration-ext"}
+    assert set(json.loads(config.read_text(encoding="utf-8"))["modules"]) == {"jobs", "devloop-research", "evidence-ext", "orchestration-ext"}
     assert (home / ".claude" / "skills" / "jobs" / "SKILL.md").is_file()
     hook = json.loads(settings.read_text(encoding="utf-8"))["hooks"]["Stop"][0]["hooks"][0]["command"]
     assert Path(suite.base_python()).as_posix() in hook and "my home/.claude-shared-skills/tools/hooks.py" in hook, hook
