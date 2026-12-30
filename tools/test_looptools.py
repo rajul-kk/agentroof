@@ -409,7 +409,7 @@ def test_top_memory_adds_up_the_processes_of_one_program():
         return lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=text)
     windows = '"a.exe","1","C","0","1,048,576 K"\n"b.exe","2","C","0","2.097.152 K"\n"a.exe","3","C","0","2,097,152 K"\n'
     assert proc.top_memory(run=listing(windows), nt=True) == [("a.exe", 2, 3.0), ("b.exe", 1, 2.0)]
-    assert proc.top_memory(1, listing("1048576 /usr/bin/my app\n  10 sh\n"), nt=False) == [("my app", 1, 1.0)]
+    assert proc.top_memory(1, run=listing("7 1048576 /usr/bin/my app\n  8 10 sh\n"), nt=False) == [("my app", 1, 1.0)]
 
 
 @pytest.mark.skipif(os.name != "nt", reason="only Windows refuses memory once all of it is promised")

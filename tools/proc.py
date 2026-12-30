@@ -48,20 +48,63 @@ def pid_alive(pid):
     return code.value == 259 if ok else None                             # STILL_ACTIVE
 
 
-def top_memory(n=5, run=subprocess.run, nt=os.name == "nt"):
-    """[(program, processes, GB)] of the biggest users of RAM, processes of one name added up."""
+def processes(run=subprocess.run, nt=os.name == "nt"):
+    """[(pid, program, GB of RAM)] of everything running; empty when the system won't say."""
     try:
-        out = run(["tasklist", "/fo", "csv", "/nh"] if nt else ["ps", "-axo", "rss=,comm="], capture_output=True, text=True,
+        out = run(["tasklist", "/fo", "csv", "/nh"] if nt else ["ps", "-axo", "pid=,rss=,comm="], capture_output=True, text=True,
                   errors="replace", timeout=5, check=False).stdout
     except (OSError, subprocess.TimeoutExpired):
         return []
-    rows = ([(r[0], r[4]) for r in csv.reader(out.splitlines()) if len(r) == 5] if nt else
-            [(os.path.basename(name), kb) for kb, name in (ln.split(None, 1) for ln in out.splitlines() if " " in ln.strip())])
+    rows = ([(r[1], r[4], r[0]) for r in csv.reader(out.splitlines()) if len(r) == 5] if nt else
+            [ln.split(None, 2) for ln in out.splitlines() if len(ln.split(None, 2)) == 3])
+    return [(int(pid), name if nt else os.path.basename(name), int("".join(c for c in kb if c.isdigit()) or 0) / 2 ** 20)
+            for pid, kb, name in rows]
+
+
+def by_program(rows, n=5):
+    """[(program, processes, GB)] of the biggest users in `processes()` rows, processes of one name added up."""
     used = {}
-    for name, kb in rows:
+    for _, name, gb in rows:
         count, total = used.get(name, (0, 0))
-        used[name] = count + 1, total + int("".join(c for c in kb if c.isdigit()) or 0)
-    return [(name, count, round(kb / 2 ** 20, 1)) for name, (count, kb) in sorted(used.items(), key=lambda x: -x[1][1])[:n]]
+        used[name] = count + 1, total + gb
+    return [(name, count, round(gb, 1)) for name, (count, gb) in sorted(used.items(), key=lambda x: -x[1][1])[:n]]
+
+
+def top_memory(n=5, **kw):
+    return by_program(processes(**kw), n)
+
+
+class _ProcessEntry(ctypes.Structure):
+    """PROCESSENTRY32W."""
+    _fields_ = [("size", ctypes.c_ulong), ("usage", ctypes.c_ulong), ("pid", ctypes.c_ulong), ("heap", ctypes.c_size_t),
+                ("module", ctypes.c_ulong), ("threads", ctypes.c_ulong), ("parent", ctypes.c_ulong), ("base", ctypes.c_long),
+                ("flags", ctypes.c_ulong), ("exe", ctypes.c_wchar * 260)]
+
+
+def parents():
+    """{pid: parent pid} of everything running."""
+    if os.name != "nt":
+        out = subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True, timeout=5, check=False).stdout
+        return {int(a): int(b) for a, b in (ln.split() for ln in out.splitlines())}
+    k, e, found = ctypes.WinDLL("kernel32"), _ProcessEntry(size=ctypes.sizeof(_ProcessEntry)), {}
+    k.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
+    snap = ctypes.c_void_p(k.CreateToolhelp32Snapshot(2, 0))      # TH32CS_SNAPPROCESS
+    more = k.Process32FirstW(snap, ctypes.byref(e))
+    while more:
+        found[e.pid] = e.parent
+        more = k.Process32NextW(snap, ctypes.byref(e))
+    k.CloseHandle(snap)
+    return found
+
+
+def tree(root, up):
+    """`root` and every process under it, given `parents()`."""
+    seen, todo = set(), [root]
+    while todo:
+        if (pid := todo.pop()) not in seen:
+            seen.add(pid)
+            todo += [c for c, p in up.items() if p == pid]
+    return seen
 
 
 # reads {line, cwd, env} on stdin, so the environment (it can hold tokens) is in no file or command line
