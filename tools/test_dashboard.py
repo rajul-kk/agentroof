@@ -1,6 +1,5 @@
 """Tests for the dashboard server (dashboard.py) and the MCP server that shows the same page (mcp_server.py)."""
 import json
-import os
 import sqlite3
 import subprocess
 import threading
@@ -56,7 +55,7 @@ TOKEN = "test-token"
 
 @contextmanager
 def serving(graph):
-    server = dashboard.Server(("127.0.0.1", 0), dashboard.make_handler(dashboard.State(str(graph)), TOKEN))
+    server = dashboard.Server(("127.0.0.1", 0), dashboard.make_handler(dashboard.State(str(graph), scan_code=False), TOKEN))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -176,13 +175,13 @@ def test_sharing_gives_each_job_its_project_and_leaves_the_rest_to_programs(tmp_
     proj, inner = tmp_path / "proj", tmp_path / "proj" / "sub"
     events = [{"job": "fit", "event": "queued", "dir": str(inner)}, {"job": "old", "event": "queued"}]
     holders = [{"job": j, "pid": pid, "cls": "light", "ram_gb": 2.0} for j, pid in (("fit", 10), ("old", 20))]
-    rows = [(10, "python.exe", 0.1), (11, "python.exe", 1.0), (12, "git.exe", 0.4), (20, "python.exe", 0.3), (30, "python.exe", 0.6)]
-    seen = dashboard.sharing(events, holders, [proj.as_posix(), tmp_path.as_posix()], rows, {11: 10, 12: 11, 20: 1, 30: 1})
+    rows = [(10, 1, "python.exe", 0.1), (11, 10, "python.exe", 1.0), (12, 11, "git.exe", 0.4), (20, 1, "python.exe", 0.3),
+            (30, 1, "python.exe", 0.6)]
+    seen = dashboard.sharing(events, holders, [proj.as_posix(), tmp_path.as_posix()], rows)
     assert [(j["job"], j["project"], j["reserved_gb"], j["used_gb"]) for j in seen["jobs"]] == [
         ("fit", proj.as_posix(), 2.0, 1.5), ("old", "", 2.0, 0.3)]
     assert seen["programs"] == [{"name": "python", "count": 1, "gb": 0.6}]
-    assert dashboard.sharing(events, holders, [], [], {}) is None     # not "0 GB"
-    assert os.getpid() in dashboard.proc.tree(os.getppid(), dashboard.proc.parents())
+    assert dashboard.sharing(events, holders, [], []) is None     # not "0 GB"
 
 
 def test_folder_gb_adds_up_files_below_it(tmp_path):
@@ -344,9 +343,19 @@ def test_code_health_rescans_only_on_change_and_lists_untangle_passes(tmp_path, 
     assert (s["name"], s["verdict"], s["seconds"]) == ("load", "faster", slow)
     [p] = dashboard.code_health(tmp_path, cache, [])["passes"]
     assert (p["before"]["eager_cycles"], p["after"]["eager_cycles"]) == (0, 1)
-    assert dashboard.code_health(tmp_path / "missing", cache, []) is None
+    assert "not a git repository" in dashboard.code_health(tmp_path / "missing", cache, [])["none"]
     subprocess.run(["git", "init", "-q", str(tmp_path / "fresh")], check=True)
-    assert dashboard.code_health(tmp_path / "fresh", cache, []) is None                 # no commit yet: no tab
+    assert dashboard.code_health(tmp_path / "fresh", cache, [])["none"] == "This repository has no commit yet."
+
+
+def test_a_project_shows_its_configured_name_and_the_repo_inside_it(tmp_path, monkeypatch):
+    monkeypatch.setitem(stackconfig.CFG, "names", {tmp_path.as_posix(): "short name"})
+    assert dashboard.project_view(tmp_path)["name"] == "short name"
+    assert dashboard.repo_of(tmp_path) is None
+    (tmp_path / "one/.git").mkdir(parents=True)
+    assert dashboard.repo_of(tmp_path) == (tmp_path / "one").resolve()
+    (tmp_path / "two/.git").mkdir(parents=True)
+    assert dashboard.repo_of(tmp_path) is None                          # which one is a guess
 
 
 def test_timeline_marks_failures_results_and_late_jobs():

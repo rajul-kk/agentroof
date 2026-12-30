@@ -101,6 +101,7 @@ def test_hidden_needless_and_volatile_links(repo):
     pairs = {(h["a"], h["b"]) for h in r["hidden"]}
     assert ("pkg/copy_a.py", "pkg/copy_b.py") in pairs
     assert ("pkg/core.py", "pkg/user.py") in {(n["a"], n["b"]) for n in r["needless"]}     # 1 shared commit of 4
+    assert codegraph.analyse(repo, ["pkg"], shared=1)["needless"] == []                    # a shared module is left out
     assert r["imports"]["pkg/user.py"] == ["pkg/core.py"] and r["cycles"] == []
     t0 = time.perf_counter()
     assert codegraph.analyse(repo, ["pkg"]) == r                  # cached
@@ -404,12 +405,14 @@ def test_status_lists_only_jobs_that_need_a_look_and_what_uses_memory(capsys):
     assert "tidy:\n  notes too long" in out
 
 
-def test_top_memory_adds_up_the_processes_of_one_program():
-    def listing(text):
-        return lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=text)
-    windows = '"a.exe","1","C","0","1,048,576 K"\n"b.exe","2","C","0","2.097.152 K"\n"a.exe","3","C","0","2,097,152 K"\n'
-    assert proc.top_memory(run=listing(windows), nt=True) == [("a.exe", 2, 3.0), ("b.exe", 1, 2.0)]
-    assert proc.top_memory(1, run=listing("7 1048576 /usr/bin/my app\n  8 10 sh\n"), nt=False) == [("my app", 1, 1.0)]
+def test_processes_are_added_up_by_program_and_followed_from_their_parent():
+    def listing(*a, **k):
+        return subprocess.CompletedProcess(a, 0, stdout="7 1 1048576 /usr/bin/my app\n 8 7 2097152 /usr/bin/my app\n  9 1 10 sh\n")
+    rows = proc.processes(listing, nt=False)
+    assert proc.by_program(rows, 1) == [("my app", 2, 3.0)] and proc.tree(7, rows) == {7, 8}
+    live = {r[0]: r for r in proc.processes()}
+    assert os.getpid() in proc.tree(os.getppid(), live.values())
+    assert "py" in live[os.getpid()][2].lower() and 0.005 < live[os.getpid()][3] < 8
 
 
 @pytest.mark.skipif(os.name != "nt", reason="only Windows refuses memory once all of it is promised")

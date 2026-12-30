@@ -17,6 +17,7 @@ DEFAULTS = {
     "learn_log": str(HOME / ".devstack" / "learning.jsonl"),    # incidents, lint decisions, hits, job timing (never rotated)
     "slots_dir": str(HOME / ".devstack" / "locks"),
     "tasks": "",                                              # default tasks.json for `loop.py status`
+    "names": {},                                              # the dashboard's name for a project: {"<folder>": "<name>"}
     "disks": [HOME.anchor or "/"],
     "disk_low_gb": 5.0,
     "tools_dir": str(Path(__file__).resolve().parent),           # path the hooks call (a stable link is fine)

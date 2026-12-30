@@ -1,7 +1,6 @@
 """Start programs: detached, or measured for peak RAM; find the right one on Windows; and see which use the most memory.
 
 Usage: proc.py LOG CMD... starts CMD detached and exits; output is added to LOG ("" drops it)."""
-import csv
 import ctypes
 import functools
 import json
@@ -48,23 +47,49 @@ def pid_alive(pid):
     return code.value == 259 if ok else None                             # STILL_ACTIVE
 
 
+class _ProcessInfo(ctypes.Structure):
+    """The head of SYSTEM_PROCESS_INFORMATION."""
+    _fields_ = [("next", ctypes.c_uint32), ("threads", ctypes.c_uint32), ("times", ctypes.c_int64 * 6),
+                ("name_bytes", ctypes.c_uint16), ("name_max", ctypes.c_uint16), ("name", ctypes.c_void_p),
+                ("priority", ctypes.c_int32), ("pid", ctypes.c_size_t), ("parent", ctypes.c_size_t),
+                ("handles", ctypes.c_uint32), ("session", ctypes.c_uint32), ("key", ctypes.c_size_t),
+                ("peak_virtual", ctypes.c_size_t), ("virtual", ctypes.c_size_t), ("faults", ctypes.c_uint32),
+                ("peak_working_set", ctypes.c_size_t), ("working_set", ctypes.c_size_t)]
+
+
+def _windows_processes():
+    """One call to the kernel: `tasklist` can take over 10 s on a busy machine."""
+    size, status = ctypes.c_ulong(1 << 20), 0xC0000004      # STATUS_INFO_LENGTH_MISMATCH: the buffer is too small
+    while status == 0xC0000004:
+        buf = ctypes.create_string_buffer(size.value + (1 << 16))
+        status = ctypes.windll.ntdll.NtQuerySystemInformation(5, buf, len(buf), ctypes.byref(size)) & 0xFFFFFFFF
+    at, rows = 0, []
+    while not status:
+        p = _ProcessInfo.from_buffer(buf, at)
+        rows.append((p.pid, p.parent, ctypes.wstring_at(p.name, p.name_bytes // 2) if p.name else "idle", p.working_set / 2 ** 30))
+        if not p.next:
+            break
+        at += p.next
+    return rows
+
+
 def processes(run=subprocess.run, nt=os.name == "nt"):
-    """[(pid, program, GB of RAM)] of everything running; empty when the system won't say."""
+    """[(pid, parent pid, program, GB of RAM)] of everything running; empty when the system won't say."""
+    if nt:
+        return _windows_processes()
     try:
-        out = run(["tasklist", "/fo", "csv", "/nh"] if nt else ["ps", "-axo", "pid=,rss=,comm="], capture_output=True, text=True,
-                  errors="replace", timeout=5, check=False).stdout
+        out = run(["ps", "-axo", "pid=,ppid=,rss=,comm="], capture_output=True, text=True, errors="replace", timeout=5,
+                  check=False).stdout
     except (OSError, subprocess.TimeoutExpired):
         return []
-    rows = ([(r[1], r[4], r[0]) for r in csv.reader(out.splitlines()) if len(r) == 5] if nt else
-            [ln.split(None, 2) for ln in out.splitlines() if len(ln.split(None, 2)) == 3])
-    return [(int(pid), name if nt else os.path.basename(name), int("".join(c for c in kb if c.isdigit()) or 0) / 2 ** 20)
-            for pid, kb, name in rows]
+    rows = [r for ln in out.splitlines() if len(r := ln.split(None, 3)) == 4]
+    return [(int(pid), int(parent), os.path.basename(name), int(kb) / 2 ** 20) for pid, parent, kb, name in rows]
 
 
 def by_program(rows, n=5):
     """[(program, processes, GB)] of the biggest users in `processes()` rows, processes of one name added up."""
     used = {}
-    for _, name, gb in rows:
+    for _, _, name, gb in rows:
         count, total = used.get(name, (0, 0))
         used[name] = count + 1, total + gb
     return [(name, count, round(gb, 1)) for name, (count, gb) in sorted(used.items(), key=lambda x: -x[1][1])[:n]]
@@ -74,36 +99,13 @@ def top_memory(n=5, **kw):
     return by_program(processes(**kw), n)
 
 
-class _ProcessEntry(ctypes.Structure):
-    """PROCESSENTRY32W."""
-    _fields_ = [("size", ctypes.c_ulong), ("usage", ctypes.c_ulong), ("pid", ctypes.c_ulong), ("heap", ctypes.c_size_t),
-                ("module", ctypes.c_ulong), ("threads", ctypes.c_ulong), ("parent", ctypes.c_ulong), ("base", ctypes.c_long),
-                ("flags", ctypes.c_ulong), ("exe", ctypes.c_wchar * 260)]
-
-
-def parents():
-    """{pid: parent pid} of everything running."""
-    if os.name != "nt":
-        out = subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True, timeout=5, check=False).stdout
-        return {int(a): int(b) for a, b in (ln.split() for ln in out.splitlines())}
-    k, e, found = ctypes.WinDLL("kernel32"), _ProcessEntry(size=ctypes.sizeof(_ProcessEntry)), {}
-    k.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
-    snap = ctypes.c_void_p(k.CreateToolhelp32Snapshot(2, 0))      # TH32CS_SNAPPROCESS
-    more = k.Process32FirstW(snap, ctypes.byref(e))
-    while more:
-        found[e.pid] = e.parent
-        more = k.Process32NextW(snap, ctypes.byref(e))
-    k.CloseHandle(snap)
-    return found
-
-
-def tree(root, up):
-    """`root` and every process under it, given `parents()`."""
+def tree(root, rows):
+    """`root` and every process under it in `processes()` rows."""
     seen, todo = set(), [root]
     while todo:
         if (pid := todo.pop()) not in seen:
             seen.add(pid)
-            todo += [c for c, p in up.items() if p == pid]
+            todo += [r[0] for r in rows if r[1] == pid]
     return seen
 
 
