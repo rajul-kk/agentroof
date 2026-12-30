@@ -37,7 +37,7 @@ the one that governs a step before acting, and before reporting done check the w
 4. **Claim the task** before working on it (`orchestration`: Claims). Delegated work, reviews by other agents,
    the owner's pause, and background services: `orchestration`. Away mode, the owner inbox, usage budgets, `ps`
    and staged releases, only in a project opted in under `orchestration` in `~/.devstack.json`: `orchestration-ext`.
-   A task with `acceptance` needs proof before done: `evidence-ext`.
+   A task with `acceptance` needs proof before done: `evidence-ext`. A research hypothesis, where installed: `devloop-research`.
 5. Re-read this skill at each goal start, after compaction, and before reporting a goal done.
 
 ## Goals

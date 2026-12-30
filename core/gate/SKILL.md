@@ -15,7 +15,8 @@ the project's gate ids, the folder format to copy and any tool restrictions.
    gates code-lint topic file). `memlint.py checked <registration.md>` must pass.
    Read the tool's real code path for anything the design patches.
 3. **Dry run**: noise floor, replicate spread and measured cost, on the real stack, peak RAM measured on a slice
-   first (`jobs`). The bar must be able to fail on the dry data.
+   first (`jobs`). The bar must be able to fail on the dry data. With `devloop-research` installed, the hypothesis has survived
+   its review (`devloop.py hypothesis check <id>`) before step 5.
 4. **Bar: the owner's decision.** Propose a number with the reason; never set it myself. No gated run without it.
    **Delegated bars:** when the owner delegates bar-setting for a stretch of work (their words and date go in LOCAL),
    the two reviewer agents set it instead: each gets the draft, dry-run numbers and noise floor in its own brief
