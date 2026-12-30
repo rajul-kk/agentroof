@@ -1,0 +1,68 @@
+# Tasks: order, claims, ambitions, sharing between computers
+
+The list of every tool is in [../README.md](../README.md).
+
+## taskgraph.py
+
+`tasks.json`: `{"tasks": {id: {deps, status, what, serves?, uses?, claim?}}, "ambitions": {aid: {what, confidence, checked, status?, done_when?, limits?, under?}}}`.
+Status is `todo`, `running`, `done` or `dropped`; `deps`, `serves` and `uses` are lists of ids or names.
+
+- **Ready:** a todo task whose deps are all done. A dropped dep blocks it until it is re-planned.
+- **Claims:** `claim` sets the task running with `{agent, attempt, at, until}` and is refused while another agent's
+  claim is live. The attempt id, and `at`, its start, are new when the work changes hands or is claimed again after expiry;
+  `renew` keeps both, and on a task without `acceptance` it also works after expiry. `renew` extends your own; `done`, `drop` and `release` end it (with an agent named, recorded as `ended_by`). An expired claim can be taken over;
+  `check` lists it. Reviewers only read and never claim. Writes are atomic under an OS lock on `<file>.lock`; the file stays, so a project repo ignores `*.lock`. Each claim and renew
+  is also an event-log line naming the graph, which is how `resume.py` finds every project's graph.
+- **Acceptance evidence:** a task with `acceptance` (set `{}` before claiming) is protected. Claim prints its
+  attempt id; `renew TASK AGENT HOURS ID`, `release`, `drop` and `done TASK AGENT ID` need that id. `renew`, `drop`
+  and `done` also need a live lease (after expiry, claim again for a new attempt); `release` works after expiry.
+  A `done` or `drop` that finds the lease expired just before its write is refused, and one whose write lands after
+  expiry (its process suspended at the write) is undone and refused.
+  While your own lease is live, `claim` is refused: renew instead.
+  `done` also needs the evidence to verify, which `extensions/evidence-ext` does (its README says how to set it up);
+  while that extension is off, `done` on a protected task is refused. Tasks without
+  `acceptance` keep the old rules.
+- **Starting a list:** `taskgraph.py <tasks.json> add <id> <what>` adds a todo task and creates the file when there is none.
+- **Names:** a new task's id has two or more real words (40 characters at most) and its `what` is one line of 4 to 30 words: `a60-more-designs`
+  passes, `d2-gate`, `t1` and `x7f3-qzkt` don't. `add` refuses others; for a task written into the file by hand, `check` lists it and `claim`
+  refuses it until it is renamed. Tasks that broke the rule when this version first wrote the file are kept in `old_names` and left alone.
+  It can tell words from codes, not whether the words are true.
+- **Owner's decisions:** `ask <id> <decision>` hands a todo task to the owner with the one decision it needs, 4 to 30 words (`decision`).
+  `later <id> <their words> [YYYY-MM-DD]` records that they put it off (`later: {why, until}`): it leaves `next`, can't be claimed or
+  started, and the status block lists it as `LATER`, the dashboard as "Put off by you". It comes back on its date, or with `ask`.
+- **Shared list:** for agents on several computers. `share <url> [branch]` puts the list in a git repo beside the project's
+  branch and records `hub: {url, branch}` in it; `join <url> [branch]` in a clone on another computer starts from it. Every verb then
+  reads the shared copy first and writes there before here, only if nobody changed it in between (one ref,
+  `refs/devloop/<branch>`, pushed with a lease); a lost race is retried from a fresh read. So:
+  - claims need finished deps, and `renew`, `release`, `drop` and `done` need the attempt id, as with `acceptance`; `start` is refused;
+  - expiry is read off the host's clock, never the computer's, so the address must be `https` (a repo in a local folder uses this computer's);
+  - edits made by hand here block the verbs until `send` shares them; an entry also changed there, or a claim or status, is refused;
+  - offline, reads show the last copy with a warning and writes are refused.
+  Leave `tasks.json` untracked. The hooks and the status block read this computer's copy. Use a private repo: the list goes with its history.
+  In a repo with a commit queue the push hook refuses agents' pushes, so sharing doesn't work there.
+- **Landing:** `land <id> <agent> <attempt> [worktree]` is the one way into a shared branch. It merges the newest branch in,
+  pushes that commit as `work/<id>-<first 8 of the attempt>`, waits for the repo to accept it (20 minutes at most), and moves the branch and marks the task done in one push.
+  A conflict, a failed check or a lost claim stops it with the branch unchanged. A plain `done` is for tasks with no code.
+  The check itself is the repo's: a workflow that runs the tests on `work/**`, then a ruleset on the branch that requires it,
+  blocks force pushes and deletion, and lets no one bypass it (push the branch before adding the ruleset). `share` and `join` say when GitHub
+  shows no such rule. Anyone with admin rights on the repo can still change the ruleset.
+- **The rules** of both are in `shared_tasks.tla`; its header has the command that checks every reachable state.
+- **Order and parallelism:** `deps` chain tasks; `uses` lists what a task holds while running (`heavy`,
+  `slot:medium`, `reviewer`, `file:<path>`). `plan [aid]` prints waves (wave 1 can start now; running tasks sit in
+  wave 1), "free now" (wave-1 tasks that are todo and unclaimed), and tasks in one wave that share a resource and
+  so should run one after another (advisory: nothing enforces it).
+- **A goal from the owner:** `goal "Goal: <what>. Done when: <how we will know>. Limits: <what it may not do or use>. Under: <ambition id>"` stores an
+  ambition `goal<n>` that also has `done_when` and `limits` (limits and `Under` are optional). The first task that `serve`s it adds two more:
+  `goal<n>-ok`, the owner's, which every task of the plan waits on, and `goal<n>-check`, which waits on them all.
+  - No task of the plan can be claimed, started or marked done before `approve <gid> <the owner's words>`. One yes covers the goal: a task added later is free at once.
+  - The check closes only with `met <gid> <agent> <attempt> <what shows it>`, by the agent that claimed it. Then the goal is `met`.
+  - `Under`, or `serve <gid> <aid>` later, puts the goal under a live ambition, which then counts the goal's tasks as its own. Goals don't nest.
+  - `retire` also drops the goal's open tasks. The words and the evidence are kept as `note` on the two tasks.
+  - `devloop.py goal` works on the list in this folder or above, never the default one. Where there is none it starts one here and
+    lists it in `.git/info/exclude`.
+  - This records the yes; it can't prove who gave it.
+- **Goal notes:** `goals.md` holds each goal's prose under a heading tagged `[task: <id>]`; `goals` lists headings to pop
+  and live tasks with no heading.
+- **Ambitions:** a task serves an ambition through `serves`. State is derived, never stored: retired,
+  needs-hash-out (no live goal), needs-approval (a goal's plan waits for the owner), goals-done (every goal done), in-progress, met (a goal's check is done). Retirement is the one stored state
+  (`retire <aid> <why>`).

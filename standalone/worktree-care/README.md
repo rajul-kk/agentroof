@@ -15,4 +15,4 @@ worktrees conflicts          # files that clash between any two worktrees, unsav
 A worktree is kept when it has commits `main` lacks, unsaved or untracked files, ignored files such as `.env` or results, a lock, or
 was used in the last 24 hours (`--idle-hours`). `--into <branch>` uses another branch than `main`. Needs git 2.38 or newer.
 
-It judges against your local `main`, so pull first. Details: [tools/README.md](../../tools/README.md#worktreespy).
+It judges against your local `main`, so pull first. Details: [tools/docs/records.md](../../tools/docs/records.md#worktreespy).

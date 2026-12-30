@@ -14,6 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import agents  # noqa: E402
+import ambitions  # noqa: E402
 import dispatch  # noqa: E402
 import eventlog  # noqa: E402
 import flags  # noqa: E402
@@ -38,7 +39,7 @@ def tasks_section(path):
         return {"error": 'not set up: set "tasks" in ~/.devstack.json or pass --tasks'}
     doc = taskgraph.load_doc(path)
     t = doc["tasks"]
-    problems = taskgraph.check(t) + taskgraph.ambition_problems(doc)
+    problems = taskgraph.problems(doc)
     ready = taskgraph.ready(t)
     _, holds = taskgraph.blocked(t)
     return dict(problems=problems,
@@ -49,7 +50,7 @@ def tasks_section(path):
                               if (s := taskgraph.claim_state(v)) else "")
                          for k, v in t.items() if v.get("status") == "running"],
                 bottlenecks=list(holds.items())[:3],
-                hashout=[f"{a}: {v['what']}" for a, v in taskgraph.ambition_view(doc).items()
+                hashout=[f"{a}: {v['what']}" for a, v in ambitions.view(doc).items()
                          if v["state"] in ("needs-hash-out", "goals-done")])
 
 
@@ -192,7 +193,7 @@ def core_blockers(paths, now=None):
     for graph in sorted({Path(p).resolve() for p in paths}):
         try:
             doc = taskgraph.load_doc(graph)
-            for prob in taskgraph.check(doc["tasks"]) + taskgraph.ambition_problems(doc):
+            for prob in taskgraph.problems(doc):
                 blockers.append({"id": f"graph:{graph}:{prob}", "kind": "graph_problem", "text": prob, "source": graph.parent.as_posix()})
         except Exception as exc:  # noqa: BLE001
             errors.append({"id": f"error:{graph}", "kind": "error", "text": f"{graph}: {type(exc).__name__}", "source": str(graph)})

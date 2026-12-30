@@ -8,7 +8,10 @@ import urllib.request
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 
+import ambitions
 import dashboard
+import dashboard_state
+import dashboard_views
 import eventlog
 import flags
 import learn
@@ -16,6 +19,7 @@ import loop
 import mcp_server
 import onboard
 import pytest
+import resume
 import stackconfig
 
 
@@ -41,11 +45,11 @@ def graph(tmp_path, monkeypatch):
     monkeypatch.setenv("DEVSTACK_CONFIG", str(cfg_path))
     for k, v in stackconfig.load(cfg_path).items():    # in place: modules hold `from stackconfig import CFG`
         monkeypatch.setitem(stackconfig.CFG, k, v)
-    monkeypatch.setattr(dashboard.onboard.resume, "graphs", lambda now=None: [path])
-    monkeypatch.setattr(dashboard.onboard.resume, "transcripts", lambda prefix="": [])
+    monkeypatch.setattr(resume, "graphs", lambda now=None: [path])
+    monkeypatch.setattr(resume, "transcripts", lambda prefix="": [])
     monkeypatch.setattr(loop, "TASKS", str(path))
     monkeypatch.setattr(eventlog, "LOG", tmp_path / "events.jsonl")
-    monkeypatch.setattr(dashboard, "t3_threads", lambda: {"env": "E", "threads": {
+    monkeypatch.setattr(dashboard_state, "t3_threads", lambda: {"env": "E", "threads": {
         "1": {"id": "T1", "title": "holder"}, "zz": {"id": "T2", "title": "other"}}})
     return path
 
@@ -151,11 +155,11 @@ def test_dashboard_app_server_stops_when_its_window_is_gone(graph, monkeypatch):
 
 def test_dashboard_gives_a_goal_its_finish_line_and_its_ambition(graph):
     import taskgraph
-    taskgraph.set_ambition(graph, "a1", "high", "long term")
+    taskgraph.edit_doc(graph, ambitions.set_ambition, "a1", "high", "long term")
     taskgraph.set_goal(graph, "Goal: g. Done when: it is fast. Limits: none of it paid. Under: a1")
-    taskgraph.serve(graph, "d", "goal1")
+    taskgraph.edit_doc(graph, ambitions.serve, "d", "goal1")
     taskgraph.approve(graph, "goal1", "yes, go")
-    seen = dashboard.project_view(graph.parent)["ambitions"]
+    seen = dashboard_views.project_view(graph.parent)["ambitions"]
     assert seen["goal1"] == {"what": "g", "confidence": "medium", "state": "in-progress", "goals": ["d", "goal1-ok", "goal1-check"],
                              "done_when": "it is fast", "limits": "none of it paid", "under": "a1", "yes": "yes, go", "evidence": None}
     assert seen["a1"]["goals"] == seen["goal1"]["goals"] and seen["a1"]["done_when"] is None
@@ -164,10 +168,10 @@ def test_dashboard_gives_a_goal_its_finish_line_and_its_ambition(graph):
 def test_dashboard_keeps_what_the_owner_put_off_apart_from_what_needs_them(graph):
     import taskgraph
     taskgraph.ask(graph, "a", "Ship it on Monday or wait?")
-    seen = dashboard.project_view(graph.parent)["tasks"]["a"]
+    seen = dashboard_views.project_view(graph.parent)["tasks"]["a"]
     assert (seen["state"], seen["decision"]) == ("you", "Ship it on Monday or wait?")
     taskgraph.later(graph, "a", "after the exams")
-    seen = dashboard.project_view(graph.parent)["tasks"]["a"]
+    seen = dashboard_views.project_view(graph.parent)["tasks"]["a"]
     assert (seen["state"], seen["later"]) == ("later", {"why": "after the exams", "until": None})
 
 
@@ -177,23 +181,23 @@ def test_sharing_gives_each_job_its_project_and_leaves_the_rest_to_programs(tmp_
     holders = [{"job": j, "pid": pid, "cls": "light", "ram_gb": 2.0} for j, pid in (("fit", 10), ("old", 20))]
     rows = [(10, 1, "python.exe", 0.1), (11, 10, "python.exe", 1.0), (12, 11, "git.exe", 0.4), (20, 1, "python.exe", 0.3),
             (30, 1, "python.exe", 0.6)]
-    seen = dashboard.sharing(events, holders, [proj.as_posix(), tmp_path.as_posix()], rows)
+    seen = dashboard_views.sharing(events, holders, [proj.as_posix(), tmp_path.as_posix()], rows)
     assert [(j["job"], j["project"], j["reserved_gb"], j["used_gb"]) for j in seen["jobs"]] == [
         ("fit", proj.as_posix(), 2.0, 1.5), ("old", "", 2.0, 0.3)]
     assert seen["programs"] == [{"name": "python", "count": 1, "gb": 0.6}]
-    assert dashboard.sharing(events, holders, [], []) is None     # not "0 GB"
+    assert dashboard_views.sharing(events, holders, [], []) is None     # not "0 GB"
 
 
 def test_folder_gb_adds_up_files_below_it(tmp_path):
     (tmp_path / "a").mkdir()
     with open(tmp_path / "a" / "big", "wb") as f:
         f.truncate(2 ** 30)
-    assert dashboard.folder_gb(tmp_path) == 1.0 and dashboard.folder_gb(tmp_path / "none") == 0
+    assert dashboard_views.folder_gb(tmp_path) == 1.0 and dashboard_views.folder_gb(tmp_path / "none") == 0
 
 
 def test_dashboard_malformed_tasks_is_an_error_on_that_project(tmp_path):
     (tmp_path / "tasks.json").write_text("{not json", encoding="utf-8")
-    view = dashboard.project_view(tmp_path)
+    view = dashboard_views.project_view(tmp_path)
     assert "error" in view and view["tasks"] == {}
 
 
@@ -202,7 +206,7 @@ def test_questions_show_for_projects_without_tasks_or_not_opted_in(graph, monkey
     empty.parent.mkdir()
     empty.write_text('{"tasks": {}, "ambitions": {}}', encoding="utf-8")
     empty.with_name("handoff.md").write_text("Owner: which venue\n", encoding="utf-8")
-    monkeypatch.setattr(dashboard.onboard.resume, "graphs", lambda now=None: [graph, empty])
+    monkeypatch.setattr(resume, "graphs", lambda now=None: [graph, empty])
     state = dashboard.State(str(graph))
     for modules, opted in (([], []), (["orchestration-ext"], [str(empty.parent)])):
         monkeypatch.setitem(stackconfig.CFG, "modules", modules)
@@ -298,7 +302,7 @@ def test_dashboard_trail_gathers_events_decisions_and_log_lines(graph, get):
 def test_answer_rows_stay_inside_the_decisions_table(graph):
     state, dec = dashboard.State(str(graph)), graph.parent / "decisions.md"
     project = graph.parent.resolve().as_posix()
-    dec.write_text(dashboard.DECISIONS_HEAD + "| D4 | x | y | z | w | v | - |\n\n## Notes\nkeep me\n", encoding="utf-8")
+    dec.write_text(dashboard_state.DECISIONS_HEAD + "| D4 | x | y | z | w | v | - |\n\n## Notes\nkeep me\n", encoding="utf-8")
     assert state.answer(project, "pick option A", "B") == {"decision": "D5"}
     lines = dec.read_text(encoding="utf-8").splitlines()
     assert lines[4].startswith("| D4 |") and lines[5].startswith("| D5 |") and lines[-2:] == ["## Notes", "keep me"]
@@ -315,7 +319,7 @@ def test_commits_match_the_task_id_as_a_whole_word(tmp_path):
     git("init", "-q")
     for msg in ("feat: a1 first", "feat: a10 other", "fix(a1): second"):
         git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", msg)
-    assert sorted(c["subject"] for c in dashboard.commits(tmp_path, "a1")) == ["feat: a1 first", "fix(a1): second"]
+    assert sorted(c["subject"] for c in dashboard_views.commits(tmp_path, "a1")) == ["feat: a1 first", "fix(a1): second"]
 
 
 def test_code_health_rescans_only_on_change_and_lists_untangle_passes(tmp_path, monkeypatch):
@@ -327,37 +331,37 @@ def test_code_health_rescans_only_on_change_and_lists_untangle_passes(tmp_path, 
     (tmp_path / "b.py").write_text("X = 1\n")
     git("add", ".")
     git("commit", "-qm", "init")
-    real, scans = dashboard.codegraph.analyse_at, []
-    monkeypatch.setattr(dashboard.codegraph, "analyse_at", lambda r, ref=None: scans.append(ref) or real(r, ref))
-    monkeypatch.setattr(dashboard.receipts, "LOG", tmp_path / "receipts.jsonl")
+    real, scans = dashboard_views.codegraph.analyse_at, []
+    monkeypatch.setattr(dashboard_views.codegraph, "analyse_at", lambda r, ref=None: scans.append(ref) or real(r, ref))
+    monkeypatch.setattr(dashboard_views.receipts, "LOG", tmp_path / "receipts.jsonl")
     cache = {}
-    first = dashboard.code_health(tmp_path, cache, [])
+    first = dashboard_views.code_health(tmp_path, cache, [])
     assert [f["notes"] for f in first["look"]] == [["does not say what it is for"]] * 2
     assert first["now"]["files"] == 2 and first["now"]["edges"] == 1 and first["passes"] == []
-    assert dashboard.code_health(tmp_path, cache, []) == first and scans == [None]
+    assert dashboard_views.code_health(tmp_path, cache, []) == first and scans == [None]
     (tmp_path / "b.py").write_text("import a\n")                    # a <-> b: a cycle at startup
-    assert dashboard.code_health(tmp_path, cache, [])["now"]["eager_cycles"] == 1 and scans == [None, None]
-    monkeypatch.setattr(dashboard.codegraph, "analyse_at", real)
-    dashboard.receipts.record("untangle", tmp_path, ["b.py"], log=dashboard.receipts.LOG)
+    assert dashboard_views.code_health(tmp_path, cache, [])["now"]["eager_cycles"] == 1 and scans == [None, None]
+    monkeypatch.setattr(dashboard_views.codegraph, "analyse_at", real)
+    dashboard_views.receipts.record("untangle", tmp_path, ["b.py"], log=dashboard_views.receipts.LOG)
     slow = {"before": 1.0, "after": 0.5, "change": -0.5, "noise": 0.1}
     eventlog.emit("bench", "faster", name="load", repo=str(tmp_path.resolve()), against="HEAD", seconds=slow, peak_gb=None)
-    [s] = dashboard.code_health(tmp_path, cache, eventlog.tail(0))["speed"]
+    [s] = dashboard_views.code_health(tmp_path, cache, eventlog.tail(0))["speed"]
     assert (s["name"], s["verdict"], s["seconds"]) == ("load", "faster", slow)
-    [p] = dashboard.code_health(tmp_path, cache, [])["passes"]
+    [p] = dashboard_views.code_health(tmp_path, cache, [])["passes"]
     assert (p["before"]["eager_cycles"], p["after"]["eager_cycles"]) == (0, 1)
-    assert "not a git repository" in dashboard.code_health(tmp_path / "missing", cache, [])["none"]
+    assert "not a git repository" in dashboard_views.code_health(tmp_path / "missing", cache, [])["none"]
     subprocess.run(["git", "init", "-q", str(tmp_path / "fresh")], check=True)
-    assert dashboard.code_health(tmp_path / "fresh", cache, [])["none"] == "This repository has no commit yet."
+    assert dashboard_views.code_health(tmp_path / "fresh", cache, [])["none"] == "This repository has no commit yet."
 
 
 def test_a_project_shows_its_configured_name_and_the_repo_inside_it(tmp_path, monkeypatch):
     monkeypatch.setitem(stackconfig.CFG, "names", {tmp_path.as_posix(): "short name"})
-    assert dashboard.project_view(tmp_path)["name"] == "short name"
-    assert dashboard.repo_of(tmp_path) is None
+    assert dashboard_views.project_view(tmp_path)["name"] == "short name"
+    assert dashboard_views.repo_of(tmp_path) is None
     (tmp_path / "one/.git").mkdir(parents=True)
-    assert dashboard.repo_of(tmp_path) == (tmp_path / "one").resolve()
+    assert dashboard_views.repo_of(tmp_path) == (tmp_path / "one").resolve()
     (tmp_path / "two/.git").mkdir(parents=True)
-    assert dashboard.repo_of(tmp_path) is None                          # which one is a guess
+    assert dashboard_views.repo_of(tmp_path) is None                          # which one is a guess
 
 
 def test_timeline_marks_failures_results_and_late_jobs():
@@ -376,14 +380,14 @@ def test_timeline_marks_failures_results_and_late_jobs():
                {"job": "dead", "start": "2026-01-02T08:00:00", "expected_min": 5, "cls": "light", "stale": "process gone"},
                {"job": "nopid", "start": "2026-01-02T09:00:00", "expected_min": 5, "cls": "light", "stale": "overdue"},
                {"job": "done", "start": "2026-01-02T09:00:00", "expected_min": 5, "cls": "light"}]
-    runs = {r["job"]: r for r in dashboard.timeline(events, holders, now, {"medium": 1.5, "light": 0.1})}
+    runs = {r["job"]: r for r in dashboard_views.timeline(events, holders, now, {"medium": 1.5, "light": 0.1})}
     assert sorted(runs) == ["a", "done", "g", "nopid", "oom", "quick", "slow"] and runs["nopid"]["state"] == "overdue"
     assert runs["oom"]["state"] == "failed" and runs["done"]["state"] == "ok"
     assert runs["a"]["state"] == "failed" and runs["a"]["start"] == "2026-01-02T08:00:00"
     assert runs["g"]["state"] == "ok" and runs["g"]["verdict"] == "PASS"
     assert runs["slow"]["state"] == "running" and runs["slow"]["due"] == "2026-01-02T12:30:00"
     assert runs["quick"]["state"] == "running" and runs["quick"]["due"] == "2026-01-02T12:30:00"
-    assert dashboard.timeline([], holders[:1], now + timedelta(hours=1))[0]["state"] == "overdue"
+    assert dashboard_views.timeline([], holders[:1], now + timedelta(hours=1))[0]["state"] == "overdue"
 
 
 def test_dashboard_loop_change_previews_then_applies_exactly_what_it_showed(graph, get):
@@ -422,7 +426,7 @@ def test_config_changed_since_it_was_read_is_not_overwritten(graph):
 
 def test_loop_form_offers_the_full_loop_for_an_invalid_setting(graph):
     stackconfig.config_path().write_text('{"loop": {"preset": "no-triage", "docs": "maybe"}}', encoding="utf-8")
-    form = dashboard.loop_form()
+    form = dashboard_views.loop_form()
     assert form["preset"] == "full" and form["steps"] == stackconfig.LOOP_STEPS
 
 
@@ -438,13 +442,13 @@ def test_upkeep_lists_loose_ends_in_the_records(tmp_path):
         "a": {"what": "x", "status": "todo", "claim": claim}, "b": {"what": "y", "status": "running"}},
         "ambitions": {}}), encoding="utf-8")
     (tmp_path / "context.md").write_text("- x\n" * 20000, encoding="utf-8")
-    out = dashboard.project_view(tmp_path)["upkeep"]
+    out = dashboard_views.project_view(tmp_path)["upkeep"]
     assert len(out) == 3 and out[0].startswith("a") and "b is marked running but nobody holds it" in out[1]
     assert "context.md is " in out[2] and "(limit 60)" in out[2]
 
 
 def test_t3_threads_reads_session_titles_and_tolerates_no_database(tmp_path):
-    assert dashboard.t3_threads(tmp_path) == {}
+    assert dashboard_views.t3_threads(tmp_path) == {}
     (tmp_path / "environment-id").write_text("env1\n", encoding="utf-8")
     con = sqlite3.connect(tmp_path / "statev2.sqlite")
     con.executescript("""
@@ -458,4 +462,4 @@ def test_t3_threads_reads_session_titles_and_tolerates_no_database(tmp_path):
     """)
     con.commit()
     con.close()
-    assert dashboard.t3_threads(tmp_path) == {"env": "env1", "threads": {"abcdef12": {"id": "t1", "title": "Live"}}}
+    assert dashboard_views.t3_threads(tmp_path) == {"env": "env1", "threads": {"abcdef12": {"id": "t1", "title": "Live"}}}

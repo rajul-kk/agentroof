@@ -1,0 +1,308 @@
+"""What the dashboard shows of each project, job and machine, as plain data read from the records (docs/dashboard.md)."""
+import contextlib
+import os
+import re
+import sqlite3
+import subprocess
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import agents
+import ambitions
+import codegraph
+import dispatch
+import eventlog
+import handoffs
+import proc
+import receipts
+import separation
+import services
+import slots
+import stackconfig
+import taskgraph
+import tidy
+
+T3_DATA = Path.home() / ".t3" / "userdata"
+BOOKKEEPING = ("services", "taskgraph", "resume", "inbox", "owner", "agents", "handoffs", "receipt", "stop-guard", "bench")  # event-log jobs that are not runs
+STARTS = {"granted", "started"}
+
+
+def core_ps_rows(now):
+    rows = []
+    sources = [
+        ("agents", lambda: [("agent", n, "", f"down until {downs[n]['until']}" if n in downs else "in service",
+                             f"{', '.join(e['roles'])} via {e['channel'] or '?'}")
+                            for downs in [agents.downs(now)] for n, e in sorted(agents.registry().items())]),
+        ("handoffs", lambda: [("handoff", h, "", handoffs.state(x, now),
+                               f"{x['agent']} {x['kind']}" + (f" for {x['task']}" if x.get("task") else ""))
+                              for h, x in sorted(handoffs.load().items()) if x["state"] in handoffs.OPEN]),
+        ("jobs", lambda: [("job", h["job"], "", h.get("stale", "overdue, reserved" if h.get("overdue") else "running"),
+                           f"{h['cls']} slot {h['id']}, {h['ram_gb']:g} GB")
+                          for h in slots.holders(slots.ROOT, prune=False)]),
+        ("queue", lambda: [("queued", t["job"], "", "waiting", f"{t['cls']} {t['ram_gb']:g} GB")
+                           for t in dispatch.waiting(slots.ROOT)]),
+        ("services", lambda: [("service", n, "", s, "") for n, s in sorted(services.view(now).items())]),
+    ]
+    for name, fn in sources:
+        try:
+            rows.extend(fn())
+        except Exception as exc:  # noqa: BLE001
+            rows.append(("error", name, "", "error", f"{type(exc).__name__}: {exc}"))
+    return [{"kind": r[0], "id": r[1], "project": r[2], "state": r[3], "detail": r[4]} for r in rows]
+
+
+def upkeep(path, doc, now=None):
+    """Loose ends a session should tidy in one project: goals out of step, idle ambitions, lapsed claims, old records."""
+    out, tasks = [], doc["tasks"]
+    goals = path / "goals.md"
+    if goals.is_file():
+        out += ambitions.goals_check(tasks, goals.read_text(encoding="utf-8", errors="replace"))
+    for aid, a in ambitions.view(doc).items():
+        if a["state"] == "needs-hash-out":
+            out.append(f"Ambition {aid} has no open tasks: break it into the next ones, or ask whether it is achieved")
+        elif a["state"] == "goals-done":
+            out.append(f"Every task for ambition {aid} is done: set the next ones, or ask whether it is achieved")
+    for tid, t in tasks.items():
+        claim, status = taskgraph.claim_state(t, now), t.get("status", "todo")
+        if claim and claim[0] == "expired" and status in ("todo", "running"):
+            out.append(f"{tid}: the claim by {claim[1]} ran out at {claim[2][:16]}: renew it or release it")
+        elif status == "running" and not claim:
+            out.append(f"{tid} is marked running but nobody holds it: claim it or set it back to todo")
+    log, hand = path / "context.md", path / "handoff.md"
+    if log.is_file():
+        if hand.is_file() and log.stat().st_mtime - hand.stat().st_mtime > 2 * 86400:
+            when = datetime.fromtimestamp(hand.stat().st_mtime).strftime("%d %b")
+            out.append(f"handoff.md was last written {when} and the log has moved on since: bring it up to date")
+    return out + tidy.too_long(path)
+
+
+def project_view(path, now=None):
+    """One project's tasks, each with the state the page shows (done, dropped, running, later, you, ready or waiting),
+    what is stuck and the loose ends to tidy."""
+    path = Path(path)
+    out = {"name": stackconfig.CFG["names"].get(path.as_posix(), path.name), "path": path.as_posix(), "tasks": {}, "ambitions": {}, "problems": [],
+           "stuck": [], "upkeep": []}
+    if not (path / "tasks.json").is_file():
+        return out
+    try:
+        doc = taskgraph.load_doc(path / "tasks.json")
+        tasks = doc["tasks"]
+        ready = set(taskgraph.ready(tasks))
+        for tid, t in tasks.items():
+            claim, status = taskgraph.claim_state(t, now), t.get("status", "todo")
+            live = bool(claim) and claim[0] == "live"
+            if status != "todo":
+                state = status
+            elif live:
+                state = "running"
+            elif taskgraph.deferred(t):
+                state = "later"
+            elif tid not in ready:
+                state = "waiting"
+            else:
+                state = "you" if taskgraph.for_owner(t) else "ready"
+            out["tasks"][tid] = {
+                "state": state, "what": t.get("what", ""), "deps": t.get("deps", []), "uses": t.get("uses", []),
+                "serves": t.get("serves", []), "ended_by": t.get("ended_by", ""),
+                "decision": t.get("decision", ""), "later": t.get("later"),
+                "claim": {"agent": claim[1], "until": claim[2], "live": live} if claim else None}
+        out["ambitions"] = {aid: {**{k: a[k] for k in ("what", "confidence", "state", "goals")},
+                                  **{k: doc["ambitions"][aid].get(k) for k in ("done_when", "limits", "under")},
+                                  "yes": tasks.get(f"{aid}-ok", {}).get("note"), "evidence": tasks.get(f"{aid}-check", {}).get("note")}
+                            for aid, a in ambitions.view(doc).items()}
+        out["problems"] = taskgraph.problems(doc)
+        out["stuck"] = taskgraph.waves(tasks)[1]
+        out["upkeep"] = upkeep(path, doc, now)
+    except Exception as exc:  # noqa: BLE001
+        out["error"] = f"{type(exc).__name__}: {exc}"
+    return out
+
+
+def timeline(events, holders, now, ratios=None, hours=24):
+    """Runs started or ended in the last `hours`, oldest first: {job, start, end, state, note, due}. A run still going
+    past its slot's expected minutes (stretched by the class's measured actual/expected ratio, never shrunk, so a
+    fast class raises no early alarm) is overdue."""
+    cut = (now - timedelta(hours=hours)).isoformat(timespec="seconds")
+    runs, going = [], {}
+    for e in events:
+        job, ev = str(e.get("job", "")), e.get("event")
+        if job in BOOKKEEPING or job.startswith("timer") or e.get("t", "") < cut:
+            continue
+        if ev in STARTS:
+            going.setdefault(job, {"job": job, "start": e["t"], "end": None, "state": "running", "note": "", "due": None})
+        elif ev in eventlog.FINISHED:
+            failed = ev == "failed" or e.get("verdict") == "FAIL" or (
+                ev in ("end", "run-end") and str(e.get("rc", "0")) not in ("0", "changed"))
+            note = e.get("verdict") or (f"rc {e['rc']}" if "rc" in e else ev)
+            runs.append({**going.pop(job, {"job": job, "start": None}), "end": e["t"],
+                         "state": "failed" if failed else "ok", "note": str(note), "verdict": e.get("verdict"),
+                         "due": None})
+    ended = {r["job"]: r["end"] for r in runs}
+    for h in holders:
+        if h.get("stale") == "process gone" or ended.get(h["job"], "") >= h["start"]:
+            going.pop(h["job"], None)
+            continue
+        r = going.pop(h["job"], None) or {"job": h["job"], "start": h["start"], "end": None, "state": "running",
+                                          "note": "", "due": None}
+        due = datetime.fromisoformat(h["start"]) + timedelta(
+            minutes=float(h["expected_min"]) * max(1.0, (ratios or {}).get(h["cls"], 1.0)))
+        r.update(due=due.isoformat(timespec="seconds"), note=f"{h['cls']} slot",
+                 state="overdue" if now > due else "running")
+        runs.append(r)
+    runs += going.values()
+    return sorted(runs, key=lambda r: r["start"] or r["end"])
+
+
+def folder_gb(path):
+    """Disk space of a folder in GB, links and junctions not followed."""
+    total, todo = 0, [str(path)]
+    while todo:
+        with contextlib.suppress(OSError), os.scandir(todo.pop()) as entries:
+            for e in entries:
+                st = e.stat(follow_symlinks=False)
+                if e.is_symlink() or getattr(st, "st_file_attributes", 0) & 0x400:     # a junction or other reparse point
+                    continue
+                if e.is_dir(follow_symlinks=False):
+                    todo.append(e.path)
+                else:
+                    total += st.st_size
+    return round(total / 2 ** 30, 1)
+
+
+def sharing(events, holders, paths, rows=None):
+    """Who has the memory now: each queued job with its project, what it reserved and what it uses, then the biggest other programs.
+
+    None when the system lists no processes."""
+    rows = proc.processes() if rows is None else rows
+    if not rows:
+        return None
+    where = {e["job"]: e["dir"] for e in events if e.get("event") == "queued" and e.get("dir")}
+    used, jobs, taken = {r[0]: r[3] for r in rows}, [], set()
+    for h in holders:
+        pids = proc.tree(h["pid"], rows)
+        taken |= pids
+        at = Path(where[h["job"]]) if h["job"] in where else None
+        home = [p for p in paths if at and (at == Path(p) or Path(p) in at.parents)]
+        jobs.append({"job": h["job"], "project": max(home, key=len, default=""), "cls": h["cls"], "reserved_gb": h["ram_gb"],
+                     "used_gb": round(sum(used.get(p, 0) for p in pids), 1)})
+    return {"jobs": jobs, "programs": [{"name": n.removesuffix(".exe"), "count": c, "gb": gb}
+                                       for n, c, gb in proc.by_program([r for r in rows if r[0] not in taken], 6)]}
+
+
+def learning_view(now=None):
+    """The learning log in numbers: open lessons, repeats, automatic checks, job estimates, and eight weekly counts."""
+    import learn
+    rep, recs, now = learn.report(), learn.records(), now or learn.now()
+    weeks, again = [], learn.repeats(recs)
+    for i in range(8, 0, -1):
+        lo, hi = (now - timedelta(weeks=i)).isoformat(), (now - timedelta(weeks=i - 1)).isoformat()
+        got = [r for r in recs if lo <= r.get("t", "") < hi]
+        weeks.append({"start": lo[:10], "found": sum(r.get("kind") == "incident" for r in got),
+                      "repeats": sum(lo <= r["t"] < hi for r in again),
+                      "lessons": sum(r.get("kind") == "decision" and r.get("outcome") in ("lint", "widened")
+                                     for r in got)})
+    return {"open": len(rep["open"]), "oldest_days": rep["oldest_days"], "repeats": sum(rep["repeats"].values()),
+            "hits": sum(rep["hits"].values()), "enforced": rep["enforced"], "make_check": rep["make_check"],
+            "timing": rep["timing"], "weeks": weeks}
+
+
+def t3_threads(root=T3_DATA):
+    """{"env", "threads": {session prefix: {"id", "title"}}} from T3 Code's own database (a private schema, so any
+    change or absence gives {})."""
+    try:
+        env = (root / "environment-id").read_text(encoding="utf-8").strip()
+        con = sqlite3.connect(f"file:{(root / 'statev2.sqlite').as_posix()}?mode=ro", uri=True, timeout=1)
+        try:
+            rows = con.execute(
+                "SELECT json_extract(p.payload_json, '$.nativeThreadRef.nativeId'), t.thread_id, t.title "
+                "FROM orchestration_v2_projection_provider_threads p "
+                "JOIN orchestration_v2_projection_threads t ON t.thread_id = p.thread_id "
+                "WHERE t.deleted_at IS NULL").fetchall()
+        finally:
+            con.close()
+    except (OSError, sqlite3.Error):
+        return {}
+    return {"env": env, "threads": {str(n)[:8]: {"id": tid, "title": title} for n, tid, title in rows if n}}
+
+
+def alerts(snap):
+    """What a desktop alert may announce, each under an id that stays the same while it is open."""
+    out = [{"id": x["id"], "text": f"Question from {Path(x['source']).name}: {x['text'][len(x['source']) + 2:]}"}
+           for x in snap["inbox"]["decisions"]]
+    out += [{"id": f"you:{p['path']}:{tid}", "text": f"{p['name']}: {tid} is waiting for you"}
+            for p in snap["projects"] for tid, t in p["tasks"].items() if t["state"] == "you"]
+    out += [{"id": x["id"], "text": x["text"]} for x in snap["inbox"]["blockers"]
+            if x["kind"] in ("agent_down", "expired_handoff")]
+    out += [{"id": f"run:{r['job']}:{r['end'] or r['start']}:{r['state']}",
+             "text": f"{r['job']}: " + {"failed": "failed", "overdue": "is past its expected end"}.get(
+                 r["state"], "result") + (f" ({r['note']})" if r["note"] else "")}
+            for r in snap["timeline"] if r["state"] in ("failed", "overdue") or r.get("verdict")]
+    return out
+
+
+def repo_of(path):
+    """The git repo of a project: its folder, or the only repo directly inside it, else None."""
+    path = Path(path).resolve()
+    if (path / ".git").exists():
+        return path
+    inside = [g.parent for g in path.glob("*/.git")]
+    return inside[0] if len(inside) == 1 else None
+
+
+def code_health(path, cache, events):
+    """A git project's code-graph counts (rescanned when its commit or Python files change), last untangle passes and speed checks,
+    or {"none": why there are none}."""
+    path = repo_of(path)
+    if path is None:
+        return {"none": "This folder is not a git repository and does not hold exactly one, so there is no code history to check."}
+    try:
+        head = codegraph.git(path, "rev-parse", "--verify", "HEAD").strip()
+    except subprocess.CalledProcessError:
+        return {"none": "This repository has no commit yet."}
+    if not codegraph.py_files(path):
+        return {"none": "This repository has no Python files, and the scan reads only Python."}
+    key = (head, codegraph.stamp(path))
+    if cache.get(path, (None,))[0] != key:
+        r = codegraph.analyse_at(path)
+        cache[path] = (key, codegraph.tally(r), [{k: f[k] for k in ("file", "role", "notes")}
+                                                 for f in sorted(separation.files(path, r), key=lambda f: -len(f["notes"])) if f["notes"]])
+    passes = [{"t": r["t"], **r["graph"]} for r in eventlog.tail(0, receipts.LOG, tail_bytes=1 << 22)
+              if r.get("job") == "receipt" and r.get("event") == "untangle" and r.get("repo") == str(path)
+              and "before" in r.get("graph", {})]
+    speed = [{"t": r["t"], "verdict": r["event"], **{k: r[k] for k in ("name", "seconds", "peak_gb")}}
+             for r in events if r.get("job") == "bench" and r.get("repo") == str(path)]
+    return {"now": cache[path][1], "look": cache[path][2], "passes": passes[-5:], "speed": speed[-5:]}
+
+
+def commits(root, tid, limit=20):
+    """Commits whose message names `tid` as a whole word, in the project's repo or else the repos one level below it."""
+    word = re.compile(rf"(?<![\w-]){re.escape(tid)}(?![\w-])", re.IGNORECASE)
+
+    def log(repo):
+        # git's fixed-string grep finds candidates on every build (-P needs PCRE); the word match is done here
+        r = subprocess.run(["git", "-C", str(repo), "log", "--all", "-F", "-i", f"--grep={tid}", "-n", str(10 * limit),
+                            "--date=short", "--format=%h%x09%ad%x09%s%x1f%B%x00"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=10)
+        recs = [rec.strip("\n").split("\x1f", 1) for rec in r.stdout.split("\x00") if "\x1f" in rec]
+        return r.returncode, [dict(zip(("sha", "date", "subject", "repo"), [*head.split("\t", 2), repo.name]))
+                              for head, msg in recs if head.count("\t") >= 2 and word.search(msg)]
+    try:
+        rc, found = log(root)
+        if rc != 0:
+            found = [c for d in sorted(root.iterdir()) if (d / ".git").exists() for c in log(d)[1]]
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return found[:limit]
+
+
+def loop_form():
+    """What the loop picker offers: the current preset and steps, each preset's steps and the review modes."""
+    cfg = stackconfig.load()
+    try:
+        stackconfig.loop_steps(cfg, strict=True)
+        preset = cfg["loop"].get("preset", "full")
+    except ValueError:
+        preset = "full"
+    return {"preset": preset, "steps": stackconfig.loop_steps(cfg),
+            "presets": {k: {**stackconfig.LOOP_STEPS, **v} for k, v in stackconfig.LOOP_PRESETS.items()},
+            "review": stackconfig.REVIEW_MODES}

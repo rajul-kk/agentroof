@@ -108,7 +108,7 @@ def run(argv):
             gone = f" | DOWN until {out[n]['until']}: {out[n]['reason']}" if n in out else ""
             print(f"{n}: {', '.join(e['roles'])} | {e['channel'] or 'no channel'}{gone}")
         if not CFG["agents"]:
-            print('no agents: add "agents" to ~/.devstack.json (tools/README.md, agents.py)')
+            print('no agents: add "agents" to ~/.devstack.json (tools/docs/agents.md)')
     elif cmd == "down":
         p = argparse.ArgumentParser(prog="agents.py down")
         p.add_argument("name")

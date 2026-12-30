@@ -16,4 +16,4 @@ safemerge --land my-branch pytest -q    # the same, then moves main to exactly w
 - The throwaway copy holds only committed files. If your tests need installed packages or an `.env`, make the command a
   script that sets them up. `--into <branch>` uses another branch than `main`.
 
-It finds only what your tests find. Details: [tools/README.md](../../tools/README.md#safemergepy).
+It finds only what your tests find. Details: [tools/docs/records.md](../../tools/docs/records.md#safemergepy).

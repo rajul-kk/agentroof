@@ -3,7 +3,7 @@
 CLI: taskboard add <id> <what...>       (makes tasks.json here when there is none in this folder or above)
      taskboard next | claims | plan     what is free, who holds what, what can run side by side
      taskboard claim <id> <agent> [hours=4] | renew <id> <agent> [hours=4] | release <id> <agent> | done <id> <agent>
-     taskboard <any other verb of tools/README.md, taskgraph.py>
+     taskboard <any other verb of tools/docs/tasks.md>
 """
 import os
 import sys

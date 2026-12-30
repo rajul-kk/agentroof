@@ -30,7 +30,7 @@ Gate ids and the folder format to copy (skill `gate`), if you run gated experime
 
 ## Agents (`orchestration`)
 
-The registry is `agents` in `~/.devstack.json` (`devloop.py agents list`; `tools/README.md`, agents.py): each
+The registry is `agents` in `~/.devstack.json` (`devloop.py agents list`; `tools/docs/agents.md`): each
 agent's roles (`reviewer`, `triage`, `writer`, `search`), best first, and its channel. Here: the main agent (the only
 committer) and anything the registry can't hold, such as a thread shared with another session.
 In an orchestrator such as T3 Code, prefer a delegation route to a shared thread for reviews, e.g.

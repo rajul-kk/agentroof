@@ -20,4 +20,4 @@ its command changed while it waited. To make your agents use it, put this in the
 
 It is cooperative: a command started without `jobq` only counts as used memory, and a job that uses more than it asked
 for is not stopped. On Linux and macOS the measured peak is the largest single process, so give `--gb` for a job with several
-big workers. Details: [tools/README.md](../../tools/README.md#jobqpy).
+big workers. Details: [tools/docs/jobs.md](../../tools/docs/jobs.md#jobqpy).

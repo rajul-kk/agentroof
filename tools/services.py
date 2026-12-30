@@ -160,7 +160,7 @@ def main(argv):
             for name, st in view().items():
                 print(f"{name}: {st}")
             if not CFG["services"]:
-                print('no services: add "services" to ~/.devstack.json (tools/README.md, services.py)')
+                print('no services: add "services" to ~/.devstack.json (tools/docs/agents.md)')
         elif argv[:1] == ["start"] and len(argv) <= 2:
             start(argv[1:])
         elif argv == ["tick"]:

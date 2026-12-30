@@ -6,7 +6,7 @@ description: The orchestration layer over the dev loop - the owner's pause, the 
 # Orchestration
 
 Everything here runs through `devloop.py` (`<tools>/devloop.py`, LOCAL's Tools); what each tool does in detail is
-in `tools/README.md`. The values (agent names, thread ids, paths, schedules) live in `~/.devstack.json` or LOCAL,
+in `tools/README.md` and the pages it lists. The values (agent names, thread ids, paths, schedules) live in `~/.devstack.json` or LOCAL,
 never in a skill or in code.
 
 ## How it is built
@@ -57,7 +57,7 @@ Read it at session start and at each loop step (`devloop.py status`, also printe
 - **A task that needs the owner:** `ask <id> "<the decision, one plain sentence>"`, with what you recommend. They say "later", "not now" or a date:
   `later <id> "<their words>" [YYYY-MM-DD]` at once, and don't raise it again before then. Only their own words count, never your own parking.
 - **No `tasks.json` yet:** start it (`taskgraph.py <tasks.json> add <id> <what>`) before giving any work out, also for a new project.
-- **Agents on several computers** need the shared list (`share`, `join`: tools/README.md, `taskgraph.py`). There, keep the attempt id `claim`
+- **Agents on several computers** need the shared list (`share`, `join`: `tools/docs/tasks.md`). There, keep the attempt id `claim`
   prints, put it in the brief, and bring code in with `land <id> <agent-id> <attempt>` from its worktree, never by pushing the branch.
 - Delegated work is claimed for the agent doing it (`<agent>:h-<handoff id>`, the whole id: every harness has one,
   and the `h-` keeps it from matching a session id or transcript name) and the brief names the task and
