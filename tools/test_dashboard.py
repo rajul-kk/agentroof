@@ -327,15 +327,17 @@ def test_code_health_rescans_only_on_change_and_lists_untangle_passes(tmp_path, 
     (tmp_path / "b.py").write_text("X = 1\n")
     git("add", ".")
     git("commit", "-qm", "init")
-    real, scans = dashboard.codegraph.counts, []
-    monkeypatch.setattr(dashboard.codegraph, "counts", lambda r, ref=None: scans.append(ref) or real(r, ref))
+    real, scans = dashboard.codegraph.analyse_at, []
+    monkeypatch.setattr(dashboard.codegraph, "analyse_at", lambda r, ref=None: scans.append(ref) or real(r, ref))
     monkeypatch.setattr(dashboard.receipts, "LOG", tmp_path / "receipts.jsonl")
     cache = {}
     first = dashboard.code_health(tmp_path, cache, [])
+    assert [f["notes"] for f in first["look"]] == [["does not say what it is for"]] * 2
     assert first["now"]["files"] == 2 and first["now"]["edges"] == 1 and first["passes"] == []
     assert dashboard.code_health(tmp_path, cache, []) == first and scans == [None]
     (tmp_path / "b.py").write_text("import a\n")                    # a <-> b: a cycle at startup
     assert dashboard.code_health(tmp_path, cache, [])["now"]["eager_cycles"] == 1 and scans == [None, None]
+    monkeypatch.setattr(dashboard.codegraph, "analyse_at", real)
     dashboard.receipts.record("untangle", tmp_path, ["b.py"], log=dashboard.receipts.LOG)
     slow = {"before": 1.0, "after": 0.5, "change": -0.5, "noise": 0.1}
     eventlog.emit("bench", "faster", name="load", repo=str(tmp_path.resolve()), against="HEAD", seconds=slow, peak_gb=None)

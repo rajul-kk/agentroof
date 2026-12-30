@@ -39,6 +39,7 @@ import loop
 import onboard
 import proc
 import receipts
+import separation
 import services
 import slots
 import stackconfig
@@ -297,13 +298,15 @@ def code_health(path, cache, events):
         return {"none": "This repository has no Python files, and the scan reads only Python."}
     key = (head, codegraph.stamp(path))
     if cache.get(path, (None,))[0] != key:
-        cache[path] = (key, codegraph.counts(path))
+        r = codegraph.analyse_at(path)
+        cache[path] = (key, codegraph.tally(r), [{k: f[k] for k in ("file", "role", "notes")}
+                                                 for f in sorted(separation.files(path, r), key=lambda f: -len(f["notes"])) if f["notes"]])
     passes = [{"t": r["t"], **r["graph"]} for r in eventlog.tail(0, receipts.LOG, tail_bytes=1 << 22)
               if r.get("job") == "receipt" and r.get("event") == "untangle" and r.get("repo") == str(path)
               and "before" in r.get("graph", {})]
     speed = [{"t": r["t"], "verdict": r["event"], **{k: r[k] for k in ("name", "seconds", "peak_gb")}}
              for r in events if r.get("job") == "bench" and r.get("repo") == str(path)]
-    return {"now": cache[path][1], "passes": passes[-5:], "speed": speed[-5:]}
+    return {"now": cache[path][1], "look": cache[path][2], "passes": passes[-5:], "speed": speed[-5:]}
 
 
 def _guarded(errors, name, fn, default):
