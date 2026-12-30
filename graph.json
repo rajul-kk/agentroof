@@ -12,6 +12,7 @@
   "Hooks": ["tools/hooks.py", "tools/gitguard.py"],
   "Command": ["tools/devloop.py"],
   "Evidence": ["extensions/evidence-ext/*"],
+  "Research": ["extensions/devloop-research/*"],
   "Extension": ["extensions/*"]
  }
 }
