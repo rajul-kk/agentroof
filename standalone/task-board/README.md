@@ -20,4 +20,4 @@ their instructions file, such as `AGENTS.md`:
 > claim is refused, pick another task. Finish with `taskboard done <id> <your name>`.
 
 It is cooperative: nothing stops an agent that never asks. Agents on several computers can share a list through a private
-git repo. Details: [tools/README.md](../../tools/README.md#taskgraphpy).
+git repo. Details: [tools/docs/tasks.md](../../tools/docs/tasks.md#taskgraphpy).
