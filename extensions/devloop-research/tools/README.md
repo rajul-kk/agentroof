@@ -21,5 +21,6 @@ What it refuses:
 - a `tested` or `source` answer with no evidence file or link;
 - closing an attack that has no answer, or a conceded one before the hypothesis changed.
 
-An answer pins its evidence file by sha256, so the attack opens again if the file changes or goes. A link is not opened or
+An answer pins its evidence file by sha256, so the attack opens again if the file changes or goes; a conceded
+attack stays closed, because the changed claim closed it. A link is not opened or
 checked: the antagonist does that. Agent names are taken on trust: this catches honest mistakes, not one agent playing both roles.
