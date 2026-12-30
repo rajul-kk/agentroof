@@ -1497,6 +1497,32 @@ os._exit(int(sys.argv[1]))
 """
 
 
+@pytest.mark.skipif(os.name != "nt", reason="job objects are Windows'")
+def test_a_spawned_program_outlives_a_job_object_that_forbids_leaving_it(tmp_path):
+    (tmp_path / "work.py").write_text("import os, sys, time\ntime.sleep(3)\n"
+                                      "print(sys.argv[1], os.environ['ZZ_ENV'], os.getcwd(), flush=True)\n", encoding="utf-8")
+    (tmp_path / "caller.py").write_text(
+        f"import os, sys\nsys.path.insert(0, {str(Path(proc.__file__).parent)!r})\nimport proc\n"
+        "with open('out.log', 'a') as log:\n"
+        "    proc.spawn([sys.executable, 'work.py', 'a \"b\" %PATH%'], out=log, env=dict(os.environ, ZZ_ENV='x = 1'))\n",
+        encoding="utf-8")
+    k = proc._kernel32()
+    job = k.CreateJobObjectW(None, None)
+    caller = subprocess.Popen([sys.executable, "caller.py"], cwd=tmp_path, creationflags=0x4, stderr=subprocess.PIPE)
+    try:
+        assert k.AssignProcessToJobObject(job, int(caller._handle))
+        k.NtResumeProcess(int(caller._handle))
+        assert caller.communicate(timeout=90)[1] == b""
+    finally:
+        k.TerminateJobObject(job, 1)                                      # what a harness does to an idle session
+        k.CloseHandle(job)
+    for _ in range(100):
+        if text := (tmp_path / "out.log").read_text():
+            break
+        time.sleep(0.2)
+    assert text.split("\n")[0] == f'a "b" %PATH% x = 1 {tmp_path}'
+
+
 @pytest.mark.skipif(os.name != "nt", reason="the process tree is only followed on Windows")
 def test_a_launched_job_ends_with_its_last_process_not_its_first(launcher, monkeypatch):
     launch, d = launcher

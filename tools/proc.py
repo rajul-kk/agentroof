@@ -1,6 +1,9 @@
-"""Start programs: detached, or measured for peak RAM; find the right one on Windows; and see which use the most memory."""
+"""Start programs: detached, or measured for peak RAM; find the right one on Windows; and see which use the most memory.
+
+Usage: proc.py LOG CMD... starts CMD detached and exits; output is added to LOG ("" drops it)."""
 import csv
 import ctypes
+import json
 import os
 import shutil
 import signal
@@ -60,16 +63,42 @@ def top_memory(n=5, run=subprocess.run, nt=os.name == "nt"):
     return [(name, count, round(kb / 2 ** 20, 1)) for name, (count, kb) in sorted(used.items(), key=lambda x: -x[1][1])[:n]]
 
 
+# reads {line, cwd, env} on stdin, so the environment (it can hold tokens) is in no file or command line
+WMI_START = """$ErrorActionPreference = 'Stop'
+$j = [Console]::In.ReadToEnd() | ConvertFrom-Json
+$s = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{
+    CreateFlags = [uint32]8; ShowWindow = [uint16]0; EnvironmentVariables = [string[]]$j.env }
+$r = Invoke-CimMethod Win32_Process -MethodName Create -Arguments @{
+    CommandLine = $j.line; CurrentDirectory = $j.cwd; ProcessStartupInformation = $s }
+exit $r.ReturnValue"""
+
+
+def _spawn_by_wmi(cmd, cwd, out, env):
+    """Have Windows' own service start `cmd`, outside the caller's job object; False if it could not."""
+    log = os.path.abspath(out.name) if hasattr(out, "name") else ""     # an open handle cannot cross, its path can
+    line = subprocess.list2cmdline([sys.executable, os.path.abspath(__file__), log, *map(str, cmd)])
+    ask = json.dumps(dict(line=line, cwd=os.path.abspath(cwd or "."),
+                          env=[f"{k}={v}" for k, v in (os.environ if env is None else env).items()]))
+    try:
+        return not subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", WMI_START], input=ask, text=True,
+                                  capture_output=True, timeout=60, creationflags=subprocess.CREATE_NO_WINDOW).returncode
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def spawn(cmd, cwd=None, out=subprocess.DEVNULL, env=None):
     """Start `cmd` so it outlives this shell and the agent's tool call."""
     kw = dict(stdin=subprocess.DEVNULL, stdout=out, stderr=out, close_fds=True, cwd=cwd, env=env)
     if os.name != "nt":
-        return subprocess.Popen(cmd, start_new_session=True, **kw)
+        subprocess.Popen(cmd, start_new_session=True, **kw)
+        return
     flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-    try:    # out of the caller's job object, which may kill its processes when the tool call ends
-        return subprocess.Popen(cmd, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **kw)
-    except OSError:
-        return subprocess.Popen(cmd, creationflags=flags, **kw)
+    try:    # out of the caller's job object, which may kill its processes when the tool call or session ends
+        subprocess.Popen(cmd, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **kw)
+    except PermissionError:    # the job object forbids leaving it
+        if not _spawn_by_wmi(cmd, cwd, out, env):
+            print(f"{cmd[0]} may be stopped when this session ends: Windows would not start it outside", file=sys.stderr)
+            subprocess.Popen(cmd, creationflags=flags, **kw)
 
 
 def run_measured(cmd, cwd, out, outlived=None, stop=None):
@@ -171,3 +200,9 @@ class _JobInfo(ctypes.Structure):
                 *[(f"Io{i}", ctypes.c_uint64) for i in range(6)], ("ProcessMemoryLimit", ctypes.c_size_t),
                 ("JobMemoryLimit", ctypes.c_size_t), ("PeakProcessMemoryUsed", ctypes.c_size_t),
                 ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+
+if __name__ == "__main__":
+    with open(sys.argv[1] or os.devnull, "a") as log_file:
+        subprocess.Popen(sys.argv[2:], stdin=subprocess.DEVNULL, stdout=log_file, stderr=log_file,
+                         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)

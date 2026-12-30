@@ -47,7 +47,7 @@ the behaviour.
 | `onboard.py` | environment detection, autonomy presets, the owner's loop, enrollment and rollback |
 | `dashboard.py`, `dashboard_page.py` | local web dashboard (`127.0.0.1`): what needs the owner (with answers to open questions), running work, each project's tasks, plan and notes, the machine, job timeline, learning trend and desktop alerts |
 | `mcp_server.py` | MCP server whose one tool shows that dashboard inside a chat |
-| `proc.py` | starts a program detached or measured for peak RAM, and finds Git's `bash` on Windows |
+| `proc.py` | starts a program detached (on Windows also outside a session's job object, so ending the session does not stop it) or measured for peak RAM, and finds Git's `bash` on Windows |
 | `stalelock.py` | file locks and atomic writes |
 
 The tools marked (extension) are in `extensions/orchestration-ext/tools/`, documented in its [README](../extensions/orchestration-ext/tools/README.md); they work only where that extension is on. Acceptance evidence and the
