@@ -68,12 +68,12 @@ def test_two_writers_both_get_in_when_they_touch_different_tasks(pcs, monkeypatc
     def push(*a, **k):
         if not raced:
             raced.append(1)
-            tg.add(two / "tasks.json", "c", "task c")
+            tg.add(two / "tasks.json", "third-shared-step", "a step the other computer adds")
         return real(*a, **k)
     monkeypatch.setattr(hub, "push", push)
     tg.claim(one / "tasks.json", "a", "x")
     tasks = tg.load(one / "tasks.json")
-    assert tasks["a"]["claim"]["agent"] == "x" and "c" in tasks
+    assert tasks["a"]["claim"]["agent"] == "x" and "third-shared-step" in tasks
 
 
 def test_a_claim_needs_finished_deps_and_only_its_attempt_can_end_it(pcs, monkeypatch):
@@ -150,7 +150,7 @@ def test_a_lost_answer_is_told_from_a_refusal(pcs, monkeypatch):
     monkeypatch.setattr(hub, "git", cut)
     assert tg.claim(one / "tasks.json", "a", "x")["agent"] == "x"
     monkeypatch.setattr(hub, "remote", lambda *a: (_ for _ in ()).throw(hub.Refused("offline")))
-    refused("may or may not", tg.add, one / "tasks.json", "c", "task c")
+    refused("may or may not", tg.add, one / "tasks.json", "third-shared-step", "a step that may be lost")
 
 
 def test_land_merges_the_newest_main_and_finishes_in_one_step(pcs):

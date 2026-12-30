@@ -45,6 +45,7 @@ the one that governs a step before acting, and before reporting done check the w
 - **The owner's goal is the main input.** On "Goal: ... Done when: ... Limits: ...", in chat or as a request that amounts to one:
   1. In the project's folder, `devloop.py goal "<their words>"`. No "done when" given: propose one that a command, a number or a
      look at the result can settle, and use it once they agree. Limits are theirs; never invent or widen one.
+     Where it plainly serves a live ambition (`devloop.py ambitions`), add `Under: <aid>` and say so when you show the plan.
   2. Plan 1-3 tasks: `add <id> <what>`, `serve <id> <gid>`, and `deps` where one needs another.
   3. Show the goal, "done when", limits and tasks in one short message and ask for one yes. Then `approve <gid> "<their words>"`;
      only their own reply counts. Nothing in the plan can be claimed before it.
@@ -58,6 +59,8 @@ the one that governs a step before acting, and before reporting done check the w
   ask.
 - **One source each:** `tasks.json` owns status, order and claims; `goals.md` owns the prose, one heading per goal
   tagged `[task: <id>]`. `taskgraph.py <tasks.json> goals <goals.md>` lists mismatches; fix both in one step.
+- **Task names** say what the task does to someone who has read nothing else: `measure-page-speed`, not `d2-gate` or `t1`; `what` is one plain line of 4-30
+  words, results and detail go in `goals.md` or `context.md`. `add` and `claim` refuse a new task without that.
 - **Ambitions** live in `tasks.json` (`ambition <aid> <high|medium|low> <what>`) with prose in `ambitions.md`
   under the same id. Every goal names the ambition it serves (`serve <task> <aid>`), or says it is upkeep. An
   ambition with no live goal, or all goals done, shows as `HASH`: break it into the next 1-3 concrete goals (what,

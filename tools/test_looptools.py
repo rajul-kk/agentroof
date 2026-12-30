@@ -968,6 +968,33 @@ def test_gitguard_markers_case_and_prefix():
     assert gitguard.agent_marker({"PATH": "y"}, ["CLAUDECODE"]) is None
 
 
+def test_a_new_task_needs_a_name_and_a_line_that_say_what_it_is(tmp_path):
+    import taskgraph as tg
+    p = tmp_path / "tasks.json"
+    for tid in ("t1", "d2-gate", "x7f3-qzkt-bbvw", "new-task", "m-3d", "fix", "a-very-long-name-that-goes-on-for-much-too-long"):
+        with pytest.raises(SystemExit, match="real words"):
+            tg.add(p, tid, "measure how fast it is")
+    for what in ("do it", "word " * 31):
+        with pytest.raises(SystemExit, match="4 to 30 words"):
+            tg.add(p, "a60-more-designs", what)
+    tg.add(p, "a60-more-designs", "run the check on five more designs")
+    tg.edit_doc(p, lambda doc: doc["tasks"].update({"d3-gate": {"what": "added to the file by hand"}}))
+    assert ["d3-gate" in x for x in tg.ambition_problems(tg.load_doc(p))] == [True]
+    with pytest.raises(SystemExit, match="real words"):
+        tg.claim(p, "d3-gate", "a")
+
+
+def test_tasks_named_before_the_rule_keep_working(tmp_path):
+    import taskgraph as tg
+    p = tmp_path / "tasks.json"
+    p.write_text(json.dumps({"tasks": {"d1": {"what": "old"}, "d2": {}}}), encoding="utf-8")
+    assert tg.ambition_problems(tg.load_doc(p)) == []
+    tg.claim(p, "d1", "a")
+    tg.finish(p, "d1", "todo", "a")
+    tg.claim(p, "d2", "a")
+    assert tg.load_doc(p)["old_names"] == ["d1", "d2"] and tg.ambition_problems(tg.load_doc(p)) == []
+
+
 GOAL = "Goal: the page loads fast. Done when: it opens in under 1 s on the phone. Limits: no new packages, 2 days."
 
 
@@ -982,39 +1009,64 @@ def test_a_goal_waits_for_the_owners_yes_and_ends_with_a_check(tmp_path):
                                                         "no new packages, 2 days")
     with pytest.raises(SystemExit, match="no plan yet"):
         tg.approve(p, "goal1", "yes")
-    for t in ("measure", "fix", "extra"):
-        tg.add(p, t, t)
+    for t in ("measure-load-time", "split-long-pages", "extra-page-cache"):
+        tg.add(p, t, "one step of the plan")
         tg.serve(p, t, "goal1")
     assert tg.ready(tg.load(p)) == ["goal1-ok"] and tg.for_owner(tg.load(p)["goal1-ok"])
-    for start in (lambda: tg.claim(p, "fix", "a"), lambda: tg.set_status(p, "fix", "running"),
-                  lambda: tg.finish(p, "fix", "done"),
+    for start in (lambda: tg.claim(p, "split-long-pages", "a"), lambda: tg.set_status(p, "split-long-pages", "running"),
+                  lambda: tg.finish(p, "split-long-pages", "done"),
                   lambda: tg.claim(p, "goal1-check", "a")):
         with pytest.raises(SystemExit, match="waits on goal1-ok"):
             start()
     with pytest.raises(SystemExit, match="owner's words"):
         tg.finish(p, "goal1-ok", "done")
     tg.approve(p, "goal1", "yes, go")
-    assert tg.load(p)["goal1-ok"]["note"] == "yes, go" and tg.ready(tg.load(p)) == ["measure", "fix", "extra"]
-    tg.finish(p, "measure", "done")
-    tg.finish(p, "extra", "dropped")
-    with pytest.raises(SystemExit, match="waits on fix"):
+    assert tg.load(p)["goal1-ok"]["note"] == "yes, go" and tg.ready(tg.load(p)) == ["measure-load-time", "split-long-pages", "extra-page-cache"]
+    tg.finish(p, "measure-load-time", "done")
+    tg.finish(p, "extra-page-cache", "dropped")
+    with pytest.raises(SystemExit, match="waits on split-long-pages"):
         tg.claim(p, "goal1-check", "a")
-    tg.finish(p, "fix", "done")
+    tg.finish(p, "split-long-pages", "done")
     token = tg.claim(p, "goal1-check", "a")["attempt"]
-    tg.add(p, "late", "late")
+    tg.add(p, "late-extra-step", "one more step of it")
     with pytest.raises(SystemExit, match="release goal1-check first"):
-        tg.serve(p, "late", "goal1")
+        tg.serve(p, "late-extra-step", "goal1")
     with pytest.raises(SystemExit, match="what shows it"):
         tg.finish(p, "goal1-check", "done", "a")
     tg.main([str(p), "met", "goal1", "a", token, "0.8", "s", "on", "the", "phone"])
     assert tg.load(p)["goal1-check"]["note"] == "0.8 s on the phone"
     assert tg.ambition_view(tg.load_doc(p))["goal1"]["state"] == "met"
     tg.set_ambition(p, "a21", "high", "a plain ambition")
-    for t in ("a21-check", "a21-more"):
-        tg.add(p, t, "an ordinary task")
-        tg.serve(p, t, "a21")
+    for t in ("a21-more-checks", "a21-check"):
+        tg.edit_doc(p, lambda doc, t=t: doc["tasks"].update({t: {"what": "an ordinary task here", "serves": ["a21"]}}))
     tg.finish(p, "a21-check", "done")
     assert tg.ambition_view(tg.load_doc(p))["a21"]["state"] == "in-progress"
+
+
+def test_an_ambition_takes_in_the_goals_under_it(tmp_path):
+    import taskgraph as tg
+    p = tmp_path / "tasks.json"
+    tg.set_goal(p, "Goal: g. Done when: d.")
+    with pytest.raises(SystemExit, match="not a live ambition"):
+        tg.set_goal(p, "Goal: h. Done when: d. Under: a1")
+    tg.set_ambition(p, "a1", "high", "long term")
+    state = lambda a: tg.ambition_view(tg.load_doc(p))[a]["state"]  # noqa: E731
+    assert state("a1") == "needs-hash-out"
+    assert tg.set_goal(p, "Goal: opens in under 2 s. Done when: d. Under: a1.") == "goal2"
+    tg.serve(p, "goal1", "a1")
+    with pytest.raises(SystemExit, match="under another goal"):
+        tg.serve(p, "goal1", "goal2")
+    assert (state("a1"), state("goal2")) == ("in-progress", "needs-hash-out")
+    for t, g in (("load-rows-lazily", "goal1"), ("index-search-words", "goal2")):
+        tg.add(p, t, "one step of the plan")
+        tg.serve(p, t, g)
+    assert state("goal1") == "needs-approval" and tg.ambition_view(tg.load_doc(p))["a1"]["total"] == 6
+    for t, g in (("load-rows-lazily", "goal1"), ("index-search-words", "goal2")):
+        tg.approve(p, g, "yes")
+        assert state(g) == "in-progress"
+        tg.finish(p, t, "done")
+        tg.finish(p, f"{g}-check", "done", "a", attempt=tg.claim(p, f"{g}-check", "a")["attempt"], note="seen")
+        assert state(g) == "met" and state("a1") == {"goal1": "in-progress", "goal2": "goals-done"}[g]
 
 
 def test_a_goal_can_leave_out_limits_and_retiring_it_drops_its_open_tasks(tmp_path):
@@ -1024,13 +1076,13 @@ def test_a_goal_can_leave_out_limits_and_retiring_it_drops_its_open_tasks(tmp_pa
     assert tg.set_goal(p, "Faster tests\nDONE WHEN: the suite takes 60 s") == "goal2"
     assert tg.load_doc(p)["ambitions"]["goal2"]["limits"] == "none given"
     tg.set_ambition(p, "amb", "high", "long term")
-    for t in ("own", "both"):
-        tg.add(p, t, t)
+    for t in ("own-goal-step", "both-aims-step"):
+        tg.add(p, t, "one step of the plan")
         tg.serve(p, t, "goal2")
-    tg.serve(p, "both", "amb")
-    assert tg.goals_check(tg.load(p), "## Own [task: own]\n## Both [task: both]\n") == []
+    tg.serve(p, "both-aims-step", "amb")
+    assert tg.goals_check(tg.load(p), "## Own [task: own-goal-step]\n## Both [task: both-aims-step]\n") == []
     tg.retire_ambition(p, "goal2", "not needed")
-    assert {t: v["status"] for t, v in tg.load(p).items()} == {"own": "dropped", "both": "todo", "goal2-ok": "dropped",
+    assert {t: v["status"] for t, v in tg.load(p).items()} == {"own-goal-step": "dropped", "both-aims-step": "todo", "goal2-ok": "dropped",
                                                               "goal2-check": "dropped"}
 
 

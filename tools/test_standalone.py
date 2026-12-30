@@ -107,10 +107,10 @@ def test_each_part_runs_with_only_the_files_it_lists(part, tmp_path):
         return r.returncode, r.stdout + r.stderr
     if command == "taskboard":
         assert call("next")[0] == 1
-        assert call("add", "t1", "write", "it")[0] == 0 and "t1" in call("next")[1]
-        assert call("claim", "t1", "ann")[0] == 0
-        code, out = call("claim", "t1", "bob")
+        assert call("add", "write-first-draft", "write", "the", "first", "draft")[0] == 0 and "write-first-draft" in call("next")[1]
+        assert call("claim", "write-first-draft", "ann")[0] == 0
+        code, out = call("claim", "write-first-draft", "bob")
         assert code == 1 and "claimed by ann" in out
-        assert call("done", "t1", "ann")[0] == 0 and "t1" not in call("next")[1]
+        assert call("done", "write-first-draft", "ann")[0] == 0 and "write-first-draft" not in call("next")[1]
     else:
         assert "usage" in call("--help")[1] and call()[0] in (1, 2)    # nothing to do, or not in a repo

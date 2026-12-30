@@ -6,10 +6,10 @@ unless renewed, so a crashed agent never blocks a task for good.
 ```bash
 uv tool install "git+https://github.com/rajul-kk/dev-loop#subdirectory=standalone/task-board"
 
-taskboard add login "Fix the login redirect"    # makes tasks.json here if there is none
+taskboard add fix-login-redirect "Fix the login redirect"    # makes tasks.json here if there is none
 taskboard next                                  # what is free
-taskboard claim login agent-1                   # refused while someone else holds it
-taskboard done login agent-1
+taskboard claim fix-login-redirect agent-1                   # refused while someone else holds it
+taskboard done fix-login-redirect agent-1
 ```
 
 `tasks.json` is a plain file you can read and edit: add `"deps": ["other-task"]` to a task and it waits for that one. To

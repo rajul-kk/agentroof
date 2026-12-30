@@ -149,6 +149,18 @@ def test_dashboard_app_server_stops_when_its_window_is_gone(graph, monkeypatch):
     assert server.idle_checks == dashboard.IDLE_CHECKS
 
 
+def test_dashboard_gives_a_goal_its_finish_line_and_its_ambition(graph):
+    import taskgraph
+    taskgraph.set_ambition(graph, "a1", "high", "long term")
+    taskgraph.set_goal(graph, "Goal: g. Done when: it is fast. Limits: none of it paid. Under: a1")
+    taskgraph.serve(graph, "d", "goal1")
+    taskgraph.approve(graph, "goal1", "yes, go")
+    seen = dashboard.project_view(graph.parent)["ambitions"]
+    assert seen["goal1"] == {"what": "g", "confidence": "medium", "state": "in-progress", "goals": ["d", "goal1-ok", "goal1-check"],
+                             "done_when": "it is fast", "limits": "none of it paid", "under": "a1", "yes": "yes, go", "evidence": None}
+    assert seen["a1"]["goals"] == seen["goal1"]["goals"] and seen["a1"]["done_when"] is None
+
+
 def test_dashboard_malformed_tasks_is_an_error_on_that_project(tmp_path):
     (tmp_path / "tasks.json").write_text("{not json", encoding="utf-8")
     view = dashboard.project_view(tmp_path)
