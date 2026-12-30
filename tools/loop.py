@@ -43,7 +43,8 @@ def tasks_section(path):
     _, holds = taskgraph.blocked(t)
     return dict(problems=problems,
                 agent=[f"{k}: {t[k].get('what', '')}" for k in ready if not taskgraph.for_owner(t[k])],
-                student=[f"{k}: {t[k].get('what', '')}" for k in ready if taskgraph.for_owner(t[k])],
+                student=[f"{k}: {t[k].get('decision') or t[k].get('what', '')}" for k in ready if taskgraph.for_owner(t[k])],
+                later=[f"{k} ({v['later']['until'] or 'no date'})" for k, v in t.items() if taskgraph.deferred(v)],
                 running=[k + (f" ({s[1]}{', EXPIRED' if s[0] == 'expired' else ''})"
                               if (s := taskgraph.claim_state(v)) else "")
                          for k, v in t.items() if v.get("status") == "running"],
@@ -132,7 +133,7 @@ def owner_tasks(path):
     """Ready owner-assigned tasks in `path`, keyed by task alert id."""
     tasks = taskgraph.load(path)
     return {
-        f"task:{path}:{tid}": f"{path.parent}: {tid}: {tasks[tid].get('what', '')}"
+        f"task:{path}:{tid}": f"{path.parent}: {tid}: {tasks[tid].get('decision') or tasks[tid].get('what', '')}"
         for tid in taskgraph.ready(tasks)
         if taskgraph.for_owner(tasks[tid])
     }
@@ -396,6 +397,8 @@ def show(r):
             print("  next  ", k)
         for k in t["student"]:
             print("  ASK   ", k)
+        if t.get("later"):
+            print("  LATER ", ", ".join(t["later"]), "(put off by the owner: don't ask again before then)")
         for k in t.get("hashout", []):
             print("  HASH  ", k, "(ambition with no open goals: break it into goals)")
     print("jobs:")

@@ -109,7 +109,7 @@ def upkeep(path, doc, now=None):
 
 
 def project_view(path, now=None):
-    """One project's tasks, each with the state the page shows (done, dropped, running, you, ready or waiting),
+    """One project's tasks, each with the state the page shows (done, dropped, running, later, you, ready or waiting),
     its plan in waves and the loose ends to tidy."""
     path = Path(path)
     out = {"name": path.name, "path": path.as_posix(), "tasks": {}, "ambitions": {}, "problems": [], "clashes": {},
@@ -127,6 +127,8 @@ def project_view(path, now=None):
                 state = status
             elif live:
                 state = "running"
+            elif taskgraph.deferred(t):
+                state = "later"
             elif tid not in ready:
                 state = "waiting"
             else:
@@ -134,6 +136,7 @@ def project_view(path, now=None):
             out["tasks"][tid] = {
                 "state": state, "what": t.get("what", ""), "deps": t.get("deps", []), "uses": t.get("uses", []),
                 "serves": t.get("serves", []), "ended_by": t.get("ended_by", ""),
+                "decision": t.get("decision", ""), "later": t.get("later"),
                 "claim": {"agent": claim[1], "until": claim[2], "live": live} if claim else None}
         out["ambitions"] = {aid: {**{k: a[k] for k in ("what", "confidence", "state", "goals")},
                                   **{k: doc["ambitions"][aid].get(k) for k in ("done_when", "limits", "under")},
@@ -663,6 +666,7 @@ def main(argv=None):
     if a.shortcut:
         print(f"added {add_shortcut()}")
         return 0
+    proc.no_popups()
     state = State(a.tasks, scan_code=not a.once)
     if a.once:
         print(json.dumps(state.snapshot(), indent=2, allow_nan=False, default=str))
