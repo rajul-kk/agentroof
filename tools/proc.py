@@ -3,6 +3,7 @@
 Usage: proc.py LOG CMD... starts CMD detached and exits; output is added to LOG ("" drops it)."""
 import csv
 import ctypes
+import functools
 import json
 import os
 import shutil
@@ -86,13 +87,20 @@ def _spawn_by_wmi(cmd, cwd, out, env):
         return False
 
 
+def no_popups():
+    """For a background program without a console: what it starts from now on opens no terminal window."""
+    if os.name == "nt":
+        subprocess.Popen.__init__ = functools.partialmethod(subprocess.Popen.__init__, creationflags=subprocess.CREATE_NO_WINDOW)
+
+
 def spawn(cmd, cwd=None, out=subprocess.DEVNULL, env=None):
     """Start `cmd` so it outlives this shell and the agent's tool call."""
     kw = dict(stdin=subprocess.DEVNULL, stdout=out, stderr=out, close_fds=True, cwd=cwd, env=env)
     if os.name != "nt":
         subprocess.Popen(cmd, start_new_session=True, **kw)
         return
-    flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    # a hidden console, not none: what `cmd` starts then opens no window of its own
+    flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
     try:    # out of the caller's job object, which may kill its processes when the tool call or session ends
         subprocess.Popen(cmd, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **kw)
     except PermissionError:    # the job object forbids leaving it
@@ -205,4 +213,4 @@ class _JobInfo(ctypes.Structure):
 if __name__ == "__main__":
     with open(sys.argv[1] or os.devnull, "a") as log_file:
         subprocess.Popen(sys.argv[2:], stdin=subprocess.DEVNULL, stdout=log_file, stderr=log_file,
-                         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+                         creationflags=subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP)

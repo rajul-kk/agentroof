@@ -2199,3 +2199,41 @@ def test_a_record_is_written_even_while_its_lock_stays_held(tmp_path, monkeypatc
     with stalelock.FileLock(f"{log}.append"):
         stalelock.append_line(log, "x", wait_s=0.2)
     assert log.read_text(encoding="utf-8") == "x\n"
+
+
+def test_a_task_the_owner_put_off_leaves_the_queue_until_its_date_or_a_new_question(tmp_path):
+    import loop
+    import taskgraph as tg
+    p = tmp_path / "tasks.json"
+    tg.add(p, "pick-pass-mark", "agree the pass mark for the run")
+    tg.ask(p, "pick-pass-mark", "Accept the pass mark of 75%?")
+    assert loop.tasks_section(p)["student"] == ["pick-pass-mark: Accept the pass mark of 75%?"]
+    tg.later(p, "pick-pass-mark", "wait for Feb 2999-02-01")
+    t = tg.load(p)["pick-pass-mark"]
+    assert t["later"] == {"why": "wait for Feb", "until": "2999-02-01"} and tg.ready(tg.load(p)) == []
+    assert tg.deferred(t, "2999-01-31") and not tg.deferred(t, "2999-02-01")
+    assert loop.tasks_section(p)["later"] == ["pick-pass-mark (2999-02-01)"] and loop.owner_tasks(p) == {}
+    for start in (lambda: tg.claim(p, "pick-pass-mark", "a"), lambda: tg.set_status(p, "pick-pass-mark", "running")):
+        with pytest.raises(SystemExit, match="put it off: wait for Feb"):
+            start()
+    tg.later(p, "pick-pass-mark", "not now")
+    assert tg.deferred(tg.load(p)["pick-pass-mark"], "9999-01-01")
+    for bad in ("", "2999-02-01"):
+        with pytest.raises(SystemExit, match="owner's words"):
+            tg.later(p, "pick-pass-mark", bad)
+    tg.ask(p, "pick-pass-mark", "Accept the pass mark of 70%?")
+    assert tg.ready(tg.load(p)) == ["pick-pass-mark"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="terminal windows are a Windows matter")
+def test_programs_started_from_the_background_open_no_window(tmp_path):
+    import proc
+    seen = tmp_path / "seen.txt"
+    look = ("import ctypes, pathlib, sys; k, u = ctypes.windll.kernel32, ctypes.windll.user32; "
+            "pathlib.Path(sys.argv[1]).write_text(f'{bool(k.GetConsoleCP())} {bool(u.IsWindowVisible(k.GetConsoleWindow()))}')")
+    proc.spawn([sys.executable, "-c", "import subprocess, sys; subprocess.run(sys.argv[1:])", sys.executable, "-c", look, str(seen)])
+    for _ in range(150):
+        if seen.exists() and seen.read_text():
+            break
+        time.sleep(0.2)
+    assert seen.read_text() == "True False"      # it has a console to share, and nobody sees it

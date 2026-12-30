@@ -45,7 +45,7 @@ the behaviour.
 | `pack.py`, `hook.sh` | the plugin manifests, written from the skill tree; the plugin hooks' Python launcher |
 | `stackconfig.py` | per-machine settings over portable defaults |
 | `onboard.py` | environment detection, autonomy presets, the owner's loop, enrollment and rollback |
-| `dashboard.py`, `dashboard_page.py` | local web dashboard (`127.0.0.1`): what needs the owner (with answers to open questions), running work, each project's tasks, plan and notes, the machine, job timeline, learning trend and desktop alerts |
+| `dashboard.py`, `dashboard_page.py` | local web dashboard (`127.0.0.1`): what needs the owner (with answers to open questions) and what they put off, running work, each project's tasks, plan and notes, the machine, job timeline, learning trend and desktop alerts |
 | `mcp_server.py` | MCP server whose one tool shows that dashboard inside a chat |
 | `proc.py` | starts a program detached (on Windows also outside a session's job object, so ending the session does not stop it) or measured for peak RAM, and finds Git's `bash` on Windows |
 | `stalelock.py` | file locks and atomic writes |
@@ -79,6 +79,9 @@ Status is `todo`, `running`, `done` or `dropped`; `deps`, `serves` and `uses` ar
   passes, `d2-gate`, `t1` and `x7f3-qzkt` don't. `add` refuses others; for a task written into the file by hand, `check` lists it and `claim`
   refuses it until it is renamed. Tasks that broke the rule when this version first wrote the file are kept in `old_names` and left alone.
   It can tell words from codes, not whether the words are true.
+- **Owner's decisions:** `ask <id> <decision>` hands a todo task to the owner with the one decision it needs, 4 to 30 words (`decision`).
+  `later <id> <their words> [YYYY-MM-DD]` records that they put it off (`later: {why, until}`): it leaves `next`, can't be claimed or
+  started, and the status block lists it as `LATER`, the dashboard as "Put off by you". It comes back on its date, or with `ask`.
 - **Shared list:** for agents on several computers. `share <url> [branch]` puts the list in a git repo beside the project's
   branch and records `hub: {url, branch}` in it; `join <url> [branch]` in a clone on another computer starts from it. Every verb then
   reads the shared copy first and writes there before here, only if nobody changed it in between (one ref,

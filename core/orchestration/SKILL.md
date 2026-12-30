@@ -54,6 +54,8 @@ Read it at session start and at each loop step (`devloop.py status`, also printe
   agents; the session id is the harness's, never a thread id, or the hooks can't see it). Refused: another agent
   holds it; take another task or review it read-only.
 - `renew` a long task; end with `done <id> <agent-id>`, `drop` or `release`. A goal with no task gets one first.
+- **A task that needs the owner:** `ask <id> "<the decision, one plain sentence>"`, with what you recommend. They say "later", "not now" or a date:
+  `later <id> "<their words>" [YYYY-MM-DD]` at once, and don't raise it again before then. Only their own words count, never your own parking.
 - **No `tasks.json` yet:** start it (`taskgraph.py <tasks.json> add <id> <what>`) before giving any work out, also for a new project.
 - **Agents on several computers** need the shared list (`share`, `join`: tools/README.md, `taskgraph.py`). There, keep the attempt id `claim`
   prints, put it in the brief, and bring code in with `land <id> <agent-id> <attempt>` from its worktree, never by pushing the branch.

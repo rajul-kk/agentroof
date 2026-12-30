@@ -8,6 +8,7 @@ CLI: python taskgraph.py <tasks.json> next | blocked | check | claims | plan [ai
                          | goal "Goal: ... Done when: ... Limits: ... Under: <aid>" | approve <gid> <the owner's words>
                          | met <gid> <agent> <attempt> <what shows it>
                          | goals <goals.md> | add <id> <what...>
+                         | ask <id> <the decision the owner must make> | later <id> <the owner's words> [YYYY-MM-DD]
                          | share <url> [branch=main] | join <url> [branch=main] | send
                          | land <id> <agent> <attempt> [worktree=.]
 """
@@ -241,8 +242,10 @@ def approve(path, gid, words):
 
 
 def waits(tasks, tid, all_deps):
-    """Unfinished deps that stop a claim: any when `all_deps` or for a final check, else only the owner's approval."""
-    return [d for d in tasks[tid].get("deps", []) if tasks.get(d, {}).get("status") != "done"
+    """What stops a claim: the owner's "later", and unfinished deps (any when `all_deps` or for a final check, else only
+    the owner's approval)."""
+    put_off = [f"the owner, who put it off: {tasks[tid]['later']['why']}"] if deferred(tasks[tid]) else []
+    return put_off + [d for d in tasks[tid].get("deps", []) if tasks.get(d, {}).get("status") != "done"
             and (all_deps or tasks[tid].get("step") == "check" or tasks.get(d, {}).get("step") == "ok")]
 
 
@@ -433,9 +436,16 @@ def for_owner(task):
     return task.get("owner", "agent") != "agent"
 
 
+def deferred(task, today=None):
+    """True while the owner's "later" holds: until its date, or until `ask` when it has none."""
+    if task.get("status", "todo") != "todo" or not (put_off := task.get("later")):
+        return False
+    return not put_off["until"] or put_off["until"] > (today or now().date().isoformat())
+
+
 def ready(tasks):
-    """Todo tasks whose deps are all done, in file order (the order the goals file gives)."""
-    return [t for t, v in tasks.items() if v.get("status", "todo") == "todo"
+    """Todo tasks whose deps are all done and that the owner has not put off, in file order (as the goals file)."""
+    return [t for t, v in tasks.items() if v.get("status", "todo") == "todo" and not deferred(v)
             and all(tasks.get(d, {}).get("status") == "done" for d in v.get("deps", []))]
 
 
@@ -510,6 +520,38 @@ def add(path, tid, what):
             raise SystemExit(why)
         doc["tasks"][tid] = {"what": what, "deps": [], "status": "todo"}
     edit_doc(path, change)
+
+
+def for_decision(path, tid, fn):
+    """Change a todo task that waits on the owner."""
+    def change(doc):
+        t = doc["tasks"].get(tid)
+        if not t or t.get("status", "todo") != "todo":
+            raise SystemExit(f"{tid} is {t['status']}" if t else f"no task {tid}")
+        fn(t)
+    edit_doc(path, change)
+
+
+def ask(path, tid, decision):
+    """Put a task in front of the owner with the one decision it needs."""
+    if not 4 <= len(decision.split()) <= 30:
+        raise SystemExit("say the decision in one plain sentence of 4 to 30 words")
+
+    def change(t):
+        t.pop("later", None)
+        t["decision"] = decision
+        if not for_owner(t):
+            t["owner"] = "owner"
+    for_decision(path, tid, change)
+
+
+def later(path, tid, words):
+    """Record that the owner put a task off, in their words; a date at the end brings it back on that day."""
+    m = re.fullmatch(r"(.*?)\s*(\d{4}-\d\d-\d\d)?", words.strip(), re.S)
+    if not m[1]:
+        raise SystemExit("give the owner's words, then the date if they named one")
+    until = m[2] and datetime.strptime(m[2], "%Y-%m-%d").date().isoformat()
+    for_decision(path, tid, lambda t: t.update(later={"why": m[1], "until": until}))
 
 
 def share(path, url, branch="main"):
@@ -646,6 +688,8 @@ def main(argv):
         finish(path, f"{argv[2]}-check", "done", argv[3], attempt=argv[4], note=" ".join(argv[5:]))
     elif cmd == "serve":
         serve(path, argv[2], argv[3])
+    elif cmd in ("ask", "later"):
+        {"ask": ask, "later": later}[cmd](path, argv[2], " ".join(argv[3:]))
     elif cmd == "goals":
         print("\n".join(goals_check(load(path), Path(argv[2]).read_text(encoding="utf-8"))) or "goals ok")
     elif cmd == "next":

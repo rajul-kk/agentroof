@@ -164,6 +164,7 @@ def main(argv):
         elif argv[:1] == ["start"] and len(argv) <= 2:
             start(argv[1:])
         elif argv == ["tick"]:
+            proc.no_popups()
             done = tick()
             print("another tick is running" if done is None else f"started: {', '.join(done) or 'nothing'}")
         else:

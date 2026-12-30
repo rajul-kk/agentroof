@@ -161,6 +161,16 @@ def test_dashboard_gives_a_goal_its_finish_line_and_its_ambition(graph):
     assert seen["a1"]["goals"] == seen["goal1"]["goals"] and seen["a1"]["done_when"] is None
 
 
+def test_dashboard_keeps_what_the_owner_put_off_apart_from_what_needs_them(graph):
+    import taskgraph
+    taskgraph.ask(graph, "a", "Ship it on Monday or wait?")
+    seen = dashboard.project_view(graph.parent)["tasks"]["a"]
+    assert (seen["state"], seen["decision"]) == ("you", "Ship it on Monday or wait?")
+    taskgraph.later(graph, "a", "after the exams")
+    seen = dashboard.project_view(graph.parent)["tasks"]["a"]
+    assert (seen["state"], seen["later"]) == ("later", {"why": "after the exams", "until": None})
+
+
 def test_dashboard_malformed_tasks_is_an_error_on_that_project(tmp_path):
     (tmp_path / "tasks.json").write_text("{not json", encoding="utf-8")
     view = dashboard.project_view(tmp_path)

@@ -83,6 +83,7 @@ def main(argv=None):
     def write(msg):
         out.write(json.dumps(msg, default=str).encode("utf-8") + b"\n")
         out.flush()
+    dashboard.proc.no_popups()
     state = dashboard.State()
     threading.Thread(target=state.slow, daemon=True).start()
     with contextlib.redirect_stdout(sys.stderr):
