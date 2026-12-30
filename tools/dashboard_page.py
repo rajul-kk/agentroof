@@ -56,9 +56,10 @@ p{margin:6px 0 0;max-width:72ch}
 .rows{border-top:1px solid var(--line)}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 18px;padding:11px 0;border-bottom:1px solid var(--line);align-items:baseline}
 .row>.full{grid-column:1/-1}
+.row.sub{margin-left:18px;padding-left:16px;border-left:2px solid var(--line)}
 .id{font-weight:600}
-.where{color:var(--dim);font-size:13px;font-weight:400}
-.id+.where,:is(.sum,summary)>span:nth-child(2)>.where{margin-left:8px}.bit{margin-right:12px}
+.where{color:var(--dim);font-size:13px;font-weight:400}.where.you{color:var(--stop)}
+.id+.where,:is(.sum,summary)>span:nth-child(2)>.where{margin-left:8px}
 .clip{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--dim)}
 .act{border:1px solid var(--line);border-radius:6px;padding:3px 10px;font-size:13px;background:var(--panel);white-space:nowrap}
 .act:hover{border-color:var(--dim)}
@@ -67,16 +68,10 @@ p{margin:6px 0 0;max-width:72ch}
 fieldset{border:0;margin:0;padding:0;min-width:0}fieldset:disabled{opacity:.6}
 .pick{display:flex;gap:10px;align-items:baseline;padding:4px 0}
 pre{font:12.5px/1.5 var(--mono);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin:10px 0;overflow-x:auto}
-.track{display:flex;gap:1px;height:14px;align-items:center;margin:8px 0 2px}
-.track i{flex:1 1 0;min-width:0;height:6px;background:var(--done)}
-.track i:first-child{border-top-left-radius:3px;border-bottom-left-radius:3px}.track i:last-child{border-top-right-radius:3px;border-bottom-right-radius:3px}
-.track .s-running,.track .s-you,.track .s-ready{flex:0 0 9px;height:14px;border-radius:2px}
-.track .s-running{background:var(--work);animation:live 2.4s ease-in-out infinite}
-.track .s-you{background:var(--stop)}
-.track .s-ready{background:none;border:2px solid var(--go)}
-.track .s-waiting{background:none;border-top:2px dotted var(--dim);height:2px}
-@keyframes live{50%{opacity:.45}}
-@media(prefers-reduced-motion:reduce){.track i{animation:none!important}}
+.track{display:flex;gap:2px;height:10px;margin:8px 0 6px;border-radius:4px;overflow:hidden}
+.track i{flex:1 1 0;min-width:6px;background:var(--line)}
+.track .s-done,.key i.done{background:var(--go)}.track .s-running,.key i.running{background:var(--work)}
+.key i.rest{background:var(--line)}.track+.key{flex-wrap:wrap;gap:2px 16px;margin:0}
 .proj{display:block;width:100%;padding:14px 0 12px;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
 .proj:hover .id{text-decoration:underline;text-underline-offset:3px}
 .proj .top{display:flex;justify-content:space-between;gap:16px;align-items:baseline}
@@ -185,9 +180,10 @@ const names=()=>{const c={};for(const p of data.projects)c[p.name]=(c[p.name]||0
 function track(p){
   const g=byState(p),total=Object.keys(p.tasks).length-g.dropped.length;
   if(!total)return null;
-  const label=Object.entries(g).filter(([k,v])=>v.length&&k!=='dropped').map(([k,v])=>v.length+' '+NAMES[k].toLowerCase()).join(', ');
-  return h('div.track',{role:'img','aria-label':label,title:label},
-    g.done.length?h('i',{style:'flex-grow:'+g.done.length}):null,['running','you','ready','waiting'].flatMap(s=>g[s].map(()=>h('i.s-'+s))));
+  const done=g.done.length,now=g.running.length,rest=total-done-now,pct=Math.floor(100*done/total)+'% done';
+  return [h('div.track',{role:'img','aria-label':pct,title:pct},[['done',done],['running',now],['rest',rest]].filter(([,n])=>n).map(([k,n])=>h('i.s-'+k,{style:'flex-grow:'+n}))),
+    h('div.key',{},h('b',{},pct),h('span',{},h('i.done'),done+' done'),now?h('span',{},h('i.running'),now+' in progress'):null,
+      rest?h('span',{},h('i.rest'),rest+' not started',g.ready.length?', '+g.ready.length+' can start now':'',g.you.length?[', ',h('b.you',{},g.you.length+(g.you.length===1?' needs you':' need you'))]:''):null)];
 }
 function why(id,t,p){
   const deps=t.deps.filter(d=>!p.tasks[d]||p.tasks[d].state!=='done');
@@ -301,8 +297,7 @@ function nowView(){
   const ready=all.reduce((a,p)=>a+byState(p).ready.length,0);
   const live=p=>rank(p)||p.error||byState(p).waiting.length;
   const row=p=>{const g=byState(p),total=Object.keys(p.tasks).length-g.dropped.length;
-    const bits=[['running','working'],['you','need you'],['ready','ready'],['waiting','waiting']].filter(([k])=>g[k].length).map(([k,w])=>h('span.bit.'+k,{},g[k].length+' '+w));
-    return h('a.proj',{href:link(p),'data-k':'row:'+p.path},h('span.top',{},h('span.id',{},nm(p)),h('span.where',{},p.error?h('span.you',{},'tasks.json could not be read'):total?[bits,g.done.length+' of '+total+' done']:'notes only')),track(p));};
+    return h('a.proj',{href:link(p),'data-k':'row:'+p.path},h('span.top',{},h('span.id',{},nm(p)),h('span.where',{},p.error?h('span.you',{},'tasks.json could not be read'):total?plural(total,'task'):'notes only')),track(p));};
   const rest=all.filter(p=>!live(p));
   const tidy=data.projects.flatMap(p=>p.upkeep.map(u=>[p,u]));
   return [
@@ -317,12 +312,11 @@ function nowView(){
   ];
 }
 function projectView(p){
-  const g=byState(p),tabs=[['tasks','Tasks'],['plan','Plan'],['goals','Goals'],...(p.upkeep.length?[['tidy','Housekeeping']]:[]),...(p.code&&(p.code.error||p.code.now.files||p.code.speed.length)?[['code','Code']]:[]),...(EMBED?[]:[['handoff','Handoff'],['log','Log'],['decisions','Decisions']])];
+  const tabs=[['tasks','Tasks'],['plan','Plan'],['goals','Goals'],...(p.upkeep.length?[['tidy','Housekeeping']]:[]),...(p.code&&(p.code.error||p.code.now.files||p.code.speed.length)?[['code','Code']]:[]),...(EMBED?[]:[['handoff','Handoff'],['log','Log'],['decisions','Decisions']])];
   if(!tabs.some(t=>t[0]===ui.tab))ui.tab='tasks';
-  const total=Object.keys(p.tasks).length-g.dropped.length;
   return [
     h('h1',{},names()(p)),
-    h('p.lede',{},p.path,total?'. '+g.done.length+' of '+total+' tasks done.':''),
+    h('p.lede',{},p.path),
     track(p),
     p.error?h('p.you',{},'tasks.json could not be read: '+p.error):null,
     p.problems.map(x=>h('p.you',{},x)),
@@ -388,7 +382,7 @@ function tasksTab(p){
   const list=h('div');
   const fill=()=>{
     const q=ui.q.trim().toLowerCase(),g=byState(p);
-    const hit=([id,t])=>!q||(id+' '+t.what+' '+t.serves.join(' ')+' '+(t.claim?t.claim.agent:'')).toLowerCase().includes(q);
+    const hit=([id,t])=>!q||(id+' '+t.what+' '+t.serves.flatMap(s=>[s,(p.ambitions[s]||{}).under||'']).join(' ')+' '+(t.claim?t.claim.agent:'')).toLowerCase().includes(q);
     const groups=Object.entries(g).map(([k,v])=>[k,v.filter(hit)]).filter(([,v])=>v.length);
     list.replaceChildren(...(groups.length?groups.map(([k,v])=>fold('group',(q?'q:':'g:')+p.path+':'+k,q||!['done','dropped'].includes(k),[NAMES[k],h('span.dim',{},v.length)],()=>h('div.rows',{},(k==='done'||k==='dropped'?[...v].reverse():v).map(([id,t])=>task(id,t,p)))))
       :[h('p.dim',{},q?'No task matches "'+ui.q+'".':'This project has no tasks yet.')]));
@@ -407,18 +401,21 @@ function planTab(p){
 }
 function goalsTab(p){
   const wave={};p.waves.forEach((w,i)=>w.forEach(id=>{wave[id]=i+1;}));
-  const rows=Object.entries(p.ambitions).map(([id,a])=>{
-    const tasks=Object.fromEntries(Object.entries(p.tasks).filter(([,t])=>t.serves.includes(id)));
-    const all=Object.values(tasks).filter(t=>t.state!=='dropped'),done=all.filter(t=>t.state==='done').length;
+  const up=a=>a.state!=='retired'&&a.under&&p.ambitions[a.under]&&p.ambitions[a.under].state!=='retired'?a.under:'';
+  const row=([id,a])=>{
+    const tasks=Object.fromEntries(a.goals.map(t=>[t,p.tasks[t]]));
+    const all=Object.values(tasks);
     const left=Math.max(0,...Object.keys(tasks).map(t=>wave[t]||0));
-    const head=h('div.row',{},h('span.full',{},h('span.id',{},id),'  ',h('span',{},a.what)),
-      h('span.where',{},{'in-progress':'In progress','goals-done':'All tasks done; decide what is next','needs-hash-out':'Has no tasks yet',met:'Met',retired:'Retired'}[a.state]||a.state,a.confidence?', '+a.confidence+' confidence':'',left?', '+plural(left,'wave')+' of tasks to go':''),
-      h('button.link',{'data-k':'goal:'+id,on:{click:()=>{ui.tab='tasks';ui.q=id;render(true);}}},done+' of '+all.length+' done'),
+    return h(up(a)?'div.row.sub':'div.row',{},h('span.full',{},h('span.id',{},id),'  ',h('span',{},a.what)),
+      h('span.where'+(a.state==='needs-approval'?'.you':''),{},{'needs-approval':'Waiting for your yes','in-progress':'In progress','goals-done':'All tasks done; decide what is next','needs-hash-out':'Has no tasks yet',met:'Met',retired:'Retired'}[a.state]||a.state,a.confidence&&!a.done_when?', '+a.confidence+' confidence':'',left?', '+plural(left,'wave')+' of tasks to go':''),
+      all.length?h('button.link',{'data-k':'goal:'+id,on:{click:()=>{ui.tab='tasks';ui.q=id;render(true);}}},'Show '+plural(all.length,'task')):null,
+      a.done_when?h('dl.full',{},[['Done when',a.done_when],['Limits',a.limits],['Your yes',a.yes],['Evidence',a.evidence]].filter(r=>r[1]).map(([k,v])=>[h('dt',{},k),h('dd',{},v)])):null,
       h('div.full',{},track({tasks})));
-    return [a.state==='retired',head];
-  });
-  if(!rows.length)return h('p.dim',{},'No long-term goals are recorded for this project.');
-  const old=rows.filter(r=>r[0]).map(r=>r[1]),cur=rows.filter(r=>!r[0]).map(r=>r[1]);
+  };
+  const rows=Object.entries(p.ambitions);
+  if(!rows.length)return h('p.dim',{},'No goals or ambitions yet. In a chat, write "Goal: ... Done when: ... Limits: ...".');
+  const old=rows.filter(([,a])=>a.state==='retired').map(row);
+  const cur=rows.filter(([,a])=>a.state!=='retired'&&!up(a)).flatMap(r=>[r,...rows.filter(([,a])=>up(a)===r[0])]).map(row);
   return [h('div.rows',{style:'margin-top:18px'},cur),old.length?fold('group','retired:'+p.path,!cur.length,['Retired',h('span.dim',{},old.length)],()=>h('div.rows',{},old)):null];
 }
 

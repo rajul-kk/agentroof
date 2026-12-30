@@ -4,8 +4,8 @@ CLI: python taskgraph.py <tasks.json> next | blocked | check | claims | plan [ai
                          | claim <id> <agent> [hours=4] | renew <id> <agent> [hours=4] [attempt]
                          | release <id> <agent> [attempt] | done <id> [agent] [attempt] | drop <id> [agent] [attempt]
                          | start <id>
-                         | ambitions | ambition <aid> <high|medium|low> [what] | retire <aid> <why> | serve <id> <aid>
-                         | goal "Goal: ... Done when: ... Limits: ..." | approve <gid> <the owner's words>
+                         | ambitions | ambition <aid> <high|medium|low> [what] | retire <aid> <why> | serve <id or gid> <aid>
+                         | goal "Goal: ... Done when: ... Limits: ... Under: <aid>" | approve <gid> <the owner's words>
                          | met <gid> <agent> <attempt> <what shows it>
                          | goals <goals.md> | add <id> <what...>
                          | share <url> [branch=main] | join <url> [branch=main] | send
@@ -27,6 +27,7 @@ from stackconfig import CFG
 from stalelock import FileLock, write_atomic
 
 LEASE_H = 4.0
+FILLER = {"task", "todo", "misc", "stuff", "thing", "things", "temp", "item", "new"}
 
 
 def load_doc(path):
@@ -40,11 +41,25 @@ def load(path):
 def save(path, tasks, ambitions=None, work=None):
     """Atomic rewrite (a reader never sees half a file) that keeps every other top-level key, ambitions included."""
     doc = load_doc(path) if Path(path).exists() else {}
+    # tasks named before the rule keep their names, which notes and commits refer to
+    doc.setdefault("old_names", [t for t, v in doc.get("tasks", {}).items() if name_problem(t, v)])
     doc["tasks"] = tasks
     if ambitions is not None:
         doc["ambitions"] = ambitions
     text, shared = json.dumps(doc, indent=1), doc.get("hub")
     hub.push(path, shared, text, write_atomic, work) if shared else write_atomic(path, text)
+
+
+def name_problem(tid, task):
+    """Why a new task's id or description doesn't say what the task is; None when it does."""
+    if task.get("step"):
+        return None
+    words = {w for w in re.split(r"[^a-z0-9]+", tid.lower()) if w.isalpha() and len(w) > 2 and set(w) & set("aeiouy")} - FILLER
+    if len(words) < 2 or len(tid) > 40:
+        return f"{tid}: name it with two or more real words, 40 characters at most, such as `measure-page-speed`"
+    if not 4 <= (n := len(task.get("what", "").split())) <= 30:
+        return f"{tid}: describe it in one line of 4 to 30 words, not {n}; details go in goals.md"
+    return None
 
 
 def project_tasks(cwd, default=True):
@@ -80,15 +95,20 @@ CONFIDENCE = ("high", "medium", "low")
 
 
 def ambition_view(doc):
-    """{ambition id: {what, confidence, state, goals, done, total}}; states are listed in README.md."""
-    tasks, out = doc["tasks"], {}
-    for aid, a in doc.get("ambitions", {}).items():
-        goals = [t for t, v in tasks.items() if aid in v.get("serves", []) and v.get("status") != "dropped"]
+    """{ambition id: {what, confidence, state, goals, done, total}}, a goal's tasks also under its ambition; states: README.md."""
+    tasks, ambs, out = doc["tasks"], doc.get("ambitions", {}), {}
+
+    def met(gid):
+        return "done_when" in ambs[gid] and tasks.get(f"{gid}-check", {}).get("status") == "done"
+    for aid, a in ambs.items():
+        under = [g for g, v in ambs.items() if v.get("under") == aid and v.get("status") != "retired"]
+        goals = [t for t, v in tasks.items() if {aid, *under} & set(v.get("serves", [])) and v.get("status") != "dropped"]
         done = sum(tasks[t].get("status") == "done" for t in goals)
         state = ("retired" if a.get("status") == "retired"
-                 else "met" if any(tasks[t].get("step") == "check" and tasks[t]["status"] == "done" for t in goals)
-                 else "needs-hash-out" if not goals
-                 else "goals-done" if done == len(goals) else "in-progress")
+                 else "met" if met(aid)
+                 else "needs-hash-out" if not goals and not under
+                 else "needs-approval" if "done_when" in a and tasks.get(f"{aid}-ok", {}).get("status") == "todo"
+                 else "goals-done" if done == len(goals) and all(map(met, under)) else "in-progress")
         out[aid] = {"what": a.get("what", ""), "confidence": a.get("confidence"), "state": state, "goals": goals,
                     "done": done, "total": len(goals)}
     return out
@@ -98,6 +118,10 @@ def ambition_problems(doc):
     ambs = doc.get("ambitions", {})
     bad = [f"{t}: serves unknown ambition {a}" for t, v in doc["tasks"].items() for a in v.get("serves", [])
            if a not in ambs]
+    old = doc.get("old_names", doc["tasks"])
+    bad += [why for t, v in doc["tasks"].items() if t not in old and v.get("status", "todo") in ("todo", "running")
+            and (why := name_problem(t, v))]
+    bad += [f"{g}: under unknown ambition {v['under']}" for g, v in ambs.items() if v.get("under", g) not in ambs]
     bad += [f"ambition {a}: confidence {v.get('confidence')!r} is not one of {CONFIDENCE}" for a, v in ambs.items()
             if v.get("status") != "retired" and v.get("confidence") not in CONFIDENCE]
     return bad
@@ -140,8 +164,10 @@ def retire_ambition(path, aid, why):
 
 
 def serve(path, tid, aid):
-    """Link a goal (task) to the ambition it serves."""
+    """Link a task to the ambition or goal it serves, or a goal to the ambition it sits under."""
     def change(doc):
+        if tid not in doc["tasks"] and "done_when" in doc["ambitions"].get(tid, {}):
+            return put_under(doc, tid, aid)
         if tid not in doc["tasks"]:
             raise SystemExit(f"no task {tid}")
         if aid not in doc["ambitions"]:
@@ -156,12 +182,12 @@ def serve(path, tid, aid):
 
 # ---- goals the owner sets: an ambition with a finish line, one approval before its tasks and one check after them ----
 def set_goal(path, text):
-    """Record "Goal: ... Done when: ... Limits: ..." under the next free goal<n>; returns that id."""
-    first, *rest = re.split(r"\b(goal|done when|limits):", " ".join(text.split()), flags=re.IGNORECASE)
+    """Record "Goal: ... Done when: ... Limits: ... Under: ..." as the next free goal<n>; returns that id."""
+    first, *rest = re.split(r"\b(goal|done when|limits|under):", " ".join(text.split()), flags=re.IGNORECASE)
     said = {k.lower(): v.strip(" .") for k, v in zip(rest[::2], rest[1::2])}
     what, done_when = said.get("goal") or first.strip(" ."), said.get("done when")
     if not (what and done_when):
-        raise SystemExit('write it as "Goal: <what>. Done when: <how we will know>. Limits: <what it may not do or use>" (limits are optional)')
+        raise SystemExit('write it as "Goal: <what>. Done when: <how we will know>. Limits: <what it may not do or use>. Under: <ambition id>" (the last two are optional)')
     new = {}
 
     def change(doc):
@@ -171,9 +197,18 @@ def set_goal(path, text):
         new["id"] = f"goal{n}"
         doc["ambitions"][new["id"]] = {"what": what, "done_when": done_when, "limits": said.get("limits") or "none given",
                                        "confidence": "medium", "checked": now().isoformat(timespec="seconds")}
+        if said.get("under"):
+            put_under(doc, new["id"], said["under"])
     start_list(path)
     edit_doc(path, change)
     return new["id"]
+
+
+def put_under(doc, gid, aid):
+    parent = doc["ambitions"].get(aid)
+    if not parent or "done_when" in parent or parent.get("status") == "retired":
+        raise SystemExit(f"{aid} is not a live ambition: `ambitions` lists them; a goal can't sit under another goal")
+    doc["ambitions"][gid]["under"] = aid
 
 
 def put_in_plan(doc, tid, gid):
@@ -250,10 +285,13 @@ def claim(path, tid, agent, hours=LEASE_H, renew=False, at=None, attempt=None):
     """Claim (or renew) a task for `agent`; returns the claim. Refused while another agent's claim is live."""
     with locked(path) as held:
         at = at or held.now()
-        tasks = load(path)
+        doc = load_doc(path)
+        tasks = doc["tasks"]
         if tid not in tasks:
             raise SystemExit(f"no task {tid}")
         t, st = tasks[tid], claim_state(tasks[tid], at)
+        if not st and tid not in doc.get("old_names", tasks) and (why := name_problem(tid, t)):
+            raise SystemExit(why)
         strict = held.shared or "acceptance" in t
         if not renew and (left := waits(tasks, tid, held.shared)):
             raise SystemExit(f"{tid} waits on {', '.join(left)}")
@@ -468,6 +506,8 @@ def add(path, tid, what):
     def change(doc):
         if tid in doc["tasks"]:
             raise SystemExit(f"{tid} exists")
+        if why := name_problem(tid, {"what": what}):
+            raise SystemExit(why)
         doc["tasks"][tid] = {"what": what, "deps": [], "status": "todo"}
     edit_doc(path, change)
 
@@ -572,7 +612,7 @@ def main(argv):
         return add(path, argv[2], " ".join(argv[3:]))
     if cmd == "goal":
         gid = set_goal(path, " ".join(argv[2:]))
-        print(f"{gid} is set. Next: 1-3 tasks, each with `add <id> <what>` and `serve <id> {gid}`; show the owner the plan; "
+        print(f"{gid} is set. Next: 1-3 tasks, each with `add <id> <what>` (a name like `measure-page-speed`, then one line) and `serve <id> {gid}`; show the owner the plan; "
               f"on their yes, `approve {gid} \"<their words>\"`")
         return
     if cmd in ("share", "join"):
@@ -593,7 +633,7 @@ def main(argv):
         for aid, a in ambition_view(load_doc(path)).items():
             print(f"{aid} [{a['state']}, confidence {a['confidence']}] {a['done']}/{a['total']} goals: {a['what']}")
             if done_when := (g := load_doc(path)["ambitions"][aid]).get("done_when"):
-                print(f"    done when: {done_when} | limits: {g['limits']}")
+                print(f"    done when: {done_when} | limits: {g['limits']}" + (f" | under: {g['under']}" if "under" in g else ""))
             for t in a["goals"]:
                 print(f"    {t} {tasks[t].get('status', 'todo')}: {tasks[t].get('what', '')}")
     elif cmd == "ambition":
@@ -612,7 +652,7 @@ def main(argv):
         for t in ready(tasks):
             print(f"{t} [{tasks[t].get('owner', 'agent')}]: {tasks[t].get('what', '')}")
     elif cmd == "plan":
-        only = {t for t, v in tasks.items() if argv[2] in v.get("serves", [])} if len(argv) > 2 else set(tasks)
+        only = set(ambition_view(load_doc(path)).get(argv[2], {}).get("goals", [])) if len(argv) > 2 else set(tasks)
         ws, stuck = waves(tasks)
         for i, w in enumerate(ws, 1):
             w = [t for t in w if t in only]

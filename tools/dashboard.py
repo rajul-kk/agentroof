@@ -135,7 +135,9 @@ def project_view(path, now=None):
                 "state": state, "what": t.get("what", ""), "deps": t.get("deps", []), "uses": t.get("uses", []),
                 "serves": t.get("serves", []), "ended_by": t.get("ended_by", ""),
                 "claim": {"agent": claim[1], "until": claim[2], "live": live} if claim else None}
-        out["ambitions"] = {aid: {k: a[k] for k in ("what", "confidence", "state")}
+        out["ambitions"] = {aid: {**{k: a[k] for k in ("what", "confidence", "state", "goals")},
+                                  **{k: doc["ambitions"][aid].get(k) for k in ("done_when", "limits", "under")},
+                                  "yes": tasks.get(f"{aid}-ok", {}).get("note"), "evidence": tasks.get(f"{aid}-check", {}).get("note")}
                             for aid, a in taskgraph.ambition_view(doc).items()}
         out["problems"] = taskgraph.check(tasks) + taskgraph.ambition_problems(doc)
         out["clashes"] = taskgraph.clashes(tasks, sorted(ready))

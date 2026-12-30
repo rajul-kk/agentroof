@@ -68,7 +68,7 @@ def test_two_writers_both_get_in_when_they_touch_different_tasks(pcs, monkeypatc
     def push(*a, **k):
         if not raced:
             raced.append(1)
-            tg.add(two / "tasks.json", "c", "task c")
+            tg.add(two / "tasks.json", "third-shared-step", "a step the other computer adds")
         return real(*a, **k)
     monkeypatch.setattr(hub, "push", push)
     tg.claim(one / "tasks.json", "a", "x")

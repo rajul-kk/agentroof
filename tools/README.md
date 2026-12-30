@@ -56,7 +56,7 @@ The tools marked (extension) are in `extensions/orchestration-ext/tools/`, docum
 
 ## taskgraph.py
 
-`tasks.json`: `{"tasks": {id: {deps, status, what, serves?, uses?, claim?}}, "ambitions": {aid: {what, confidence, checked, status?, done_when?, limits?}}}`.
+`tasks.json`: `{"tasks": {id: {deps, status, what, serves?, uses?, claim?}}, "ambitions": {aid: {what, confidence, checked, status?, done_when?, limits?, under?}}}`.
 Status is `todo`, `running`, `done` or `dropped`; `deps`, `serves` and `uses` are lists of ids or names.
 
 - **Ready:** a todo task whose deps are all done. A dropped dep blocks it until it is re-planned.
@@ -75,6 +75,10 @@ Status is `todo`, `running`, `done` or `dropped`; `deps`, `serves` and `uses` ar
   while that extension is off, `done` on a protected task is refused. Tasks without
   `acceptance` keep the old rules.
 - **Starting a list:** `taskgraph.py <tasks.json> add <id> <what>` adds a todo task and creates the file when there is none.
+- **Names:** a new task's id has two or more real words (40 characters at most) and its `what` is one line of 4 to 30 words: `a60-more-designs`
+  passes, `d2-gate`, `t1` and `x7f3-qzkt` don't. `add` refuses others; for a task written into the file by hand, `check` lists it and `claim`
+  refuses it until it is renamed. Tasks that broke the rule when this version first wrote the file are kept in `old_names` and left alone.
+  It can tell words from codes, not whether the words are true.
 - **Shared list:** for agents on several computers. `share <url> [branch]` puts the list in a git repo beside the project's
   branch and records `hub: {url, branch}` in it; `join <url> [branch]` in a clone on another computer starts from it. Every verb then
   reads the shared copy first and writes there before here, only if nobody changed it in between (one ref,
@@ -96,11 +100,12 @@ Status is `todo`, `running`, `done` or `dropped`; `deps`, `serves` and `uses` ar
   `slot:medium`, `reviewer`, `file:<path>`). `plan [aid]` prints waves (wave 1 can start now; running tasks sit in
   wave 1), "free now" (wave-1 tasks that are todo and unclaimed), and tasks in one wave that share a resource and
   so should run one after another (advisory: nothing enforces it).
-- **A goal from the owner:** `goal "Goal: <what>. Done when: <how we will know>. Limits: <what it may not do or use>"` stores an
-  ambition `goal<n>` that also has `done_when` and `limits` (limits are optional). The first task that `serve`s it adds two more:
+- **A goal from the owner:** `goal "Goal: <what>. Done when: <how we will know>. Limits: <what it may not do or use>. Under: <ambition id>"` stores an
+  ambition `goal<n>` that also has `done_when` and `limits` (limits and `Under` are optional). The first task that `serve`s it adds two more:
   `goal<n>-ok`, the owner's, which every task of the plan waits on, and `goal<n>-check`, which waits on them all.
   - No task of the plan can be claimed, started or marked done before `approve <gid> <the owner's words>`. One yes covers the goal: a task added later is free at once.
   - The check closes only with `met <gid> <agent> <attempt> <what shows it>`, by the agent that claimed it. Then the goal is `met`.
+  - `Under`, or `serve <gid> <aid>` later, puts the goal under a live ambition, which then counts the goal's tasks as its own. Goals don't nest.
   - `retire` also drops the goal's open tasks. The words and the evidence are kept as `note` on the two tasks.
   - `devloop.py goal` works on the list in this folder or above, never the default one. Where there is none it starts one here and
     lists it in `.git/info/exclude`.
@@ -108,7 +113,7 @@ Status is `todo`, `running`, `done` or `dropped`; `deps`, `serves` and `uses` ar
 - **Goal notes:** `goals.md` holds each goal's prose under a heading tagged `[task: <id>]`; `goals` lists headings to pop
   and live tasks with no heading.
 - **Ambitions:** a task serves an ambition through `serves`. State is derived, never stored: retired,
-  needs-hash-out (no live goal), goals-done (every goal done), in-progress, met (a goal's check is done). Retirement is the one stored state
+  needs-hash-out (no live goal), needs-approval (a goal's plan waits for the owner), goals-done (every goal done), in-progress, met (a goal's check is done). Retirement is the one stored state
   (`retire <aid> <why>`).
 
 ## slots.py
