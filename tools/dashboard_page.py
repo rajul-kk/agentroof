@@ -412,7 +412,7 @@ function goalsTab(p){
     const all=Object.values(tasks).filter(t=>t.state!=='dropped'),done=all.filter(t=>t.state==='done').length;
     const left=Math.max(0,...Object.keys(tasks).map(t=>wave[t]||0));
     const head=h('div.row',{},h('span.full',{},h('span.id',{},id),'  ',h('span',{},a.what)),
-      h('span.where',{},{'in-progress':'In progress','goals-done':'All tasks done; decide what is next','needs-hash-out':'Has no tasks yet',retired:'Retired'}[a.state]||a.state,a.confidence?', '+a.confidence+' confidence':'',left?', '+plural(left,'wave')+' of tasks to go':''),
+      h('span.where',{},{'in-progress':'In progress','goals-done':'All tasks done; decide what is next','needs-hash-out':'Has no tasks yet',met:'Met',retired:'Retired'}[a.state]||a.state,a.confidence?', '+a.confidence+' confidence':'',left?', '+plural(left,'wave')+' of tasks to go':''),
       h('button.link',{'data-k':'goal:'+id,on:{click:()=>{ui.tab='tasks';ui.q=id;render(true);}}},done+' of '+all.length+' done'),
       h('div.full',{},track({tasks})));
     return [a.state==='retired',head];

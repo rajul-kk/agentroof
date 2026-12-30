@@ -75,16 +75,22 @@ def split(data, keep):
     return data[:at], data[at:]
 
 
-def keep_out_of_git(path, archive):
-    """Keep the archive out of git when the file it came from is kept out."""
+def hide(path):
+    """List the file in the repo's own `info/exclude`, unless git ignores it already or there is no repo."""
     def git(*args):
         return subprocess.run(["git", "-C", str(path.parent), *args], capture_output=True, text=True, encoding="utf-8", check=False)
-    if git("check-ignore", "-q", path.name).returncode == 0 and git("check-ignore", "-q", archive.name).returncode == 1:
+    if git("check-ignore", "-q", path.name).returncode == 1:
         exclude = path.parent / git("rev-parse", "--git-path", "info/exclude").stdout.strip()
         exclude.parent.mkdir(exist_ok=True)
         old = exclude.read_text(encoding="utf-8") if exclude.is_file() else ""
         prefix = git("rev-parse", "--show-prefix").stdout.strip()
-        write_atomic(exclude, f"{old}{'' if old.endswith(chr(10)) or not old else chr(10)}/{prefix}{archive.name}\n")
+        write_atomic(exclude, f"{old}{'' if old.endswith(chr(10)) or not old else chr(10)}/{prefix}{path.name}\n")
+
+
+def keep_out_of_git(path, archive):
+    """Keep the archive out of git when the file it came from is kept out."""
+    if subprocess.run(["git", "-C", str(path.parent), "check-ignore", "-q", path.name], capture_output=True, check=False).returncode == 0:
+        hide(archive)
 
 
 def trim(path, keep_kb=KEEP_KB, carry=None, today=None):

@@ -968,6 +968,76 @@ def test_gitguard_markers_case_and_prefix():
     assert gitguard.agent_marker({"PATH": "y"}, ["CLAUDECODE"]) is None
 
 
+GOAL = "Goal: the page loads fast. Done when: it opens in under 1 s on the phone. Limits: no new packages, 2 days."
+
+
+def test_a_goal_waits_for_the_owners_yes_and_ends_with_a_check(tmp_path):
+    import taskgraph as tg
+    p = tmp_path / "tasks.json"
+    with pytest.raises(SystemExit, match="Done when"):
+        tg.set_goal(p, "Goal: the page loads fast")
+    assert not p.exists() and tg.set_goal(p, GOAL) == "goal1"
+    g = tg.load_doc(p)["ambitions"]["goal1"]
+    assert (g["what"], g["done_when"], g["limits"]) == ("the page loads fast", "it opens in under 1 s on the phone",
+                                                        "no new packages, 2 days")
+    with pytest.raises(SystemExit, match="no plan yet"):
+        tg.approve(p, "goal1", "yes")
+    for t in ("measure", "fix", "extra"):
+        tg.add(p, t, t)
+        tg.serve(p, t, "goal1")
+    assert tg.ready(tg.load(p)) == ["goal1-ok"] and tg.for_owner(tg.load(p)["goal1-ok"])
+    for start in (lambda: tg.claim(p, "fix", "a"), lambda: tg.set_status(p, "fix", "running"),
+                  lambda: tg.finish(p, "fix", "done"),
+                  lambda: tg.claim(p, "goal1-check", "a")):
+        with pytest.raises(SystemExit, match="waits on goal1-ok"):
+            start()
+    with pytest.raises(SystemExit, match="owner's words"):
+        tg.finish(p, "goal1-ok", "done")
+    tg.approve(p, "goal1", "yes, go")
+    assert tg.load(p)["goal1-ok"]["note"] == "yes, go" and tg.ready(tg.load(p)) == ["measure", "fix", "extra"]
+    tg.finish(p, "measure", "done")
+    tg.finish(p, "extra", "dropped")
+    with pytest.raises(SystemExit, match="waits on fix"):
+        tg.claim(p, "goal1-check", "a")
+    tg.finish(p, "fix", "done")
+    token = tg.claim(p, "goal1-check", "a")["attempt"]
+    tg.add(p, "late", "late")
+    with pytest.raises(SystemExit, match="release goal1-check first"):
+        tg.serve(p, "late", "goal1")
+    with pytest.raises(SystemExit, match="what shows it"):
+        tg.finish(p, "goal1-check", "done", "a")
+    tg.main([str(p), "met", "goal1", "a", token, "0.8", "s", "on", "the", "phone"])
+    assert tg.load(p)["goal1-check"]["note"] == "0.8 s on the phone"
+    assert tg.ambition_view(tg.load_doc(p))["goal1"]["state"] == "met"
+
+
+def test_a_goal_can_leave_out_limits_and_retiring_it_drops_its_open_tasks(tmp_path):
+    import taskgraph as tg
+    p = tmp_path / "tasks.json"
+    tg.set_goal(p, GOAL)
+    assert tg.set_goal(p, "Faster tests\nDONE WHEN: the suite takes 60 s") == "goal2"
+    assert tg.load_doc(p)["ambitions"]["goal2"]["limits"] == "none given"
+    tg.set_ambition(p, "amb", "high", "long term")
+    for t in ("own", "both"):
+        tg.add(p, t, t)
+        tg.serve(p, t, "goal2")
+    tg.serve(p, "both", "amb")
+    assert tg.goals_check(tg.load(p), "## Own [task: own]\n## Both [task: both]\n") == []
+    tg.retire_ambition(p, "goal2", "not needed")
+    assert {t: v["status"] for t, v in tg.load(p).items()} == {"own": "dropped", "both": "todo", "goal2-ok": "dropped",
+                                                              "goal2-check": "dropped"}
+
+
+def test_a_goal_starts_a_task_list_here_that_git_does_not_see(tmp_path, monkeypatch, capsys):
+    import devloop
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setitem(taskgraph.CFG, "tasks", str(tmp_path / "elsewhere" / "tasks.json"))
+    devloop.main(["goal", GOAL])
+    assert "goal1" in taskgraph.load_doc(tmp_path / "tasks.json")["ambitions"] and "approve goal1" in capsys.readouterr().out
+    assert subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True, check=True).stdout == ""
+
+
 def test_goals_check_pairs_headings_with_tasks():
     tasks = {"a": {"status": "todo"}, "b": {"status": "done"}, "c": {"status": "running"}, "d": {}, "e": {}}
     text = ("# Goals\n\n## 1. Do A [task: a]\nprose\n## 2. Old B [task: b]\n## 3. Free text\n## 4. Gone [task: z]\n"

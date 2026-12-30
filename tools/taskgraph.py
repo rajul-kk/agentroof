@@ -5,6 +5,8 @@ CLI: python taskgraph.py <tasks.json> next | blocked | check | claims | plan [ai
                          | release <id> <agent> [attempt] | done <id> [agent] [attempt] | drop <id> [agent] [attempt]
                          | start <id>
                          | ambitions | ambition <aid> <high|medium|low> [what] | retire <aid> <why> | serve <id> <aid>
+                         | goal "Goal: ... Done when: ... Limits: ..." | approve <gid> <the owner's words>
+                         | met <gid> <agent> <attempt> <what shows it>
                          | goals <goals.md> | add <id> <what...>
                          | share <url> [branch=main] | join <url> [branch=main] | send
                          | land <id> <agent> <attempt> [worktree=.]
@@ -83,7 +85,8 @@ def ambition_view(doc):
     for aid, a in doc.get("ambitions", {}).items():
         goals = [t for t, v in tasks.items() if aid in v.get("serves", []) and v.get("status") != "dropped"]
         done = sum(tasks[t].get("status") == "done" for t in goals)
-        state = ("retired" if a.get("status") == "retired" else "needs-hash-out" if not goals
+        state = ("retired" if a.get("status") == "retired" else "met" if tasks.get(f"{aid}-check", {}).get("status") == "done"
+                 else "needs-hash-out" if not goals
                  else "goals-done" if done == len(goals) else "in-progress")
         out[aid] = {"what": a.get("what", ""), "confidence": a.get("confidence"), "state": state, "goals": goals,
                     "done": done, "total": len(goals)}
@@ -128,6 +131,10 @@ def retire_ambition(path, aid, why):
         if aid not in doc["ambitions"]:
             raise SystemExit(f"no ambition {aid}")
         doc["ambitions"][aid].update(status="retired", why_retired=why)
+        if "done_when" in doc["ambitions"][aid]:
+            for t in doc["tasks"].values():
+                if t.get("serves") == [aid] and t.get("status", "todo") == "todo":
+                    t["status"] = "dropped"
     edit_doc(path, change)
 
 
@@ -141,7 +148,66 @@ def serve(path, tid, aid):
         s = doc["tasks"][tid].setdefault("serves", [])
         if aid not in s:
             s.append(aid)
+            if "done_when" in doc["ambitions"][aid]:
+                put_in_plan(doc, tid, aid)
     edit_doc(path, change)
+
+
+# ---- goals the owner sets: an ambition with a finish line, one approval before its tasks and one check after them ----
+def set_goal(path, text):
+    """Record "Goal: ... Done when: ... Limits: ..." under the next free goal<n>; returns that id."""
+    first, *rest = re.split(r"\b(goal|done when|limits):", " ".join(text.split()), flags=re.IGNORECASE)
+    said = {k.lower(): v.strip(" .") for k, v in zip(rest[::2], rest[1::2])}
+    what, done_when = said.get("goal") or first.strip(" ."), said.get("done when")
+    if not (what and done_when):
+        raise SystemExit('write it as "Goal: <what>. Done when: <how we will know>. Limits: <what it may not do or use>" (limits are optional)')
+    new = {}
+
+    def change(doc):
+        n = 1
+        while f"goal{n}" in doc["ambitions"]:
+            n += 1
+        new["id"] = f"goal{n}"
+        doc["ambitions"][new["id"]] = {"what": what, "done_when": done_when, "limits": said.get("limits") or "none given",
+                                       "confidence": "medium", "checked": now().isoformat(timespec="seconds")}
+    start_list(path)
+    edit_doc(path, change)
+    return new["id"]
+
+
+def put_in_plan(doc, tid, gid):
+    """Set a task between its goal's approval and final check, which come with the first one."""
+    tasks, g, ok, end = doc["tasks"], doc["ambitions"][gid], f"{gid}-ok", f"{gid}-check"
+    if tasks.get(end, {}).get("status", "todo") != "todo":
+        raise SystemExit(f"{gid} is met, retired or being checked: release {end} first, or set a new goal")
+    terms = f"{g['what']}. Done when: {g['done_when']}. Limits: {g['limits']}"
+    tasks.setdefault(ok, {"what": f"approve the plan for {terms}", "owner": "owner", "deps": [], "status": "todo",
+                          "serves": [gid], "step": "ok"})
+    tasks.setdefault(end, {"what": f"check the result, not the reports, against {terms}", "deps": [ok], "status": "todo",
+                           "serves": [gid], "step": "check"})
+    tasks[tid]["deps"] = [ok, *tasks[tid].get("deps", [])]
+    tasks[end]["deps"].append(tid)
+
+
+def approve(path, gid, words):
+    """Record the owner's yes to a goal's plan, which frees its tasks."""
+    ok = f"{gid}-ok"
+
+    def change(doc):
+        t = doc["tasks"].get(ok)
+        if not t:
+            raise SystemExit(f"{gid} has no plan yet: add its tasks and `serve <id> {gid}`")
+        if t["status"] != "todo" or not words:
+            raise SystemExit(f"{ok} is {t['status']}" if words else "give the owner's words")
+        t.update(status="done", note=words)
+    edit_doc(path, change)
+    eventlog.emit("taskgraph", "done", task=ok, agent=None, tasks=Path(path).resolve().as_posix())
+
+
+def waits(tasks, tid, all_deps):
+    """Unfinished deps that stop a claim: any when `all_deps` or for a final check, else only the owner's approval."""
+    return [d for d in tasks[tid].get("deps", []) if tasks.get(d, {}).get("status") != "done"
+            and (all_deps or tasks[tid].get("step") == "check" or tasks.get(d, {}).get("step") == "ok")]
 
 
 class locked(FileLock):
@@ -188,8 +254,8 @@ def claim(path, tid, agent, hours=LEASE_H, renew=False, at=None, attempt=None):
             raise SystemExit(f"no task {tid}")
         t, st = tasks[tid], claim_state(tasks[tid], at)
         strict = held.shared or "acceptance" in t
-        if held.shared and not renew and (waits := [d for d in t.get("deps", []) if tasks.get(d, {}).get("status") != "done"]):
-            raise SystemExit(f"{tid} waits on {', '.join(waits)}")
+        if not renew and (left := waits(tasks, tid, held.shared)):
+            raise SystemExit(f"{tid} waits on {', '.join(left)}")
         if st and st[0] == "live" and st[1] != agent:
             raise SystemExit(f"{tid} is claimed by {st[1]} until {st[2]}; review it read-only or wait")
         if renew and not (st and st[1] == agent):
@@ -247,11 +313,11 @@ def verified(path, tid, agent, at, attempt):
 
 
 @hub.retried
-def finish(path, tid, status, agent=None, at=None, attempt=None, work=None):
+def finish(path, tid, status, agent=None, at=None, attempt=None, work=None, note=None):
     """Set done / dropped / todo (release) and end the claim; an agent may not finish another's live claim.
 
     A shared task, or one with `acceptance`, also needs the current attempt; `done` on the latter needs its evidence to
-    verify (README.md). `work` is the commit the shared branch moves to in the same step."""
+    verify (README.md). `work` is the commit the shared branch moves to in the same step; `note` what shows a goal is met."""
     checked = verified(path, tid, agent, at, attempt) if status == "done" else None
     with locked(path) as held:
         tasks = load(path)
@@ -265,7 +331,11 @@ def finish(path, tid, status, agent=None, at=None, attempt=None, work=None):
             raise SystemExit(f"{tid} is claimed by {st[1]} until {st[2]}; only they (or the owner, by editing) end it")
         if status == "done" and (checked is not None or "acceptance" in task) and task != checked:
             raise SystemExit(f"{tid} changed during verification; retry")
-        if held.shared or "acceptance" in task:
+        if status == "done" and task.get("step") and not note:
+            raise SystemExit(f"{tid}: use `approve` with the owner's words, or `met` with what shows it")
+        if status == "done" and (left := waits(tasks, tid, False)):
+            raise SystemExit(f"{tid} waits on {', '.join(left)}")
+        if held.shared or "acceptance" in task or note:
             check_attempt(task, attempt)
             if st[0] == "expired" and status != "todo":
                 raise SystemExit(f"{tid}: lease expired; claim again before completion")
@@ -273,6 +343,12 @@ def finish(path, tid, status, agent=None, at=None, attempt=None, work=None):
                 task["accepted"] = {"attempt": attempt, "digest": task["acceptance"]["pin"]}
         task["status"] = status
         task.pop("claim", None)
+        if note:
+            task["note"] = note
+        if status == "dropped":
+            for t in tasks.values():
+                if t.get("step") == "check" and tid in t["deps"]:
+                    t["deps"].remove(tid)
         if agent:
             tasks[tid]["ended_by"] = agent      # the stop hook knows which session worked this graph
         late = before and at is None and status != "todo"
@@ -373,14 +449,20 @@ def set_status(path, tid, status):
             raise SystemExit(f"no task {tid}")
         if held.shared or "acceptance" in tasks[tid]:
             raise SystemExit(f"{tid} is shared or has acceptance evidence: claim it and complete with done")
+        if left := waits(tasks, tid, False):
+            raise SystemExit(f"{tid} waits on {', '.join(left)}")
         tasks[tid]["status"] = status
         save(path, tasks)
 
 
-def add(path, tid, what):
-    """Add a todo task; starts the task list when there is none."""
+def start_list(path):
     if not Path(path).exists():
         write_atomic(path, '{"tasks": {}}')
+
+
+def add(path, tid, what):
+    """Add a todo task; starts the task list when there is none."""
+    start_list(path)
 
     def change(doc):
         if tid in doc["tasks"]:
@@ -476,7 +558,7 @@ def goals_check(tasks, text):
     out = [f"goals.md: heading for {t} ({status.get(t, 'not in tasks.json')}): pop it"
            for t in tagged if status.get(t) not in ("todo", "running")]
     out += [f"goals.md: no heading for live task {t}" for t, s in status.items()
-            if s in ("todo", "running") and t not in tagged]
+            if s in ("todo", "running") and t not in tagged and not tasks[t].get("step")]
     untagged = len(re.findall(r"^## (?!.*\[task:)", text, re.MULTILINE))
     return out + ([f"goals.md: {untagged} headings carry no [task: id] tag"] if untagged else [])
 
@@ -487,6 +569,11 @@ def main(argv):
     path, cmd = argv[0], argv[1]
     if cmd == "add":
         return add(path, argv[2], " ".join(argv[3:]))
+    if cmd == "goal":
+        gid = set_goal(path, " ".join(argv[2:]))
+        print(f"{gid} is set. Next: 1-3 tasks, each with `add <id> <what>` and `serve <id> {gid}`; show the owner the plan; "
+              f"on their yes, `approve {gid} \"<their words>\"`")
+        return
     if cmd in ("share", "join"):
         {"share": share, "join": join}[cmd](path, *argv[2:4])
         if not hub.gated(hub.of(path)):
@@ -504,12 +591,18 @@ def main(argv):
     elif cmd == "ambitions":
         for aid, a in ambition_view(load_doc(path)).items():
             print(f"{aid} [{a['state']}, confidence {a['confidence']}] {a['done']}/{a['total']} goals: {a['what']}")
+            if done_when := (g := load_doc(path)["ambitions"][aid]).get("done_when"):
+                print(f"    done when: {done_when} | limits: {g['limits']}")
             for t in a["goals"]:
                 print(f"    {t} {tasks[t].get('status', 'todo')}: {tasks[t].get('what', '')}")
     elif cmd == "ambition":
         set_ambition(path, argv[2], argv[3], " ".join(argv[4:]) or None)
     elif cmd == "retire":
         retire_ambition(path, argv[2], " ".join(argv[3:]) or "no reason given")
+    elif cmd == "approve":
+        approve(path, argv[2], " ".join(argv[3:]))
+    elif cmd == "met":
+        finish(path, f"{argv[2]}-check", "done", argv[3], attempt=argv[4], note=" ".join(argv[5:]))
     elif cmd == "serve":
         serve(path, argv[2], argv[3])
     elif cmd == "goals":
