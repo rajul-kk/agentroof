@@ -51,7 +51,8 @@ the behaviour.
 | `stalelock.py` | file locks and atomic writes |
 
 The tools marked (extension) are in `extensions/orchestration-ext/tools/`, documented in its [README](../extensions/orchestration-ext/tools/README.md); they work only where that extension is on. Acceptance evidence and the
-`quality` comparison are in `extensions/evidence-ext/tools/` ([README](../extensions/evidence-ext/tools/README.md)).
+`quality` comparison are in `extensions/evidence-ext/tools/` ([README](../extensions/evidence-ext/tools/README.md)), and the hypothesis review loop in
+`extensions/devloop-research/tools/` ([README](../extensions/devloop-research/tools/README.md)).
 
 ## taskgraph.py
 
