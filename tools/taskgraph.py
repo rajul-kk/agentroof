@@ -42,7 +42,7 @@ def save(path, tasks, ambitions=None, work=None):
     """Atomic rewrite (a reader never sees half a file) that keeps every other top-level key, ambitions included."""
     doc = load_doc(path) if Path(path).exists() else {}
     # tasks named before the rule keep their names, which notes and commits refer to
-    doc.setdefault("old_names", [t for t, v in doc.get("tasks", {}).items() if name_problem(t, v)])
+    doc.setdefault("old_names", [t for t, v in doc.get("tasks", tasks).items() if name_problem(t, v)])
     doc["tasks"] = tasks
     if ambitions is not None:
         doc["ambitions"] = ambitions
