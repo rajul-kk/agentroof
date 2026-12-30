@@ -74,12 +74,20 @@ def test_a_conceded_attack_narrows_the_claim_and_needs_a_new_round(run):
 def test_three_rounds_with_an_open_attack_is_contested_and_a_dropped_one_is_final(run, capsys):
     run("attack", "H1", "bob", "rival", "z explains it", "--test", "hold z fixed")
     for _ in range(hy.ROUNDS):
+        assert "contested" not in capsys.readouterr().out
         run("round", "H1", "bob", *ALL)
     assert "contested" in capsys.readouterr().out
     run("drop", "H1", "ann", "z explains it")
     assert not survives(run)
     with pytest.raises(SystemExit, match="was dropped"):
         run("round", "H1", "bob", *ALL)
+
+
+def test_an_attack_first_raised_late_is_not_contested_yet(run, capsys):
+    for _ in range(hy.ROUNDS):
+        run("round", "H1", "bob", *ALL)
+    run("attack", "H1", "bob", "prior", "a 2024 paper shows the opposite", "--test", "its table 2")
+    assert "contested" not in capsys.readouterr().out
 
 
 def test_the_brief_leaves_out_the_proposers_reasons(run, capsys):

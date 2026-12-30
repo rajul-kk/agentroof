@@ -37,7 +37,7 @@ refuses on is in `tools/README.md` beside this file.
    - `conceded`: it's right. Then `revise` the claim down to what holds, or `drop` it.
    A test that needs paid or quota compute, or a gated run, is the owner's yes or a gate.
 5. **Rulings**: the antagonist gets a new `H brief` and rules on each answer from the evidence, and may add attacks. A changed claim always needs a new round.
-6. **Stop** at `survived`, `refuted`, or `contested` (three rounds with an attack still open). Contested goes to the owner with both sides in
+6. **Stop** at `survived`, `refuted`, or `contested` (an attack still open after three rounds). Contested goes to the owner with both sides in
    two lines each and the test that would settle it. Never keep going to wear the antagonist down.
 
 ## Afterwards

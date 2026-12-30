@@ -30,7 +30,7 @@ KINDS = {
     "scope": "it holds only for the cases tried",
     "test": "the planned test would pass even if the claim were false",
 }
-ROUNDS = 3
+ROUNDS = 3    # an attack still open this many rounds after it was raised goes to the owner
 CARD = ("claim", "predicts", "wrong_if")
 
 
@@ -59,7 +59,8 @@ def verdict(h, root):
     if h.get("dropped"):
         return "refuted", left
     if left:
-        return ("contested" if len(h["rounds"]) >= ROUNDS else "under attack"), left
+        rounds = max(len(h["rounds"]) - h["attacks"][n - 1]["after"] for n in left)
+        return ("contested" if rounds >= ROUNDS else "under attack"), left
     if not any(r["version"] == version for r in h["rounds"]):
         return ("not attacked" if version == 1 else "changed since the last attack round"), left
     return ("survived" if version == 1 else "survived, narrowed"), left
@@ -181,7 +182,7 @@ def main(argv=None):
             raise SystemExit(f"no attack {a.n}")
         version = len(h["versions"])
         if a.verb == "attack":
-            h["attacks"].append({"by": a.agent, "kind": a.kind, "what": a.what, "test": a.test, "version": version, "t": now})
+            h["attacks"].append({"by": a.agent, "kind": a.kind, "what": a.what, "test": a.test, "version": version, "after": len(h["rounds"]), "t": now})
         elif a.verb == "round":
             seen = dict(c.split("=", 1) for c in a.checked if "=" in c)
             if missing := [k for k in KINDS if not seen.get(k, "").strip()]:

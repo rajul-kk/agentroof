@@ -10,7 +10,7 @@ Keep it out of git with `.git/info/exclude`.
 | `not attacked` | no finished round |
 | `under attack` | an attack is open |
 | `changed since the last attack round` | the claim, prediction or `wrong-if` was revised after the last round |
-| `contested` | three rounds or more, and an attack is still open: the owner decides |
+| `contested` | an attack is still open three rounds after it was raised, counting its own: the owner decides |
 | `survived`, `survived, narrowed` | a finished round on the current version and every attack closed; narrowed if it was ever revised |
 | `refuted` | dropped by its proposer; final |
 
