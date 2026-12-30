@@ -245,10 +245,18 @@ def checkout(repo, ref=None):
         yield tree
 
 
+def analyse_at(repo, ref=None):
+    """`analyse` of the repo's Python files at `ref`, or in the working tree, without ignored ones."""
+    with checkout(repo, ref) as tree:
+        return analyse(top_of(repo), tree=tree)
+
+
 def counts(repo, ref=None):
     """How many files, imports and links of each kind the repo's Python files have at `ref`, or in the working tree."""
-    with checkout(repo, ref) as tree:
-        r = analyse(top_of(repo), tree=tree)
+    return tally(analyse_at(repo, ref))
+
+
+def tally(r):
     return {"files": r["files"], "edges": len(r["edges"]), **{k: len(r[k]) for k in COUNTED}}
 
 

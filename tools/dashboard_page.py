@@ -413,9 +413,12 @@ function codeTab(p){
     kv([row('Cycles at startup','eager_cycles','files that import each other as they load: break these first'),
       row('All import cycles','cycles','also counting imports made inside a function'),
       row('Hidden links','hidden','files that keep changing together without importing each other'),
-      row('Needless links','needless','an import with only one or two users, between files that seldom change together'),
+      row('Links worth a look','needless','an import with only one or two users, between files that seldom change together: often fine'),
       row('Volatile imports','volatile','a file importing one that changes far more often'),
       n.errors?row('Scan problems','errors','files the scan could not read'):null]),
+    h('h2',{},'Files worth a look'),
+    c.look.length?rows('look:'+p.path,c.look.map(f=>h('div.task',{},h('div.sum',{},h('span.mark'),h('span',{},f.file,h('span.where',{},f.notes.join('; '))),h('span.where',{},f.role)))))
+      :h('p.dim',{},'None: every file says what it is for, none is oversized and none is in an import loop.'),
     EMBED?null:graphBox(p),
     h('h2',{},'Recent untangle passes'),
     c.passes.length?kv(c.passes.slice().reverse().map(x=>[when(x.t),h('span',{class:worse(x)?'you':''},

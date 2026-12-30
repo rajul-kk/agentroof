@@ -13,6 +13,20 @@ that removes hidden and needless links can stand in). In this loop:
   startup, all cycles, hidden, needless and volatile links); a rise in cycles or hidden links is fixed or explained in
   the report. `python <tools>/codegraph.py <repo> --paths ...` gives the detail; `/ponytail-debt` lists
   `shortcut:` comments (each fixed or logged) and `/ponytail-audit` covers a whole-gate pass.
+- **Separation:** `python <tools>/separation.py <repo>` gives each file a role and lists what is worth a look (`--all`: every
+  file). Read the notes on the files the change touched; fix, or say in the report why it stays:
+
+  | Role | It is | Keep it so |
+  |---|---|---|
+  | shared | used by 3 or more files | one subject, few imports of its own, seldom changed; nothing that serves only one user |
+  | part | used by 1 or 2 files | one job, reached through a few functions |
+  | entry | used by none: a command, page or script | puts parts together; logic another file needs moves to a part |
+  | test | checks a part | free to import what it tests |
+
+  An import loop: move what both sides need into a third file, or pass it in. A long file or function: split by subject, not
+  by length, and only when the halves would change for different reasons. Files that keep changing together without an
+  import: name what they share, or merge them. A link that seldom changes together is no fault: never remove an import
+  for the count alone.
 - Behaviour unchanged at the end: tests plus a before/after run on real data (outputs by sha256).
 - Remove implicit state machines (mode flags, required call orders, module-level mutable state), tangled functions
   (several jobs, boolean parameter lists) and tangled tests (several behaviours, order or shared state), in the

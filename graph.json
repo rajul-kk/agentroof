@@ -5,7 +5,7 @@
   "Jobs": ["tools/slots.py", "tools/dispatch.py", "tools/launch.py", "tools/jobq.py", "tools/services.py", "tools/sweep.py"],
   "Lints": ["tools/memlint.py", "tools/learn.py", "tools/autolint.py", "tools/claimcheck.py", "tools/skillcheck.py"],
   "Reviews": ["tools/receipts.py", "tools/safemerge.py", "tools/bench.py"],
-  "Code graph": ["tools/codegraph.py", "tools/boundaries.py", "tools/graphview.py"],
+  "Code graph": ["tools/codegraph.py", "tools/boundaries.py", "tools/graphview.py", "tools/separation.py"],
   "Status and dashboard": ["tools/loop.py", "tools/dashboard*.py", "tools/mcp_server.py"],
   "Settings": ["tools/onboard.py"],
   "Setup": ["tools/install.py", "tools/suite.py", "tools/pack.py", "tools/conftest.py"],

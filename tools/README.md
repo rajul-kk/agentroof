@@ -37,6 +37,7 @@ the behaviour.
 | `resume.py` | keeps claims in step with their sessions and resumes a session gone idle with work left |
 | `bench.py` | is the working tree faster than a commit, with the same output, no more memory and no new tangles |
 | `codegraph.py`, `boundaries.py` | import graph, its loops and git co-change for untangle |
+| `separation.py` | each Python file's role (shared, part, entry, test), purpose and links, and which are worth a look |
 | `graphview.py` | draws the import graph (modules, inside one, one file, or what changed since a commit) and checks modules for loops |
 | `skillcheck.py` | the skills folder is complete and linked into every harness |
 | `hooks.py`, `gitguard.py` | harness hooks and git hooks that enforce the hard rules |
@@ -452,6 +453,15 @@ are outside the model. Each invocation reads the current files. `counts(repo, re
 imports and each kind of link for a commit or the working tree, resolving imports the default way (packages, and
 scripts beside each other); pass `--roots` to the CLI to see links between script folders.
 
+## separation.py
+
+`python separation.py <repo> [--all]` gives each file a role: shared (3 or more files use it), part (1 or 2), entry (none) or
+test, with the first line of its docstring. It lists a file as worth a look when it is in an import loop, is over 500 lines,
+has a function or class over 100 lines, is shared yet changes at least twice as often as 3 or more of its users, keeps changing with a file it does
+not import, or has no docstring. Without `--all` only those are printed; the dashboard's Code tab lists the same. The limits
+are where to look, not pass marks. `load_loop` is the edit hook's check: it follows load-time imports from the edited file
+for at most 3 seconds and says nothing past that. Imports through a changed `sys.path` are not seen.
+
 ## graphview.py
 
 `python graphview.py <repo> <out.html>` draws the working tree's imports as one HTML file that works offline, an arrow from each
@@ -513,7 +523,7 @@ folder, a dangling link, a skill devloop names that doesn't exist or one devloop
 | `hooks.py rules [part]` | plugin installs only: puts the always-on rules (`ALWAYS.md`, or `<part>/ALWAYS.md` for an add-on) into the session context, filled in with the configured `tools_dir` and `skills_dir` (`~/.devstack.json` first, else this copy's); notes an add-on that `modules` does not yet name, and a missing `LOCAL.md` |
 | `hooks.py bash-guard` | denies a python/sed/perl/node/cat/tee heredoc whose body holds a backslash sequence that arrives changed (the Bash tool halves every `\\`, even under a quoted delimiter; an unquoted one also lets bash rewrite `\$`, `` \` `` and a line-ending backslash; a lone `\n` or `C:\Users` arrives intact), a hand `git commit`/`push` in a queued repo, and, with `block_hand_pushes`, any hand push, remote change or repo creation |
 | `hooks.py memory-check` | runs memlint after a write under a memory folder |
-| `hooks.py comment-check` | after an Edit/Write of a code file, tells the agent to trim a docstring over 3 lines under a def or class (Python), a comment narrating history or reviews (dates, "changed from", "per the review"), or comment-only lines over a quarter of 15+ lines (lint L145); then reports what `autolint.py` finds in the lines written |
+| `hooks.py comment-check` | after an Edit/Write of a code file, tells the agent to trim a docstring over 3 lines under a def or class (Python), a comment narrating history or reviews (dates, "changed from", "per the review"), or comment-only lines over a quarter of 15+ lines (lint L145); then reports what `autolint.py` finds in the lines written, and an import written there that closes a load-time loop (`separation.py`) |
 | `hooks.py stop` | for a session that claimed or ended a task in the project's `tasks.json` (nearest one above `cwd`, else the config's `tasks`; claims end in the first 8 characters of the session id, `done` records `ended_by`): refuses the stop while it holds a live claim or an agent task is free (todo and ready, or running on an expired claim), naming them, unless the owner has paused everything or this project (a `pause` flag) or the last message has a `Stopping: <reason>` line; at most `stop_nudges` (8) nudges in a row without progress (a claim or `ended_by` change resets the count), kept under a lock in `stop-nudges.json` beside the event log; a session with a background task running (such as `eventlog.py wait`) may stop, since Claude Code wakes it when that task exits; each nudge, wait and reasoned stop is an event-log line |
 | `hooks.py pre-compact` | for the same sessions: writes `handoff-auto-<session8>.md` beside `tasks.json` (held and free tasks, `handoff.md` age, the last three assistant messages from the transcript) and prints text Claude Code adds to the compaction prompt. It does not block: Claude Code compacts anyway once the context is too long. After compaction, `session` points the same session at `handoff.md` and its own snapshot |
 | `hooks.py stuck` | on a failed tool call (`PostToolUseFailure`): counts identical calls (tool and input) per session in `stuck.json` beside the event log; on the 3rd failure, and every 3rd after, tells the agent not to rerun it unchanged; the 3rd opens a `stuck` incident in the learning log |
