@@ -5,6 +5,7 @@ import json
 import dispatch
 import launch
 import loop
+import detection
 import onboard
 import pytest
 import slots
@@ -60,10 +61,10 @@ def test_detect_fresh_machine_and_isolated_errors(tmp_path, monkeypatch):
         "enabledPlugins": None,
         "hooks": {"Stop": [{"hooks": [{"command": 'python "C:/my dir/hooks.py" stop'}]}]},
     }), encoding="utf-8")
-    assert onboard._probe_hooks_mode(acct) == "hooks"
-    monkeypatch.setattr(onboard.resume, "graphs", lambda now=None: [proj / "tasks.json"])
-    monkeypatch.setattr(onboard.resume, "transcripts", lambda prefix="": [])
-    info = onboard.detect(cfg_path=cfg_path, cwd=proj, roots=[tmp_path], include_processes=False)
+    assert detection._probe_hooks_mode(acct) == "hooks"
+    monkeypatch.setattr(detection.resume, "graphs", lambda now=None: [proj / "tasks.json"])
+    monkeypatch.setattr(detection.resume, "transcripts", lambda prefix="": [])
+    info = detection.detect(cfg_path=cfg_path, cwd=proj, roots=[tmp_path], include_processes=False)
     assert info["config"]["exists"] is False and info["config"]["configured"] is False
     paths = {p["path"] for p in info["projects"]}
     assert git_only.resolve().as_posix() in paths
@@ -169,8 +170,8 @@ def test_apply_config_backup_and_rollback_spares_edits(tmp_path):
 
 def test_onboard_cli_invalid_combos_and_preview_is_read_only(tmp_path, monkeypatch, capsys):
     cfg_path = _env_cfg(tmp_path, monkeypatch)
-    monkeypatch.setattr(onboard.resume, "graphs", lambda now=None: [])
-    monkeypatch.setattr(onboard.resume, "transcripts", lambda prefix="": [])
+    monkeypatch.setattr(detection.resume, "graphs", lambda now=None: [])
+    monkeypatch.setattr(detection.resume, "transcripts", lambda prefix="": [])
     assert onboard.main(["preset", "balanced", "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["applied"] is False and payload["changed"] is True

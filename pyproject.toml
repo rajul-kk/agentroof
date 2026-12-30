@@ -18,4 +18,4 @@ devloop = "suite:main"
 
 [tool.setuptools]
 package-dir = { "" = "tools" }
-py-modules = ["jobq", "launch", "dispatch", "slots", "proc", "eventlog", "resumestate", "learn", "stackconfig", "stalelock", "taskboard", "taskgraph", "hub", "safemerge", "worktrees", "suite"]
+py-modules = ["jobq", "launch", "dispatch", "slots", "proc", "eventlog", "resumestate", "learn", "stackconfig", "stalelock", "taskboard", "taskgraph", "ambitions", "hub", "safemerge", "worktrees", "suite"]
