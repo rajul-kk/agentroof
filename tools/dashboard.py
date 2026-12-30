@@ -7,6 +7,7 @@ CLI: python dashboard.py [--port 8765] [--tasks <tasks.json>] [--no-open | --app
      --shortcut adds that command to the Windows Start menu.
 """
 import argparse
+import contextlib
 import difflib
 import hashlib
 import hmac
@@ -52,6 +53,7 @@ MANIFEST = {"name": "dev-loop", "short_name": "dev-loop", "id": "/", "start_url"
             "background_color": "#17211f", "theme_color": "#17211f",
             "icons": [{"src": "/icon.svg", "type": "image/svg+xml", "sizes": "any"}]}
 FRESH_S, STALE_S = 30, 120
+DISK_S = 3600      # measuring every project's folder reads the disk for some 15 s
 IDLE_CHECK_S, IDLE_CHECKS = 30, 20
 T3_DATA = Path.home() / ".t3" / "userdata"
 BOOKKEEPING = ("services", "taskgraph", "resume", "inbox", "owner", "agents", "handoffs", "receipt", "stop-guard", "bench")  # event-log jobs that are not runs
@@ -110,10 +112,10 @@ def upkeep(path, doc, now=None):
 
 def project_view(path, now=None):
     """One project's tasks, each with the state the page shows (done, dropped, running, later, you, ready or waiting),
-    its plan in waves and the loose ends to tidy."""
+    what is stuck and the loose ends to tidy."""
     path = Path(path)
-    out = {"name": path.name, "path": path.as_posix(), "tasks": {}, "ambitions": {}, "problems": [], "clashes": {},
-           "waves": [], "stuck": [], "upkeep": []}
+    out = {"name": path.name, "path": path.as_posix(), "tasks": {}, "ambitions": {}, "problems": [],
+           "stuck": [], "upkeep": []}
     if not (path / "tasks.json").is_file():
         return out
     try:
@@ -143,8 +145,7 @@ def project_view(path, now=None):
                                   "yes": tasks.get(f"{aid}-ok", {}).get("note"), "evidence": tasks.get(f"{aid}-check", {}).get("note")}
                             for aid, a in taskgraph.ambition_view(doc).items()}
         out["problems"] = taskgraph.check(tasks) + taskgraph.ambition_problems(doc)
-        out["clashes"] = taskgraph.clashes(tasks, sorted(ready))
-        out["waves"], out["stuck"] = taskgraph.waves(tasks)
+        out["stuck"] = taskgraph.waves(tasks)[1]
         out["upkeep"] = upkeep(path, doc, now)
     except Exception as exc:  # noqa: BLE001
         out["error"] = f"{type(exc).__name__}: {exc}"
@@ -184,6 +185,42 @@ def timeline(events, holders, now, ratios=None, hours=24):
         runs.append(r)
     runs += going.values()
     return sorted(runs, key=lambda r: r["start"] or r["end"])
+
+
+def folder_gb(path):
+    """Disk space of a folder in GB, links and junctions not followed."""
+    total, todo = 0, [str(path)]
+    while todo:
+        with contextlib.suppress(OSError), os.scandir(todo.pop()) as entries:
+            for e in entries:
+                st = e.stat(follow_symlinks=False)
+                if e.is_symlink() or getattr(st, "st_file_attributes", 0) & 0x400:     # a junction or other reparse point
+                    continue
+                if e.is_dir(follow_symlinks=False):
+                    todo.append(e.path)
+                else:
+                    total += st.st_size
+    return round(total / 2 ** 30, 1)
+
+
+def sharing(events, holders, paths, rows=None, up=None):
+    """Who has the memory now: each queued job with its project, what it reserved and what it uses, then the biggest other programs.
+
+    None when the system lists no processes in time, as a busy one may."""
+    rows, up = proc.processes() if rows is None else rows, proc.parents() if up is None else up
+    if not rows:
+        return None
+    where = {e["job"]: e["dir"] for e in events if e.get("event") == "queued" and e.get("dir")}
+    used, jobs, taken = {pid: gb for pid, _, gb in rows}, [], set()
+    for h in holders:
+        pids = proc.tree(h["pid"], up)
+        taken |= pids
+        at = Path(where[h["job"]]) if h["job"] in where else None
+        home = [p for p in paths if at and (at == Path(p) or Path(p) in at.parents)]
+        jobs.append({"job": h["job"], "project": max(home, key=len, default=""), "cls": h["cls"], "reserved_gb": h["ram_gb"],
+                     "used_gb": round(sum(used.get(p, 0) for p in pids), 1)})
+    return {"jobs": jobs, "programs": [{"name": n.removesuffix(".exe"), "count": c, "gb": gb}
+                                       for n, c, gb in proc.by_program([r for r in rows if r[0] not in taken], 6)]}
 
 
 def learning_view(now=None):
@@ -273,7 +310,7 @@ class State:
         self.tasks_path = tasks_path or stackconfig.CFG["tasks"]
         self._lock, self._busy, self._slow = threading.Lock(), False, None
         self._events = (None, [])
-        self._scan, self._code, self._code_lock, self._code_cache = scan_code, {}, threading.Lock(), {}
+        self._scan, self._code, self._code_lock, self._code_cache, self._disk = scan_code, {}, threading.Lock(), {}, {}
 
     def events(self):
         """The event log's tail, read again only when the file has changed (each poll would read a megabyte)."""
@@ -306,6 +343,9 @@ class State:
             "health": health,
             "learning": _guarded(errors, "learning", learning_view, None),
             "t3": t3_threads(),
+            "sharing": _guarded(errors, "sharing", lambda: sharing(
+                self.events(), slots.holders(slots.ROOT, prune=False), [p["path"] for p in det["projects"]]), None)
+            or (self._slow and self._slow[1]["sharing"]),      # the last good reading
         })
         if self._scan and self._code_lock.acquire(blocking=False):
             threading.Thread(target=self._scan_code, args=(self._slow[1]["project_paths"],), daemon=True).start()
@@ -320,6 +360,9 @@ class State:
                 except Exception as exc:  # noqa: BLE001
                     out[p] = {"error": f"{type(exc).__name__}: {exc}"}
             self._code = out
+            for p in paths:
+                if time.monotonic() - self._disk.get(p, (-DISK_S, 0))[0] >= DISK_S:
+                    self._disk[p] = (time.monotonic(), folder_gb(p))
         finally:
             self._code_lock.release()
 
@@ -359,7 +402,7 @@ class State:
     def snapshot(self, refresh=False):
         slow = self.slow(refresh)
         errors, now = dict(slow["errors"]), datetime.now()
-        projects = [{**project_view(p), "code": self._code.get(p)} for p in slow["project_paths"]]
+        projects = [{**project_view(p), "code": self._code.get(p), "disk_gb": self._disk.get(p, (0, None))[1]} for p in slow["project_paths"]]
         graphs = [g for p in projects if (g := Path(p["path"]) / "tasks.json").is_file()]
         ratios = {c: m for c, (_, m) in (slow["learning"] or {}).get("timing", {}).items()}
         claimed = {t["claim"]["agent"].split(":")[-1][:8] for p in projects for t in p["tasks"].values() if t["claim"]}

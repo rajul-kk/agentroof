@@ -76,6 +76,8 @@ pre{font:12.5px/1.5 var(--mono);background:var(--panel);border:1px solid var(--l
 .proj{display:grid;grid-template-columns:minmax(0,210px) minmax(0,1fr) 190px;gap:4px 18px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
 .proj:hover .id{text-decoration:underline;text-underline-offset:3px}
 .proj .id{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.proj .track{height:8px;margin:0}
+.goal{border-bottom:1px solid var(--line)}.goal.sub{margin-left:18px}.goal .proj{border:0;padding:2px 0 10px}.goal .task:last-of-type{border:0}
+.aim>summary{padding-top:10px}.aim>summary .clip{color:var(--ink)}.aim[open]>summary .clip{display:block}.aim>div{padding:0 0 10px 18px}
 .row .proj{border:0;padding:4px 0 0}
 .more{display:block;padding:10px 0;color:var(--dim)}.more:hover{color:var(--ink)}
 .sum>.where:last-child,summary>.where:nth-child(3){max-width:36ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -115,6 +117,7 @@ __GRAPH__
 .scroll{overflow-x:auto;margin-top:12px}
 .answer input{flex:1 1 260px;padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
 .lane{display:grid;grid-template-columns:minmax(80px,170px) minmax(0,1fr) minmax(110px,auto);gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.lane.use{grid-template-columns:200px minmax(0,1fr) 230px}.lane .gauge{margin:0;max-width:none}
 .lane>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lane.axis{border:0;padding:0;color:var(--dim);font-size:12px}.lane.axis div{display:flex;justify-content:space-between}
 .bar{position:relative;height:12px;background:linear-gradient(90deg,var(--line) 1px,transparent 1px) 0 0/25% 100%}
@@ -126,7 +129,7 @@ __GRAPH__
 .weeks i{flex:1;background:var(--done);min-height:1px}.weeks i.r{background:var(--stop)}.weeks i.l{background:var(--go)}
 .key{display:flex;gap:16px;font-size:12px;color:var(--dim);margin-bottom:6px}.key i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;background:var(--done)}
 .key i.r{background:var(--stop)}.key i.l{background:var(--go)}
-@media(max-width:600px){.proj{grid-template-columns:minmax(0,1fr) auto}.proj .track{grid-column:1/-1;order:1}.sum>.where:last-child,summary>.where:nth-child(3){max-width:16ch}.lane{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}.lane .bar,.lane.axis div{grid-column:1/-1;order:1}.lane.axis>span{display:none}}
+@media(max-width:600px){.lane.use{grid-template-columns:minmax(0,1fr) auto}.lane.use .gauge{grid-column:1/-1;order:1}.proj{grid-template-columns:minmax(0,1fr) auto}.proj .track{grid-column:1/-1;order:1}.sum>.where:last-child,summary>.where:nth-child(3){max-width:16ch}.lane{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}.lane .bar,.lane.axis div{grid-column:1/-1;order:1}.lane.axis>span{display:none}}
 @media(max-width:860px){
   #app{display:block}
   #rail{position:static;height:auto;flex-direction:row;align-items:center;border:0;border-bottom:1px solid var(--line);padding:10px 14px;overflow-x:auto;scrollbar-width:none}
@@ -218,7 +221,7 @@ function thread(t){
 function task(id,t,p,where){
   const w=why(id,t,p);
   const side=t.state==='running'?(t.claim?(t.claim.live?holder(t):'claim expired'):'no claim')
-    :t.state==='later'?(t.later.until?'until '+day(t.later.until):'no date set'):t.state==='waiting'?'after '+w.deps[0]+(w.deps.length>1?' and '+(w.deps.length-1)+' more':''):t.state==='ready'&&w.held.length?w.held[0]:'';
+    :t.state==='later'?(t.later.until?'until '+day(t.later.until):'no date set'):p.stuck.includes(id)?h('span.you',{},'stuck: needs a new plan'):t.state==='waiting'?'after '+w.deps[0]+(w.deps.length>1?' and '+(w.deps.length-1)+' more':''):t.state==='ready'&&w.held.length?w.held[0]:'';
   const key='t:'+p.path+':'+id,asks=['you','later'].includes(t.state)&&t.decision;
   return fold('task',key,false,[h('span.mark.'+t.state),asks?h('span',{},h('span.ask',{},t.decision),h('span.where',{},(where?where+', ':'')+id)):h('span',{},h('span.id',{},id),where?h('span.where',{},where):null),h('span.where',{},side),asks&&t.state==='you'?null:h('span.clip',{},t.state==='later'?'You said: '+t.later.why:t.what)],()=>
     h('div.body',{},h('p',{},t.what||'No description.'),
@@ -327,16 +330,44 @@ function nowView(){
     rest.length?fold('group','rest',!all.some(live),['Nothing open',h('span.dim',{},rest.length)],()=>rows('rest',rest.map(row))):null,
   ];
 }
+const gb=n=>(n<0.1?'under 0.1':n.toFixed(1))+' GB';
+const near=p=>s=>(s.cwd||'').replace(/\\/g,'/').toLowerCase().startsWith(p.path.toLowerCase());
+function uses(p){
+  const all=(data.sharing||{}).jobs||[],jobs=all.filter(j=>j.project===p.path),live=data.sessions.filter(s=>s.idle_min<10&&near(p)(s)).length;
+  return [jobs.length?plural(jobs.length,'job')+' using '+gb(jobs.reduce((a,j)=>a+j.used_gb,0))+' of memory':data.sharing&&all.every(j=>j.project)?'No job running':'',
+    live?plural(live,'session')+' active':'',p.disk_gb!=null?gb(p.disk_gb)+' on disk':''].filter(Boolean).join(', ');
+}
+const KNOWN={svchost:'Windows services',MsMpEng:'Windows Defender','Memory Compression':'Windows, compressed memory',vmmem:'Docker and WSL',vmmemWSL:'Docker and WSL',explorer:'Windows Explorer'};
+function sharingSection(){
+  const m=data.machine,s=data.sharing,lim=m.effective_limits;
+  if(!s)return null;
+  const nm=names(),by={};
+  for(const j of s.jobs)(by[j.project]=by[j.project]||[]).push(j);
+  const sum=(js,k)=>js.reduce((a,j)=>a+j[k],0),label=k=>k?nm(data.projects.find(p=>p.path===k)||{name:k.split('/').pop(),path:k}):'project not recorded';
+  const who=[...Object.entries(by).map(([k,js])=>['Jobs: '+label(k),sum(js,'used_gb'),plural(js.length,'job')+', '+gb(sum(js,'reserved_gb'))+' reserved']),
+    ...s.programs.filter(x=>x.gb>=0.1).map(x=>[KNOWN[x.name]||x.name,x.gb,plural(x.count,'process','processes')])].sort((a,b)=>b[1]-a[1]);
+  const slot=k=>[s.jobs.filter(j=>j.cls===k).length,lim.limits[k]];
+  const disk=data.projects.filter(p=>p.disk_gb!=null).sort((a,b)=>b.disk_gb-a.disk_gb);
+  const bar=(name,n,max,side)=>h('div.lane.use',{},h('span.id',{title:name},name),h('div.gauge',{role:'img','aria-label':name+': '+gb(n)},h('i',{style:'width:'+Math.min(100,100*n/max)+'%'})),h('span.where',{},h('b',{},gb(n)),side?', '+side:''));
+  return [h('h2',{},'Who is using the memory'),
+    rows('who',who.map(([n,x,side])=>bar(n,x,m.ram_total_gb,side)),7),
+    h('h2',{},'Room for jobs'),
+    kv([['Running',['light','medium','heavy'].map(k=>slot(k)[0]+' of '+slot(k)[1]+' '+k).join(', ')],
+      ['Reserved by jobs',gb(sum(s.jobs,'reserved_gb'))+', using '+gb(sum(s.jobs,'used_gb'))],
+      ['Kept free',lim.os_reserve_gb+' GB for the system']]),
+    disk.length?[h('h2',{},'Disk used by each project'),rows('disk',disk.map(p=>bar(nm(p),p.disk_gb,disk[0].disk_gb)),6)]:null];
+}
 function projectView(p){
-  const tabs=[['tasks','Tasks'],['goals','Goals'],['plan','Plan'],...(EMBED?[]:[['notes','Notes']]),...(p.code&&(p.code.error||p.code.now.files||p.code.speed.length)?[['code','Code']]:[])];
+  const tabs=[['tasks','Goals and tasks'],...(EMBED?[]:[['notes','Notes']]),...(p.code&&(p.code.error||p.code.now.files||p.code.speed.length)?[['code','Code']]:[])];
   if(!tabs.some(t=>t[0]===ui.tab))ui.tab='tasks';
   return [
     h('h1',{title:p.path,style:'margin-bottom:14px'},names()(p)),
     track(p),
+    h('p.where',{},uses(p)),
     p.error?h('p.you',{},'tasks.json could not be read: '+p.error):null,
     p.problems.map(x=>h('p.you',{},plain(x))),
     h('div.tabs',{role:'tablist'},tabs.map(([k,l])=>h('button',{role:'tab','aria-selected':String(ui.tab===k),'data-k':'tab:'+k,on:{click:()=>{ui.tab=k;render(true);}}},l))),
-    ui.tab==='tasks'?tasksTab(p):ui.tab==='plan'?planTab(p):ui.tab==='goals'?goalsTab(p):ui.tab==='code'?codeTab(p):notesView(p),
+    ui.tab==='tasks'?tasksTab(p):ui.tab==='code'?codeTab(p):notesView(p),
     ui.tab==='tasks'&&p.upkeep.length?fold('group','tidy:'+p.path,false,['Housekeeping',h('span.dim',{},p.upkeep.length)],()=>rows('tidy:'+p.path,p.upkeep.map(u=>flat('waiting',u)))):null,
   ];
 }
@@ -396,45 +427,40 @@ function codeTab(p){
 function tasksTab(p){
   const list=h('div');
   const fill=()=>{
-    const q=ui.q.trim().toLowerCase(),g=byState(p);
-    const hit=([id,t])=>!q||(id+' '+t.what+' '+t.serves.flatMap(s=>[s,(p.ambitions[s]||{}).under||'']).join(' ')+' '+(t.claim?t.claim.agent:'')).toLowerCase().includes(q);
-    const groups=Object.entries(g).map(([k,v])=>[k,v.filter(hit)]).filter(([,v])=>v.length);
-    list.replaceChildren(...(groups.length?groups.map(([k,v])=>fold('group',(q?'q:':'g:')+p.path+':'+k,q||!['later','waiting','done','dropped'].includes(k),[NAMES[k],h('span.dim',{},v.length)],()=>rows((q?'q:':'g:')+p.path+':'+k,(k==='done'||k==='dropped'?[...v].reverse():v).map(([id,t])=>task(id,t,p)))))
-      :[h('p.dim',{},q?'No task matches "'+ui.q+'".':'This project has no tasks yet.')]));
+    const q=ui.q.trim().toLowerCase();
+    if(!q)return list.replaceChildren(...workView(p).flat(9).filter(Boolean));
+    const hit=([id,t])=>(id+' '+t.what+' '+t.serves.flatMap(s=>[s,(p.ambitions[s]||{}).under||'']).join(' ')+' '+(t.claim?t.claim.agent:'')).toLowerCase().includes(q);
+    const groups=Object.entries(byState(p)).map(([k,v])=>[k,v.filter(hit)]).filter(([,v])=>v.length);
+    list.replaceChildren(...(groups.length?groups.map(([k,v])=>section('q:'+k,p,NAMES[k],v,true)):[h('p.dim',{},'No task matches "'+ui.q+'".')]));
   };
   fill();
   return [h('input',{id:'q',type:'search',placeholder:'Find a task by name, text, goal or agent','aria-label':'Find a task',value:ui.q,'data-k':'q',on:{input:e=>{ui.q=e.target.value;fill();}}}),list];
 }
-function planTab(p){
-  if(!p.waves.length&&!p.stuck.length)return h('p.dim',{style:'margin-top:18px'},'No open tasks.');
-  const share=w=>{const u={};for(const id of w)for(const r of p.tasks[id].uses)(u[r]=u[r]||[]).push(id);return Object.entries(u).filter(([,v])=>v.length>1);};
-  return [h('p.lede',{},'Each wave can start once every wave above it is done. Tasks in one wave that share a resource run one at a time.'),
-    p.waves.map((w,i)=>fold('group','w:'+p.path+':'+i,!i,[i?'Wave '+(i+1):'Wave 1: can run now',h('span.dim',{},w.length)],()=>[
-      share(w).map(([r,ts])=>h('p.dim',{},'One at a time: '+ts.join(', ')+' (they share '+r+').')),
-      rows('w:'+p.path+':'+i,w.map(id=>task(id,p.tasks[id],p)))])),
-    p.stuck.length?[h('h2',{},'Stuck ',h('span.dim',{},p.stuck.length)),h('p.dim',{},'These wait on a dropped or missing task, or on a loop of tasks: fix their After list.'),rows('stuck:'+p.path,p.stuck.map(id=>task(id,p.tasks[id],p)))]:null];
-}
-function goalsTab(p){
-  const wave={};p.waves.forEach((w,i)=>w.forEach(id=>{wave[id]=i+1;}));
-  const up=a=>a.state!=='retired'&&a.under&&p.ambitions[a.under]&&p.ambitions[a.under].state!=='retired'?a.under:'';
-  const row=([id,a])=>{
-    const tasks=Object.fromEntries(a.goals.map(t=>[t,p.tasks[t]]));
-    const all=Object.values(tasks);
-    const left=Math.max(0,...Object.keys(tasks).map(t=>wave[t]||0));
-    return h(up(a)?'div.row.sub':'div.row',{},h('span.full',{},h('span.id',{},id),'  ',h('span',{},a.what)),
-      h('span.where'+(a.state==='needs-approval'?'.you':''),{},{'needs-approval':'Waiting for your yes','in-progress':'In progress','goals-done':'All tasks done; decide what is next','needs-hash-out':'Has no tasks yet',met:'Met',retired:'Retired'}[a.state]||a.state,left?', '+plural(left,'wave')+' of tasks to go':''),
-      all.length?h('button.link',{'data-k':'goal:'+id,on:{click:()=>{ui.tab='tasks';ui.q=id;render(true);}}},'Show '+plural(all.length,'task')):null,
-      a.done_when?h('dl.full',{},[['Done when',a.done_when],['Limits',a.limits],['Your yes',a.yes],['Evidence',a.evidence]].filter(r=>r[1]).map(([k,v])=>[h('dt',{},k),h('dd',{},v)])):null,
-      all.length?h('div.proj.full',{},h('span.where',{},plural(all.length,'task')),track({tasks},true)):null);
+const section=(key,p,title,tasks,open)=>tasks.length?fold('group',key+':'+p.path,open,[title,h('span.dim',{},tasks.length)],()=>rows(key+':'+p.path,tasks.map(([id,t])=>task(id,t,p)))):null;
+function workView(p){
+  const g=byState(p),goals=Object.entries(p.ambitions),live=([,a])=>a.state!=='retired';
+  const up=a=>a.under&&p.ambitions[a.under]&&p.ambitions[a.under].state!=='retired'?a.under:'';
+  const over=([,a])=>a.state==='met'||a.state==='goals-done';
+  const open=goals.filter(x=>live(x)&&!over(x)),names=new Set(open.map(([id])=>id));
+  const home=t=>t.serves.find(s=>names.has(s))||'',left=[...g.running,...g.ready,...g.waiting],of=id=>left.filter(([,t])=>home(t)===id);
+  const goal=([id,a])=>{
+    const mine=of(id),tasks=Object.fromEntries(a.goals.map(t=>[t,p.tasks[t]]));
+    return h(up(a)?'div.goal.sub':'div.goal',{},fold('aim','goal:'+p.path+':'+id,mine.length>0,[h('span.id.clip',{title:a.what},a.what||id),
+        h('div.proj',{},h('span.where',{},{'needs-approval':h('b.you',{},'Waiting for your yes'),'needs-hash-out':'No tasks yet'}[a.state]||plural(a.goals.length,'task')),track({tasks},true))],
+      ()=>[h('dl',{},[['Done when',a.done_when],['Limits',a.limits],['Your yes',a.yes]].filter(r=>r[1]).map(([k,v])=>[h('dt',{},k),h('dd',{},v)])),
+        mine.length?rows('goal:'+p.path+':'+id,mine.map(([t,x])=>task(t,x,p))):null]));
   };
-  const list=Object.entries(p.ambitions);
-  if(!list.length)return h('p.dim',{},'No goals or ambitions yet. In a chat, write "Goal: ... Done when: ... Limits: ...".');
-  const old=list.filter(([,a])=>a.state==='retired').map(row);
-  const families=list.filter(([,a])=>a.state!=='retired'&&!up(a)).map(r=>[r,...list.filter(([,a])=>up(a)===r[0])]);
-  const over=f=>f.every(([,a])=>a.state==='met'||a.state==='goals-done');
-  const cur=families.filter(f=>!over(f)).flat().map(row),done=families.filter(over).flat().map(row);
-  const group=(key,title,items)=>items.length?fold('group',key+p.path,!cur.length,[title,h('span.dim',{},items.length)],()=>rows(key+p.path,items)):null;
-  return [cur.length?h('div',{style:'margin-top:18px'},rows('goals:'+p.path,cur,6)):null,group('over:','All tasks done',done),group('retired:','Retired',old)];
+  const top=open.filter(([,a])=>!names.has(up(a))).flatMap(x=>[x,...open.filter(([,a])=>up(a)===x[0])]);
+  const past=(key,title,list)=>list.length?fold('group',key+':'+p.path,false,[title,h('span.dim',{},list.length)],()=>rows(key+':'+p.path,list.map(([id,a])=>h('div.row',{},h('span.full',{},h('span.id',{},id),' ',a.what),
+    a.evidence?h('span.where.full',{},'Shown by: '+a.evidence):null)))):null;
+  if(!Object.keys(p.tasks).length&&!goals.length)return [h('p.dim',{},'No goals or tasks yet. In a chat, write "Goal: ... Done when: ... Limits: ...".')];
+  return [section('you',p,NAMES.you,g.you,true),
+    top.length?[h('h2',{},'Goals'),rows('goals:'+p.path,top.map(goal),6)]:null,
+    section('loose',p,top.length?'Tasks without an open goal':'Open tasks',of(''),true),
+    section('later',p,NAMES.later,g.later,false),
+    g.done.length+g.dropped.length?fold('group','history:'+p.path,false,['History',h('span.dim',{},g.done.length+' done')],()=>[
+      past('over','Finished goals',goals.filter(x=>live(x)&&over(x))),section('done',p,'Done tasks',[...g.done].reverse(),true),
+      past('retired','Retired goals',goals.filter(x=>!live(x))),section('dropped',p,'Dropped tasks',[...g.dropped].reverse(),false)].filter(Boolean)):null];
 }
 
 function inline(s){
@@ -531,11 +557,10 @@ function machineView(){
     h('p.lede',{},m.ram_free_gb+' GB of '+m.ram_total_gb+' GB memory free. '+(m.active_slots||m.queued_jobs?plural(m.active_slots,'job')+' running, '+m.queued_jobs+' queued.':'No job is running.'),' ',Object.entries(m.disks||{}).map(([d,gb])=>d+' has '+gb+' GB free').join(', '),'.'),
     h('div.gauge'+(used>=85?'.hot':''),{role:'img','aria-label':used+'% of memory used'},h('i',{style:'width:'+used+'%'})),
     [...svc,...agents].filter(r=>bad(r.state)).map(r=>h('p.you',{},plain(r.id+': '+r.state))),
+    sharingSection(),
     jobsSection(),
-    fold('group','details',false,['Capacity, services and sessions'],()=>h('div.cols',{},
-      h('section',{},h('h2',{},'Capacity'),kv([
-        ['Jobs at once',Object.entries(m.effective_limits.limits).map(([k,v])=>v+' '+k).join(', ')],
-        ['Kept for the system',m.effective_limits.os_reserve_gb+' GB'],
+    fold('group','details',false,['Settings, services and sessions'],()=>h('div.cols',{},
+      h('section',{},h('h2',{},'Settings'),kv([
         m.env_overrides.length?['Set by environment',m.env_overrides.join(', ')]:null,
         ['Autonomy',data.config.autonomy||'defaults'],['Loop',data.config.loop||'full'],['Add-ons',data.config.modules.join(', ')||'none']])),
       svc.length||agents.length?h('section',{},h('h2',{},'Services and agents'),kv([...svc,...agents].map(r=>[r.id,[h('span',{class:bad(r.state)?'you':''},plain(r.state)),r.detail?h('div.where',{title:r.detail},plain(r.detail)):null]]))):null,
