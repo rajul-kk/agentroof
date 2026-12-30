@@ -180,6 +180,16 @@ def comment_check(event):
     except Exception as exc:  # noqa: BLE001  the comment findings must still get through
         known = []
         print(f"hooks.py autolint: {type(exc).__name__}: {exc}", file=sys.stderr)
+    if Path(path).suffix.lower() == ".py":
+        import separation
+        try:
+            loop = separation.load_loop(path, text)
+        except Exception as exc:  # noqa: BLE001
+            loop = None
+            print(f"hooks.py separation: {type(exc).__name__}: {exc}", file=sys.stderr)
+        if loop:
+            out.append(f"separation: this import closes a loop as the files load: {' -> '.join(loop)}. Move what they share "
+                       "into a file both import, or pass it in as an argument (devloop step 4, untangle.md).")
     if known:
         for lint in sorted({i for i, _ in known}):
             learn.hit(lint, path)
