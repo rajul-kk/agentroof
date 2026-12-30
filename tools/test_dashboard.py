@@ -55,7 +55,7 @@ TOKEN = "test-token"
 
 @contextmanager
 def serving(graph):
-    server = dashboard.Server(("127.0.0.1", 0), dashboard.make_handler(dashboard.State(str(graph)), TOKEN))
+    server = dashboard.Server(("127.0.0.1", 0), dashboard.make_handler(dashboard.State(str(graph), scan_code=False), TOKEN))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -343,9 +343,19 @@ def test_code_health_rescans_only_on_change_and_lists_untangle_passes(tmp_path, 
     assert (s["name"], s["verdict"], s["seconds"]) == ("load", "faster", slow)
     [p] = dashboard.code_health(tmp_path, cache, [])["passes"]
     assert (p["before"]["eager_cycles"], p["after"]["eager_cycles"]) == (0, 1)
-    assert dashboard.code_health(tmp_path / "missing", cache, []) is None
+    assert "not a git repository" in dashboard.code_health(tmp_path / "missing", cache, [])["none"]
     subprocess.run(["git", "init", "-q", str(tmp_path / "fresh")], check=True)
-    assert dashboard.code_health(tmp_path / "fresh", cache, []) is None                 # no commit yet: no tab
+    assert dashboard.code_health(tmp_path / "fresh", cache, [])["none"] == "This repository has no commit yet."
+
+
+def test_a_project_shows_its_configured_name_and_the_repo_inside_it(tmp_path, monkeypatch):
+    monkeypatch.setitem(stackconfig.CFG, "names", {tmp_path.as_posix(): "short name"})
+    assert dashboard.project_view(tmp_path)["name"] == "short name"
+    assert dashboard.repo_of(tmp_path) is None
+    (tmp_path / "one/.git").mkdir(parents=True)
+    assert dashboard.repo_of(tmp_path) == (tmp_path / "one").resolve()
+    (tmp_path / "two/.git").mkdir(parents=True)
+    assert dashboard.repo_of(tmp_path) is None                          # which one is a guess
 
 
 def test_timeline_marks_failures_results_and_late_jobs():

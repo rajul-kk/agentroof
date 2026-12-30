@@ -114,7 +114,7 @@ def project_view(path, now=None):
     """One project's tasks, each with the state the page shows (done, dropped, running, later, you, ready or waiting),
     what is stuck and the loose ends to tidy."""
     path = Path(path)
-    out = {"name": path.name, "path": path.as_posix(), "tasks": {}, "ambitions": {}, "problems": [],
+    out = {"name": stackconfig.CFG["names"].get(path.as_posix(), path.name), "path": path.as_posix(), "tasks": {}, "ambitions": {}, "problems": [],
            "stuck": [], "upkeep": []}
     if not (path / "tasks.json").is_file():
         return out
@@ -274,15 +274,27 @@ def alerts(snap):
     return out
 
 
-def code_health(path, cache, events):
-    """A git project's code-graph counts (rescanned when its commit or Python files change), last untangle passes and speed checks."""
+def repo_of(path):
+    """The git repo of a project: its folder, or the only repo directly inside it, else None."""
     path = Path(path).resolve()
-    if not (path / ".git").exists():
-        return None
+    if (path / ".git").exists():
+        return path
+    inside = [g.parent for g in path.glob("*/.git")]
+    return inside[0] if len(inside) == 1 else None
+
+
+def code_health(path, cache, events):
+    """A git project's code-graph counts (rescanned when its commit or Python files change), last untangle passes and speed checks,
+    or {"none": why there are none}."""
+    path = repo_of(path)
+    if path is None:
+        return {"none": "This folder is not a git repository and does not hold exactly one, so there is no code history to check."}
     try:
         head = codegraph.git(path, "rev-parse", "--verify", "HEAD").strip()
-    except subprocess.CalledProcessError:                   # no commit yet
-        return None
+    except subprocess.CalledProcessError:
+        return {"none": "This repository has no commit yet."}
+    if not codegraph.py_files(path):
+        return {"none": "This repository has no Python files, and the scan reads only Python."}
     key = (head, codegraph.stamp(path))
     if cache.get(path, (None,))[0] != key:
         cache[path] = (key, codegraph.counts(path))
@@ -433,7 +445,7 @@ class State:
 
     def graph(self, project, at=None, against=None):
         """What to draw of one listed project's import graph, when asked for."""
-        return graphview.view(self.listed(project), at, against)
+        return graphview.view(repo_of(self.listed(project)) or self.listed(project), at, against)
 
     def trail(self, project, tid):
         """Every record that names task `tid` of one listed project: its events, decisions, log lines and commits."""
