@@ -23,7 +23,14 @@
 </div>
 
 **Run several coding agents on one computer without them tripping over each other.**
-Use whatever app you like to start your agents. `dev-loop` handles what happens next:
+Use whatever app you like to start your agents, and tell one of them what you want:
+
+> **Goal:** the export page loads fast. **Done when:** 10,000 rows open in under 2 seconds. **Limits:** no new packages, no paid services.
+
+It shows you a short plan and asks for one yes. Until then none of the plan's tasks can be claimed. Your agents then share the
+tasks, across chats and days, and the goal closes only after a check of the result against your "done when".
+
+`dev-loop` handles what goes wrong in between:
 
 - **Two agents start heavy jobs at once.** They share one queue, and each job starts only when its memory fits.
 - **A six-hour run outlives the chat that started it.** It keeps going, and its result and peak memory are recorded.
@@ -40,6 +47,7 @@ the whole loop.
 
 | Problem | How `dev-loop` helps |
 |---|---|
+| Saying what you want once, and getting that | `devloop goal` keeps your finish line and limits with the work: one approval before it, one check with written evidence after it. |
 | Starting fresh tomorrow without re-explaining everything | Saves progress, open questions, and next steps in plain text files inside the project folder. |
 | Running two or more assistant sessions on one repo | A shared `tasks.json` tracks dependencies and temporary 4-hour claims so two sessions do not edit the same task at once. The list can be shared between computers through a private git repo. |
 | Inspecting everything without opening a chat | A local dashboard opens on what needs you (answer it there) and what is running now. It runs in your browser, its own app window, or a T3 Code thread. Further in: why each task waits, the plan in waves, the last day's jobs, whether the agents' lessons work, and each git project's code health (import cycles and tangled links, before and after each cleanup pass). Desktop alerts can be turned off; a terminal status works too. |
@@ -233,7 +241,7 @@ To keep machine-specific details out of the shared instructions, your copy of **
   <img src="assets/workflow.svg" alt="How one dev-loop work cycle connects to the next session through shared project files" width="100%">
 </p>
 
-When you say **"use devloop"**, the assistant follows the same ordered sequence for each change. A small, clear change by one agent takes a short loop instead: code with tests, docs, one review, commit.
+Give it a goal in the form above, or just say **"use devloop"** with a task. The assistant follows the same ordered sequence for each change. A small, clear change by one agent takes a short loop instead: code with tests, docs, one review, commit.
 
 1. **Check state and relevant lessons** — reads status, the handoff brief, the task list, and any past mistakes ("lints") related to the files being edited.
 2. **Claim one task** — takes a 4-hour lease in `tasks.json` under its own session ID so another thread skips it.
@@ -276,6 +284,7 @@ All tools run through `python tools/devloop.py`:
 | `devloop.py detect [--roots DIR ...] [--json]` | Read-only scan of config, machine resources, installed tools, projects, and active sessions. |
 | `devloop.py onboard [status \| preset \| loop \| enroll-agent \| enroll-project \| rollback]` | Preview-first setup and configuration management. |
 | `devloop.py dashboard [--port 8765] [--no-open \| --app \| --once \| --shortcut]` | Start the local web UI (`127.0.0.1`), open it as an app window, print one JSON snapshot, or add a Start menu entry. |
+| `devloop.py goal "Goal: ... Done when: ... Limits: ..."` | Set a goal for the project in this folder. `approve` records your yes to its plan, `met` closes it with the evidence, `ambitions` lists them all. |
 | `devloop.py plan \| next \| claim \| renew \| release \| done` | Task-graph operations on the nearest `tasks.json` above the current directory. |
 | `devloop.py hypothesis <new \| brief \| attack \| answer \| rule \| check ...>` | The hypothesis review loop (only where `devloop-research` is installed). |
 | `devloop.py safemerge [--land] <branch> <test command>` | Test a branch combined with the newest `main` before `main` moves. |
