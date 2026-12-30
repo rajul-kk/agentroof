@@ -203,17 +203,17 @@ def folder_gb(path):
     return round(total / 2 ** 30, 1)
 
 
-def sharing(events, holders, paths, rows=None, up=None):
+def sharing(events, holders, paths, rows=None):
     """Who has the memory now: each queued job with its project, what it reserved and what it uses, then the biggest other programs.
 
-    None when the system lists no processes in time, as a busy one may."""
-    rows, up = proc.processes() if rows is None else rows, proc.parents() if up is None else up
+    None when the system lists no processes."""
+    rows = proc.processes() if rows is None else rows
     if not rows:
         return None
     where = {e["job"]: e["dir"] for e in events if e.get("event") == "queued" and e.get("dir")}
-    used, jobs, taken = {pid: gb for pid, _, gb in rows}, [], set()
+    used, jobs, taken = {r[0]: r[3] for r in rows}, [], set()
     for h in holders:
-        pids = proc.tree(h["pid"], up)
+        pids = proc.tree(h["pid"], rows)
         taken |= pids
         at = Path(where[h["job"]]) if h["job"] in where else None
         home = [p for p in paths if at and (at == Path(p) or Path(p) in at.parents)]
