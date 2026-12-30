@@ -1009,6 +1009,12 @@ def test_a_goal_waits_for_the_owners_yes_and_ends_with_a_check(tmp_path):
     tg.main([str(p), "met", "goal1", "a", token, "0.8", "s", "on", "the", "phone"])
     assert tg.load(p)["goal1-check"]["note"] == "0.8 s on the phone"
     assert tg.ambition_view(tg.load_doc(p))["goal1"]["state"] == "met"
+    tg.set_ambition(p, "a21", "high", "a plain ambition")
+    for t in ("a21-check", "a21-more"):
+        tg.add(p, t, "an ordinary task")
+        tg.serve(p, t, "a21")
+    tg.finish(p, "a21-check", "done")
+    assert tg.ambition_view(tg.load_doc(p))["a21"]["state"] == "in-progress"
 
 
 def test_a_goal_can_leave_out_limits_and_retiring_it_drops_its_open_tasks(tmp_path):

@@ -85,7 +85,8 @@ def ambition_view(doc):
     for aid, a in doc.get("ambitions", {}).items():
         goals = [t for t, v in tasks.items() if aid in v.get("serves", []) and v.get("status") != "dropped"]
         done = sum(tasks[t].get("status") == "done" for t in goals)
-        state = ("retired" if a.get("status") == "retired" else "met" if tasks.get(f"{aid}-check", {}).get("status") == "done"
+        state = ("retired" if a.get("status") == "retired"
+                 else "met" if any(tasks[t].get("step") == "check" and tasks[t]["status"] == "done" for t in goals)
                  else "needs-hash-out" if not goals
                  else "goals-done" if done == len(goals) else "in-progress")
         out[aid] = {"what": a.get("what", ""), "confidence": a.get("confidence"), "state": state, "goals": goals,
