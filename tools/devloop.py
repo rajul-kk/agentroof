@@ -9,6 +9,7 @@ CLI: python devloop.py status [--tasks <tasks.json>] [--json]
                      | bench <name> [--against REF]  (is the working tree faster than a commit, with nothing worse: bench.py)
                      | quality REPO REF PROFILE OUTPUT  (advisory comparison of trusted pytest snapshots: evidence-ext)
                      | hypothesis <new|brief|attack|round|answer|rule|revise|drop|status|check> ...  (devloop-research)
+                     | goal "Goal: <what>. Done when: <how we will know>. Limits: <what it may not do or use>"   (in the project's folder)
                      | <taskgraph verb> [args]   (plan, next, claim, done, ...; on the tasks.json above the cwd)
                      | <tool> [args]             (tools: agents, handoffs, services, install, skills, sessions, events, learn, slots, queue,
                                                   launch, receipts, brief, onboard, detect, dashboard, mcp, safemerge, worktrees, tidy)
@@ -28,7 +29,7 @@ TOOLS = {name: name for name in ("bench", "flags", "agents", "handoffs", "servic
 EXT_TOOLS = ("inbox", "ps", "usage", "releases")  # the orchestration-ext extension; releases is machine-wide
 TOOLS.update(skills="skillcheck", sessions="resume", events="eventlog", queue="dispatch", mcp="mcp_server")
 TASK_VERBS = {"next", "blocked", "check", "claims", "plan", "claim", "renew", "release", "done", "drop", "start",
-              "ambitions", "ambition", "retire", "serve", "goals", "add", "share", "send", "land"}
+              "ambitions", "ambition", "retire", "serve", "goals", "add", "share", "send", "land", "approve", "met"}
 
 
 def main(argv):
@@ -39,6 +40,14 @@ def main(argv):
         flags.main(["set" if cmd in ("pause", "away") else "clear", "away" if cmd in ("away", "back") else "pause", *args])
     elif cmd == "tick":
         importlib.import_module("services").main(["tick", *args])
+    elif cmd == "goal":
+        # never the config's default list: the goal would land in another project
+        path = taskgraph.project_tasks(os.getcwd(), default=False)
+        taskgraph.main([str(path or "tasks.json"), cmd, *args])
+        if path is None:
+            tidy = importlib.import_module("tidy")
+            for name in ("tasks.json", "tasks.json.lock"):
+                tidy.hide(Path.cwd() / name)
     elif cmd in TASK_VERBS:
         path = taskgraph.project_tasks(os.getcwd())
         if path is None:

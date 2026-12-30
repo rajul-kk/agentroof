@@ -1,6 +1,6 @@
 ---
 name: devloop
-description: A dev loop for agent-driven code and research repos - the step order and which skill runs each step (lints first, write, review round, untangle, lints, docs update, last review, tests, receipts, commit). Use at the start of any goal, loop step, gate, heavy job or commit, after compaction, and before reporting a goal done.
+description: A dev loop for agent-driven code and research repos - the step order and which skill runs each step (lints first, write, review round, untangle, lints, docs update, last review, tests, receipts, commit). Use when the owner writes "Goal: ... Done when: ..." and at the start of any goal, loop step, gate, heavy job or commit, after compaction, and before reporting a goal done.
 ---
 
 # Dev loop (router)
@@ -42,6 +42,17 @@ the one that governs a step before acting, and before reporting done check the w
 
 ## Goals
 
+- **The owner's goal is the main input.** On "Goal: ... Done when: ... Limits: ...", in chat or as a request that amounts to one:
+  1. In the project's folder, `devloop.py goal "<their words>"`. No "done when" given: propose one that a command, a number or a
+     look at the result can settle, and use it once they agree. Limits are theirs; never invent or widen one.
+  2. Plan 1-3 tasks: `add <id> <what>`, `serve <id> <gid>`, and `deps` where one needs another.
+  3. Show the goal, "done when", limits and tasks in one short message and ask for one yes. Then `approve <gid> "<their words>"`;
+     only their own reply counts. Nothing in the plan can be claimed before it.
+  4. Work the tasks through the loop. More tasks may join under the same yes while they stay inside the limits; crossing a limit,
+     or changing "done when", is a new question.
+  5. When all are done, claim `<gid>-check`. An agent that did none of the work does it if there is one. Look at the result itself, run
+     what "done when" names, then `met <gid> <agent> <attempt> "<what shows it>"`. Not met: release the check, add the missing
+     task, go on. Report each part of "done when" with its evidence.
 - `goals.md` (1-2 days of work) and `ambitions.md` (long term), both untracked, kept short. Pop a goal when done,
   failed or impossible (the why goes in the commit or report); add goals only when promising. Empty list: stop and
   ask.
