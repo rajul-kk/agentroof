@@ -79,7 +79,8 @@ def main(argv):
         return work(a, a.run, json.loads(a.pinned))
     run, pinned = uuid.uuid4().hex[:8], pins(a)
     a.gb, why = size(a.job, a.cls, a.gb)
-    eventlog.emit(a.job, "queued", run=run, cls=a.cls, ram_gb=a.gb, out=str(Path(a.dir, a.log)), pinned=len(pinned))
+    eventlog.emit(a.job, "queued", run=run, cls=a.cls, ram_gb=a.gb, out=str(Path(a.dir, a.log)), dir=str(Path(a.dir).resolve()),
+                  pinned=len(pinned))
     print(run)
     print(f"{a.job}: {a.cls}, {a.gb} GB{f' ({why})' if why else ''}, {len(pinned)} files pinned; "
           f"wait with `eventlog.py wait run:{run}`", file=sys.stderr)

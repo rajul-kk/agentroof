@@ -578,7 +578,8 @@ adds a second row.
 | `POST /api/quiet` `{on}` | sets or clears the `quiet` flag |
 | `POST /api/loop` `{preset, set: ["step=value"]}` | the change to `loop` as a diff, writing nothing; the same body plus that `diff` writes it with `onboard.apply_config` (backup, rollback record) and logs an `owner` event with `source: dashboard`; `409` when the config no longer gives that diff |
 
-The snapshot also carries each project's waves, stuck tasks and loose ends (`upkeep`), the last 24 hours of jobs from
+The snapshot also carries each project's stuck tasks, loose ends (`upkeep`) and folder size (`disk_gb`, measured once an hour), `sharing` (memory used by each
+queued job's process tree, given to the project whose folder its `queued` event names, then the biggest other programs), the last 24 hours of jobs from
 the event log and slot holders (a holder past its expected minutes, stretched by its class's measured ratio but never
 shrunk, is overdue), the learning numbers with eight weekly counts, each git project's `code` (its `codegraph.counts`, scanned in the
 background and again only when its commit or Python files change, and its last five untangle receipts' counts and five speed checks; `--once` leaves it out),

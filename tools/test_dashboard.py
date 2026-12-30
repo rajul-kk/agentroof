@@ -1,5 +1,6 @@
 """Tests for the dashboard server (dashboard.py) and the MCP server that shows the same page (mcp_server.py)."""
 import json
+import os
 import sqlite3
 import subprocess
 import threading
@@ -92,7 +93,7 @@ def test_dashboard_snapshot_has_no_secrets_or_side_effects(graph, get):
         "a": "you", "b": "waiting", "c": "running", "d": "ready", "e": "done"}
     assert "pick option A" in snap["inbox"]["decisions"][0]["text"]
     assert snap["t3"] == {"env": "E", "threads": {"1": {"id": "T1", "title": "holder"}}}
-    assert project["waves"] == [["a", "c", "d"], ["b"]] and project["stuck"] == []
+    assert project["stuck"] == []
     assert {"Question from proj: pick option A", "proj: a is waiting for you"} <= {
         a["text"] for a in snap["alerts"]}
     assert (learn.LOG.read_text(encoding="utf-8") if learn.LOG.exists() else None) == learn_before
@@ -169,6 +170,26 @@ def test_dashboard_keeps_what_the_owner_put_off_apart_from_what_needs_them(graph
     taskgraph.later(graph, "a", "after the exams")
     seen = dashboard.project_view(graph.parent)["tasks"]["a"]
     assert (seen["state"], seen["later"]) == ("later", {"why": "after the exams", "until": None})
+
+
+def test_sharing_gives_each_job_its_project_and_leaves_the_rest_to_programs(tmp_path):
+    proj, inner = tmp_path / "proj", tmp_path / "proj" / "sub"
+    events = [{"job": "fit", "event": "queued", "dir": str(inner)}, {"job": "old", "event": "queued"}]
+    holders = [{"job": j, "pid": pid, "cls": "light", "ram_gb": 2.0} for j, pid in (("fit", 10), ("old", 20))]
+    rows = [(10, "python.exe", 0.1), (11, "python.exe", 1.0), (12, "git.exe", 0.4), (20, "python.exe", 0.3), (30, "python.exe", 0.6)]
+    seen = dashboard.sharing(events, holders, [proj.as_posix(), tmp_path.as_posix()], rows, {11: 10, 12: 11, 20: 1, 30: 1})
+    assert [(j["job"], j["project"], j["reserved_gb"], j["used_gb"]) for j in seen["jobs"]] == [
+        ("fit", proj.as_posix(), 2.0, 1.5), ("old", "", 2.0, 0.3)]
+    assert seen["programs"] == [{"name": "python", "count": 1, "gb": 0.6}]
+    assert dashboard.sharing(events, holders, [], [], {}) is None     # not "0 GB"
+    assert os.getpid() in dashboard.proc.tree(os.getppid(), dashboard.proc.parents())
+
+
+def test_folder_gb_adds_up_files_below_it(tmp_path):
+    (tmp_path / "a").mkdir()
+    with open(tmp_path / "a" / "big", "wb") as f:
+        f.truncate(2 ** 30)
+    assert dashboard.folder_gb(tmp_path) == 1.0 and dashboard.folder_gb(tmp_path / "none") == 0
 
 
 def test_dashboard_malformed_tasks_is_an_error_on_that_project(tmp_path):
