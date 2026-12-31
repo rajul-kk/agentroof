@@ -8,7 +8,7 @@ CLI: python taskgraph.py <tasks.json> next | blocked | check | claims | plan [ai
                          | goal "Goal: ... Done when: ... Limits: ... Under: <aid>" | approve <gid> <the owner's words>
                          | met <gid> <agent> <attempt> <what shows it>
                          | goals <goals.md> | add <id> <what...> | verify <id> <command that must pass before done>
-                         | answer <id> <lint> <file:line | n/a: why>
+                         | answer <id> <lint> <file:line | n/a: why> | checked <id> <agent> <lint>=ok <lint>="wrong: why" ...
                          | ask <id> <the decision the owner must make> | later <id> <the owner's words> [YYYY-MM-DD]
                          | share <url> [branch=main] | join <url> [branch=main] | send
                          | land <id> <agent> <attempt> [worktree=.]
@@ -65,6 +65,44 @@ def name_problem(tid, task):
     if not 4 <= (n := len(task.get("what", "").split())) <= 30:
         return f"{tid}: describe it in one line of 4 to 30 words, not {n}; details go in goals.md"
     return None
+
+
+def names_checked(path):
+    """Whether the owner wants names that say something in the project of this list."""
+    return stackconfig.setting("task_names", Path(path).resolve().parent)
+
+
+def work_folder(task):
+    """Where a task's files are changed: the folder it was claimed in, unless we are inside it."""
+    here, where = Path.cwd(), (task.get("claim") or {}).get("where")
+    return here if not where or not Path(where).is_dir() or Path(where).resolve() in (here.resolve(), *here.resolve().parents) else Path(where)
+
+
+def own_folder(path, tid, agent):
+    """Note the folder a claimed task is worked in; a second agent in the same one gets a worktree. Returns what to tell the agent."""
+    import gitguard
+    import lessons
+    import worktrees
+    top = lessons.git(Path.cwd(), "rev-parse", "--show-toplevel").strip()
+    if not top or hub.of(path):    # a shared list would send this computer's paths to the others
+        return ""
+
+    def note(doc, where=None):
+        """Under the lock, so of two agents claiming at once the second sees the first."""
+        mine = doc["tasks"][tid]["claim"]
+        mine["where"] = where or (mine["where"] if "where" in mine and Path(mine["where"]).is_dir() else top)
+        return next((t for t, v in doc["tasks"].items() if t != tid and (s := claim_state(v)) and s[0] == "live" and s[1] != agent
+                     and "where" in v["claim"] and stackconfig.same(v["claim"]["where"], mine["where"])), None)
+    other = edit_doc(path, note)
+    if not other or not stackconfig.setting("own_folder", top) or gitguard.plan_for(top, CFG["commit_schedule"]):
+        return ""
+    try:
+        where = worktrees.start(top, tid).as_posix()
+    except SystemExit as exc:
+        return f"{other} is being worked on in this folder too, and a separate one could not be made: {exc}"
+    edit_doc(path, note, where)
+    return (f"{other} is being worked on in {top}, so this task has a folder of its own: {where} (branch task/{tid}, from the last commit). "
+            "Work there; unsaved changes and untracked files such as .env stayed behind.")
 
 
 def project_tasks(cwd, default=True):
@@ -173,7 +211,7 @@ def claim(path, tid, agent, hours=LEASE_H, renew=False, at=None, attempt=None):
         if tid not in tasks:
             raise SystemExit(f"no task {tid}")
         t, st = tasks[tid], claim_state(tasks[tid], at)
-        if not st and tid not in doc.get("old_names", tasks) and (why := name_problem(tid, t)):
+        if not st and tid not in doc.get("old_names", tasks) and names_checked(path) and (why := name_problem(tid, t)):
             raise SystemExit(why)
         strict = held.shared or "acceptance" in t
         if not renew and (left := waits(tasks, tid, held.shared)):
@@ -194,8 +232,9 @@ def claim(path, tid, agent, hours=LEASE_H, renew=False, at=None, attempt=None):
             raise SystemExit(f"{tid} is {t['status']}")
         t["status"] = "running"
         since = (t["claim"].get("at") if token else None) or at.isoformat(timespec="seconds")
+        kept = {"where": t["claim"]["where"]} if st and st[1] == agent and "where" in t["claim"] else {}
         t["claim"] = {"agent": agent, "attempt": token or uuid.uuid4().hex, "at": since,
-                      "until": (at + timedelta(hours=float(hours))).isoformat(timespec="seconds")}
+                      "until": (at + timedelta(hours=float(hours))).isoformat(timespec="seconds"), **kept}
         if st and st[0] == "expired" and st[1] != agent:
             t["claim"]["took_over_from"] = st[1]
         save(path, tasks)
@@ -258,11 +297,12 @@ def verified(path, tid, agent, at, attempt):
 
 
 def passed_check(path, tid, agent=None):
-    """Run the task's own check outside the lock, in the folder `done` was called from; a failure is recorded and refuses the `done`."""
+    """Run the task's own check outside the lock, in the folder the task is worked in; a failure is recorded and refuses the `done`."""
     task = load(path).get(tid, {})
     if hub.of(path) or not task.get("verify") or (st := claim_state(task)) and st[0] == "live" and agent != st[1]:
         return None
-    why, tail = taskcheck.run(task["verify"], Path.cwd())
+    where = work_folder(task)
+    why, tail = taskcheck.run(task["verify"], where)
 
     def note(doc):
         t = doc["tasks"][tid]
@@ -270,7 +310,7 @@ def passed_check(path, tid, agent=None):
     edit_doc(path, note)
     eventlog.emit("taskgraph", "checked", task=tid, agent=agent, passed=not why, tasks=Path(path).resolve().as_posix())
     if why:
-        raise SystemExit(f"{tid} is not done: its check `{task['verify']}` gave {why} in {Path.cwd()}\n{tail}")
+        raise SystemExit(f"{tid} is not done: its check `{task['verify']}` gave {why} in {where}\n{tail}")
     return task["verify"]
 
 
@@ -357,11 +397,11 @@ def check(tasks):
     return bad
 
 
-def problems(doc):
+def problems(doc, path):
     """Everything wrong with a task list: its order and claims, its ambitions, and new tasks whose name says nothing."""
     old = doc.get("old_names", doc["tasks"])
     return check(doc["tasks"]) + ambitions.problems(doc) + [
-        why for t, v in doc["tasks"].items() if t not in old and v.get("status", "todo") in ("todo", "running")
+        why for t, v in doc["tasks"].items() if names_checked(path) and t not in old and v.get("status", "todo") in ("todo", "running")
         and (why := name_problem(t, v))]
 
 
@@ -451,7 +491,9 @@ def add(path, tid, what):
         if tid in doc["tasks"]:
             raise SystemExit(f"{tid} exists")
         if why := name_problem(tid, {"what": what}):
-            raise SystemExit(why)
+            if names_checked(path):
+                raise SystemExit(why)
+            doc.setdefault("old_names", []).append(tid)    # turning the rule on later leaves it alone
         doc["tasks"][tid] = {"what": what, "deps": [], "status": "todo"}
     edit_doc(path, change)
 
@@ -595,7 +637,7 @@ def main(argv):
             print(f"this computer's copy may be old: {exc}", file=sys.stderr)
     tasks = load(path)
     if cmd == "check":
-        print("\n".join(problems(load_doc(path))) or "ok")
+        print("\n".join(problems(load_doc(path), path)) or "ok")
     elif cmd == "ambitions":
         for aid, a in ambitions.view(load_doc(path)).items():
             print(f"{aid} [{a['state']}, confidence {a['confidence']}] {a['done']}/{a['total']} goals: {a['what']}")
@@ -615,7 +657,10 @@ def main(argv):
         edit_doc(path, taskcheck.set_command, argv[2], " ".join(argv[3:]))
     elif cmd == "answer":
         import lessons
-        edit_doc(path, lessons.answer, argv[2], argv[3], " ".join(argv[4:]), Path.cwd())
+        edit_doc(path, lessons.answer, argv[2], argv[3], " ".join(argv[4:]), work_folder(tasks.get(argv[2], {})))
+    elif cmd == "checked":
+        import lessons
+        edit_doc(path, lessons.look, argv[2], argv[3], argv[4:])
     elif cmd == "link":
         edit_doc(path, link, argv[2], argv[3])
     elif cmd == "serve":
@@ -653,8 +698,10 @@ def main(argv):
         print(f"{argv[2]} claimed by {c['agent']} until {c['until']} attempt={c['attempt']}")
         if cmd == "claim" and has_lessons():
             import lessons
+            if said := own_folder(path, argv[2], argv[3]):
+                print(said)
             doc = load_doc(path)
-            found = edit_doc(path, lessons.ask, argv[2], Path(path).resolve().parent, Path.cwd())
+            found = edit_doc(path, lessons.ask, argv[2], Path(path).resolve().parent, work_folder(doc["tasks"][argv[2]]))
             if said := lessons.brief(doc, argv[2], found):
                 print(said)
     elif cmd == "release":
@@ -662,7 +709,7 @@ def main(argv):
     elif cmd in ("done", "drop"):
         if cmd == "done" and has_lessons() and argv[2] in tasks:
             import lessons
-            if left := lessons.not_ready(Path(path).resolve().parent, argv[2], tasks[argv[2]], Path.cwd()):
+            if left := lessons.not_ready(Path(path).resolve().parent, argv[2], tasks[argv[2]], work_folder(tasks[argv[2]])):
                 raise SystemExit("\n".join([f"{argv[2]} is not done:", *left]))
         finish(path, argv[2], {"done": "done", "drop": "dropped"}[cmd], (argv[3:4] or [None])[0],
                attempt=(argv[4:5] or [None])[0])
