@@ -3,9 +3,9 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "dev-loop"
-version = "0.2.0"
-description = "Keeps several coding agents on one machine out of each other's way: a memory-aware job queue, or the whole loop"
+name = "agentroof"
+version = "0.3.0"
+description = "One roof over your coding agents: every project and account on one page, with one task list, job queue and memory"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 
@@ -14,8 +14,11 @@ jobq = "jobq:main"
 taskboard = "taskboard:main"
 safemerge = "safemerge:main"
 worktrees = "worktrees:main"
+rooms = "rooms:main"
+ready = "ready:main"
+agentroof = "suite:main"
 devloop = "suite:main"
 
 [tool.setuptools]
 package-dir = { "" = "tools" }
-py-modules = ["jobq", "launch", "dispatch", "slots", "proc", "eventlog", "resumestate", "learn", "stackconfig", "stalelock", "taskboard", "taskgraph", "taskcheck", "ambitions", "hub", "safemerge", "worktrees", "suite"]
+py-modules = ["jobq", "launch", "dispatch", "slots", "proc", "eventlog", "resumestate", "learn", "stackconfig", "stalelock", "taskboard", "taskgraph", "taskcheck", "ambitions", "hub", "safemerge", "worktrees", "rooms", "ready", "suite"]
