@@ -442,8 +442,10 @@ function healthView(p){
   if(!c)return h('p.dim',{style:'margin-top:18px'},'The first scan is still running.');
   if(c.none)return h('p.dim',{style:'margin-top:18px'},c.none);
   if(c.error)return h('p.you',{style:'margin-top:18px'},'The code scan failed: '+c.error);
-  const fix=(k,what)=>promptButton('fix:'+p.path+k,'Use devloop. In '+p.path+', fix this from its code health page: '+what+'. Keep the behaviour the same, and say so if it is better left alone.',EMBED?'Fix this':'Copy fix prompt');
-  const n=c.now,row=(label,k,what,ok)=>[label,h('div.fix',{},h('div',{},String(n[k]),h('div.where',{},what)),n[k]&&!ok?fix(k,label.toLowerCase()+' ('+n[k]+'), '+what):null)];
+  const fix=(k,what)=>promptButton('fix:'+p.path+k,'Use devloop. In '+p.path+', fix this from its code health page: '+what+'. Change only what this needs and keep the behaviour the same. Run the tests, scan again with codegraph.py and separation.py, and report the count before and after. Say so if it is better left alone.',EMBED?'Fix this':'Copy fix prompt');
+  const signs={eager_cycles:'in an import loop',cycles:'in an import loop',hidden:'keeps changing with',volatile:'shared, yet changes'};
+  const named=k=>{const f=c.look.flatMap(x=>x.notes.filter(t=>signs[k]&&t.startsWith(signs[k])).map(t=>x.file+' '+t));return f.length?'. Files: '+f.slice(0,8).join('; ')+(f.length>8?'; and '+(f.length-8)+' more':''):'';};
+  const n=c.now,row=(label,k,what,ok)=>[label,h('div.fix',{},h('div',{},String(n[k]),h('div.where',{},what)),n[k]&&!ok?fix(k,label.toLowerCase()+' ('+n[k]+'), '+what+named(k)):null)];
   const d=(x,k)=>x.before[k]===x.after[k]?String(x.after[k]):x.before[k]+' to '+x.after[k];
   const worse=x=>['eager_cycles','cycles','hidden'].some(k=>x.after[k]>x.before[k]);
   return h('div',{style:'margin-top:18px'},
@@ -526,8 +528,8 @@ function notesView(p){
 }
 function lessonsList(p,l){
   const by={};for(const e of l.lints)(by[e.category]=by[e.category]||[]).push(e);
-  const auto=e=>e.how!=='manual',[now,before]=l.again;
-  return [h('p.dim',{},plural(l.lints.length,'lint')+', '+l.lints.filter(auto).length+' checked automatically'+(l.imports.length?', with those of '+l.imports.join(', '):'')+'. Mistakes repeated: '+now+' in the last 30 days, '+before+' in the 30 before.'),
+  const auto=e=>e.how!=='manual',[now,before]=l.again,share=x=>x.known+' ('+Math.round(100*x.known/x.found)+'%)';
+  return [h('p.dim',{},plural(l.lints.length,'lint')+', '+l.lints.filter(auto).length+' checked automatically'+(l.imports.length?', with those of '+l.imports.join(', '):'')+'. '+(now.found?'Review findings in the last two weeks: '+now.found+', '+share(now)+' already on this list'+(before.found?' (the two weeks before: '+before.found+', '+share(before)+').':'.'):'No review findings in the last two weeks.')),
     Object.entries(by).map(([c,es])=>fold('group','les:'+p.path+c,false,[c[0].toUpperCase()+c.slice(1),h('span.dim',{},es.length)],()=>rows('les:'+p.path+c,es.map(e=>
       fold('task','le:'+p.path+e.id,false,[h('span.mark.'+(auto(e)?'done':'waiting')),h('span.line',{title:e.title},h('span.id',{},e.id),e.title),h('span.chips',{},e.again?h('span.chip.you',{},'missed again'):null,h('span.chip',{},auto(e)?'automatic':'asked'),h('span.chip',{},e.project))],
         ()=>h('div.body',{},h('p',{},inline(e.body)),e.again&&!auto(e)?h('p',{},promptButton('auto:'+p.path+e.id,'Use devloop. Lint '+e.id+' ('+e.title+') was broken again in '+p.path+'. Give it a **Pattern:** or a check in autolint.py that catches the recorded mistake, try it on the existing code, and keep it only if its hits are real.',EMBED?'Make it automatic':'Copy prompt to automate it')):null))))))];
