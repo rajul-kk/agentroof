@@ -1,6 +1,6 @@
 ---
 name: devloop
-description: A dev loop for agent-driven code and research repos - the step order and which skill runs each step (lints first, write, review round, untangle, lints, docs update, last review, tests, receipts, commit). Use when the owner writes "Goal: ... Done when: ..." and at the start of any goal, loop step, gate, heavy job or commit, after compaction, and before reporting a goal done.
+description: A dev loop for agent-driven code and research repos - the step order and which skill runs each step (lints first, write, review round, untangle, lints, docs update, last review, tests, receipts, commit). Use when the owner says "use agentroof" or "use devloop", writes "Goal: ... Done when: ..." and at the start of any goal, loop step, gate, heavy job or commit, after compaction, and before reporting a goal done.
 ---
 
 # Dev loop (router)
@@ -46,7 +46,7 @@ the one that governs a step before acting, and before reporting done check the w
   1. In the project's folder, `devloop.py goal "<their words>"`. No "done when" given: propose one that a command, a number or a
      look at the result can settle, and use it once they agree. Limits are theirs; never invent or widen one.
      Where it plainly serves a live ambition (`devloop.py ambitions`), add `Under: <aid>` and say so when you show the plan.
-  2. Plan 1-3 tasks: `add <id> <what>`, `serve <id> <gid>`, and `deps` where one needs another.
+  2. Plan 1-3 tasks: `add <id> <what>`, `serve <id> <gid>`, `deps` where one needs another, and `verify <id> <command>` where a command can settle it.
   3. Show the goal, "done when", limits and tasks in one short message and ask for one yes. Then `approve <gid> "<their words>"`;
      only their own reply counts. Nothing in the plan can be claimed before it.
   4. Work the tasks through the loop. More tasks may join under the same yes while they stay inside the limits; crossing a limit,
@@ -119,8 +119,8 @@ every step, check and review they require, whatever the loop says.
 
 | # | Step | Skill |
 |---|---|---|
-| 0 | Apply the lints that fit: `memlint.py lints --for <files the change touches>` ranks them by what the files contain; read its top ones in full, plus the architecture lints; record "Lints applied: ..." | `devloop` |
-| 1 | Plan: restate it. Designing a gate, registration, dry run, task or module: read the architecture lints in full and write "Lints checked: A.." with what the design does about each | `gate` for gates |
+| 0 | Apply the lints that fit: claiming a task (`taskgraph.py ... claim`) prints the past mistakes it may repeat, from this project, the common list and imported projects; `lessons.py for <files the change touches>` prints those that fit the files. Follow them, and `lessons.py list architecture` for a design; record "Lints applied: ..." | `devloop` |
+| 1 | Plan: restate it. Designing a gate, registration, dry run, task or module: read `lessons.py list architecture` in full and write "Lints checked: A.." with what the design does about each | `gate` for gates |
 | 2 | Write the code with tests under **ponytail** (below). **Comments minimal** (owner, 6 Dec 2026; lint L145): a one-line docstring (plus usage for scripts), a comment only where the code can't say why; no history, dates or review narration. `hooks.py comment-check` flags breaks after each edit, and an import that closes a loop: fix them before moving on. **New code goes where its subject lives**: in the file with that job, a new file only for a new job, in a shared module only with 3 or more users (roles in `untangle.md`). **A bug fix starts with a failing reproduction**, seen failing before and passing after; none possible: say why | `devloop` |
 | 2b | Speed, when the change touches code a benchmark in the project's `bench.json` runs or the task is about speed: `bench.py <name>` must not say `slower`, `more memory`, `more tangled` or `output changed`; a speed task climbs, keeping only what comes out `faster` (rules and budget in `speed.md` beside this file). Record "Speed: ..." with its numbers, or that no benchmark covers the change | `devloop` |
 | 3 | Review round. **Accept a finding only if its failure is reachable** by real callers and inputs; "a caller could pass X" for a script nobody calls that way, or a pinned record's impossible schema, is declined in one ledger line, so reviews don't grow speculative guards (owner, 5 Dec 2026). Each fixed blocker or should is recorded: `learn.py finding <repo> <blocker\|should> "<what>" <Lnn\|new>` (the lint that should have caught it, or `new`) | `review-round` (other agents: `orchestration`) |
@@ -144,6 +144,10 @@ parameters, flags and imports, commented-out code, debug prints, tests that dupl
 probe scripts, records a probe wrote to a shared log, `.coverage` and caches). Find them at step 4 with
 `vulture <dirs>` and `ruff check --select F401,F841,F811,ERA001`; delete only what is shown unused, never a check,
 guard or test that something still relies on (Ponytail, below).
+
+**Two folders, one computer:** start an app, database, container or test server through `rooms.py run <command>`, so another folder's copy keeps its
+port and data. **Publishing, splitting or joining projects** is the owner's idea, never mine: once asked, `ready.py product|research|split|merge` gives the
+list to plan tasks from.
 
 ## Records that last (untracked, in the project)
 

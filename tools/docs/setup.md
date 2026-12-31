@@ -6,7 +6,7 @@ The list of every tool is in [../README.md](../README.md).
 
 Links every `core/*` skill and each configured module into each harness skills folder (a junction on Windows), and
 adds the seven hooks to each account's `settings.json`, run by the interpreter that ran the installer (an account
-with the `devloop@dev-loop` plugin enabled gets none, and loses any it had, since the plugin brings them). A module left
+with the `devloop@agentroof` plugin enabled gets none, and loses any it had, since the plugin brings them). A module left
 out of `--modules` (`all`, `none` or a list) has its links removed. A folder in the way, or a file it rewrites, is
 backed up first. With no config file, `--apply` writes `~/.devstack.json` with the defaults (and `--modules`), lists in it every `~/.claude*` folder that
 holds `projects` and `settings.json` as an account, copies

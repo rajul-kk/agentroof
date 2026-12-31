@@ -4,7 +4,7 @@
 unless renewed, so a crashed agent never blocks a task for good.
 
 ```bash
-uv tool install "git+https://github.com/rajul-kk/dev-loop#subdirectory=standalone/task-board"
+uv tool install "git+https://github.com/rajul-kk/agentroof#subdirectory=standalone/task-board"
 
 taskboard add fix-login-redirect "Fix the login redirect"    # makes tasks.json here if there is none
 taskboard next                                  # what is free

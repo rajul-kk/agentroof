@@ -12,7 +12,7 @@ import skillcheck
 
 ROOT = Path(__file__).resolve().parent.parent
 OWNER = "rajul-kk"
-REPO = "https://github.com/rajul-kk/dev-loop"
+REPO = "https://github.com/rajul-kk/agentroof"
 MARKET = "A dev loop for agent-driven repos, with opt-in modules for commit queues, jobs and multi-agent orchestration."
 CORE ="The dev loop: lints first, review round, untangle, learn, docs, receipts; gates, handoff and claims."
 ALONE = ["explain", "handoff"]    # skills that need none of the tools, hooks or config
@@ -43,13 +43,13 @@ def manifests(root=ROOT):
                  "skills": [f"./{part}"], "hooks": {"SessionStart": [{"hooks": [hook("rules", 10, part)]}]}}
         plugins.append(entry)
     return {
-        ".claude-plugin/marketplace.json": {"name": "dev-loop", "description": MARKET, "owner": {"name": OWNER},
+        ".claude-plugin/marketplace.json": {"name": "agentroof", "description": MARKET, "owner": {"name": OWNER},
                                             "plugins": plugins},
         ".codex-plugin/plugin.json": {"name": "devloop", "description": CORE, "author": {"name": OWNER},
                                       "repository": REPO, "license": "MIT", "skills": "./core/",
-                                      "interface": {"displayName": "Dev loop", "shortDescription": CORE,
+                                      "interface": {"displayName": "agentroof", "shortDescription": CORE,
                                                     "category": "Developer Tools"}},
-        ".agents/plugins/marketplace.json": {"name": "dev-loop", "interface": {"displayName": "Dev loop"},
+        ".agents/plugins/marketplace.json": {"name": "agentroof", "interface": {"displayName": "agentroof"},
                                              "plugins": [{"name": "devloop", "source": {"source": "local", "path": "./"},
                                                           "policy": {"installation": "AVAILABLE",
                                                                      "authentication": "ON_INSTALL"},

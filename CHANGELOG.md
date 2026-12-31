@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
+
+- **New name:** the project is now `agentroof`. The `devloop` command and "use devloop" still work, and the old address forwards.
+- **Checks per task:** `agentroof verify <task> <command>`: the command must pass before the task counts as done.
+- **Heavy commands** go to the job queue when memory is short or jobs are waiting.
+- **Lessons per project,** in categories, with a common list and imports from similar projects. A lesson can check itself through a pattern,
+  block a task, or be asked about when a large change is finished.
+- **`rooms`:** each folder and worktree gets its own ports, names, temp and cache folder.
+- **`ready`:** what a product or research project lacks before others can use it, and what a split or a merge would touch.
+- **Dashboard:** a Lessons view, "Ready for others?", and a fix button on failed checks and jobs.
 
 - **First run:** `devloop setup` no longer ends in an error on a new computer. It installs the core and the job queue; `--all` adds the
   other add-ons. It finds every Claude Code account folder, and ends by saying what to do next.

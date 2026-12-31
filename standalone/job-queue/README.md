@@ -4,7 +4,7 @@
 with it share one line, and a command starts only when its memory fits. No config, no background service.
 
 ```bash
-uv tool install "git+https://github.com/rajul-kk/dev-loop#subdirectory=standalone/job-queue"
+uv tool install "git+https://github.com/rajul-kk/agentroof#subdirectory=standalone/job-queue"
 
 jobq run --gb 4 python train.py    # prints a job id; the job outlives this shell and the agent that started it
 jobq status                        # what runs and what waits

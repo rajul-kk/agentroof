@@ -36,14 +36,14 @@ from dashboard_state import State
 CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; "
        "img-src 'self'; manifest-src 'self'; frame-ancestors 'none'")
 HOSTS = ("127.0.0.1", "localhost")
-MANIFEST = {"name": "dev-loop", "short_name": "dev-loop", "id": "/", "start_url": "/", "display": "standalone",
+MANIFEST = {"name": "agentroof", "short_name": "agentroof", "id": "/", "start_url": "/", "display": "standalone",
             "background_color": "#17211f", "theme_color": "#17211f",
             "icons": [{"src": "/icon.svg", "type": "image/svg+xml", "sizes": "any"}]}
 IDLE_CHECK_S, IDLE_CHECKS = 30, 20
 
 
 def set_quiet(on):
-    """Turn every dev-loop alert off (the quiet flag, scope all) or back on."""
+    """Turn every agentroof alert off (the quiet flag, scope all) or back on."""
     if on:
         flags.set_flag("quiet", "alerts turned off in the dashboard")
     else:
@@ -115,6 +115,8 @@ def make_handler(state, token=None):
                     return self._json(200, state.snapshot(qs.get("refresh") == "1"))
                 if url.path == "/api/notes":
                     return self._json(200, state.notes(qs.get("project")))
+                if url.path == "/api/ready":
+                    return self._json(200, state.ready(qs.get("project"), qs.get("kind")))
                 if url.path == "/api/graph":
                     return self._json(200, state.graph(qs.get("project"), qs.get("at"), qs.get("against")))
                 if url.path == "/api/trail":
@@ -212,9 +214,9 @@ def add_shortcut(folder=None):
     """Write a Start menu shortcut that runs `dashboard --app` without a console; returns its path."""
     if sys.platform != "win32":
         raise SystemExit("--shortcut is for Windows; elsewhere install the open page from the browser's menu")
-    link = Path(folder or Path(os.environ["APPDATA"], "Microsoft/Windows/Start Menu/Programs")) / "dev-loop.lnk"
+    link = Path(folder or Path(os.environ["APPDATA"], "Microsoft/Windows/Start Menu/Programs")) / "agentroof.lnk"
     script = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:DL_LINK);$s.TargetPath=$env:DL_EXE;"
-              "$s.Arguments=$env:DL_ARGS;$s.Description='dev-loop dashboard';$s.Save()")
+              "$s.Arguments=$env:DL_ARGS;$s.Description='agentroof dashboard';$s.Save()")
     tool = Path(stackconfig.CFG["tools_dir"]) / "devloop.py"
     subprocess.run(["powershell", "-NoProfile", "-Command", script], check=True, env={
         **os.environ, "DL_LINK": str(link), "DL_EXE": str(Path(sys.executable).with_name("pythonw.exe")),

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import stackconfig
 
-REPO = "https://github.com/rajul-kk/dev-loop"
+REPO = "https://github.com/rajul-kk/agentroof"
 NEXT = """
 Ready. Open one of your projects in your coding agent, in a new chat, and say:
 

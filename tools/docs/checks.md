@@ -9,6 +9,7 @@ The list of every tool is in [../README.md](../README.md).
 | `hooks.py session` | puts `loop.py status` into the session context |
 | `hooks.py rules [part]` | plugin installs only: puts the always-on rules (`ALWAYS.md`, or `<part>/ALWAYS.md` for an add-on) into the session context, filled in with the configured `tools_dir` and `skills_dir` (`~/.devstack.json` first, else this copy's); notes an add-on that `modules` does not yet name, and a missing `LOCAL.md` |
 | `hooks.py bash-guard` | denies a python/sed/perl/node/cat/tee heredoc whose body holds a backslash sequence that arrives changed (the Bash tool halves every `\\`, even under a quoted delimiter; an unquoted one also lets bash rewrite `\$`, `` \` `` and a line-ending backslash; a lone `\n` or `C:\Users` arrives intact), a hand `git commit`/`push` in a queued repo, and, with `block_hand_pushes`, any hand push, remote change or repo creation |
+| `hooks.py bash-guard`, with the `jobs` module on | also refuses a command that `heavy.py` knows as heavy (full test suites, container builds, large compiles) while under 4 GB is free or jobs are waiting, and prints the `jobq run` line to use instead. Otherwise it runs as usual |
 | `hooks.py memory-check` | runs memlint after a write under a memory folder |
 | `hooks.py comment-check` | after an Edit/Write of a code file, tells the agent to trim a docstring over 3 lines under a def or class (Python), a comment narrating history or reviews (dates, "changed from", "per the review"), or comment-only lines over a quarter of 15+ lines (lint L145); then reports what `autolint.py` finds in the lines written, and an import written there that closes a load-time loop (`separation.py`) |
 | `hooks.py stop` | for a session that claimed or ended a task in the project's `tasks.json` (nearest one above `cwd`, else the config's `tasks`; claims end in the first 8 characters of the session id, `done` records `ended_by`): refuses the stop while it holds a live claim or an agent task is free (todo and ready, or running on an expired claim), naming them, unless the owner has paused everything or this project (a `pause` flag) or the last message has a `Stopping: <reason>` line; at most `stop_nudges` (8) nudges in a row without progress (a claim or `ended_by` change resets the count), kept under a lock in `stop-nudges.json` beside the event log; a session with a background task running (such as `eventlog.py wait`) may stop, since Claude Code wakes it when that task exits; each nudge, wait and reasoned stop is an event-log line |
@@ -32,6 +33,27 @@ queue warns on gaps. An `untangle` receipt (not a skip) also carries `graph: {be
 
 `receipts.py short "<why>" <paths>` is for a short-loop change (`core/devloop/SKILL.md`): one receipt that stands for
 every step, for the exact content reviewed. After an edit the path needs a new one, or the full loop's receipts.
+
+## lessons.py
+
+Each project has its own list, `<memory folder>/lints/<project>.md`, beside `common.md`, which every project reads. The head of a list names
+its `Folder:` and what it `Imports:`; the lints stand under `## <category>`: architecture, bugs, memory, speed, machine, research or upkeep.
+All worktrees of a repo use the list of its main folder. A folder with no list of its own reads only the common one.
+
+| Command | Does |
+|---|---|
+| `lessons.py list [category]`, `for <files>` | what this project reads; what fits these files best |
+| `add <category> "<rule>" "<why>"` | adds to this project's list, with the next free id |
+| `import <project>`, `unimport` | also read a similar project's list. It is read in place, not copied, and its own imports don't come along |
+| `promote <id>` | moves a lint to the common list, once a second project has hit it |
+
+How binding a lint is depends on how it is written:
+
+| Kind | What happens |
+|---|---|
+| Automatic, with a pattern | ``**Pattern:** `*.py` `<regex>`; bad `...`; good `...` `` is checked on every line an agent writes. It only counts if it matches the bad example and not the good one |
+| Automatic, blocking | a pattern lint that also says `Blocks done` stops `done` while an added line breaks it. `learn.py false <id> "<why>"` lifts it for a day |
+| Asked | shown at `claim` and answered at `done`, on a change of four or more code files (see [tasks.md](tasks.md)) |
 
 ## memlint.py
 

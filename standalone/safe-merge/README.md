@@ -4,7 +4,7 @@ Two agents' branches can each pass their tests, merge without a conflict, and st
 first: it merges a branch with the newest `main` in a throwaway worktree and runs your tests on the result.
 
 ```bash
-uv tool install "git+https://github.com/rajul-kk/dev-loop#subdirectory=standalone/safe-merge"
+uv tool install "git+https://github.com/rajul-kk/agentroof#subdirectory=standalone/safe-merge"
 
 safemerge my-branch pytest -q           # does it work with main as it is now? changes nothing
 safemerge --land my-branch pytest -q    # the same, then moves main to exactly what was tested

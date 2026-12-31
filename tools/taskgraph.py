@@ -7,11 +7,13 @@ CLI: python taskgraph.py <tasks.json> next | blocked | check | claims | plan [ai
                          | ambitions | ambition <aid> <high|medium|low> [what] | retire <aid> <why> | serve <id or gid> <aid>
                          | goal "Goal: ... Done when: ... Limits: ... Under: <aid>" | approve <gid> <the owner's words>
                          | met <gid> <agent> <attempt> <what shows it>
-                         | goals <goals.md> | add <id> <what...>
+                         | goals <goals.md> | add <id> <what...> | verify <id> <command that must pass before done>
+                         | answer <id> <lint> <file:line | n/a: why>
                          | ask <id> <the decision the owner must make> | later <id> <the owner's words> [YYYY-MM-DD]
                          | share <url> [branch=main] | join <url> [branch=main] | send
                          | land <id> <agent> <attempt> [worktree=.]
 """
+import importlib.util
 import json
 import re
 import sys
@@ -25,6 +27,7 @@ import ambitions
 import eventlog
 import hub
 import stackconfig
+import taskcheck
 from stackconfig import CFG
 from stalelock import FileLock, write_atomic
 
@@ -66,9 +69,10 @@ def name_problem(tid, task):
 
 def project_tasks(cwd, default=True):
     """The tasks.json of the project `cwd` is in (nearest one walking up), else the config's default if `default`."""
-    for d in [Path(cwd), *Path(cwd).parents] if cwd else []:
-        if (d / "tasks.json").is_file():
-            return d / "tasks.json"
+    for start in (Path(cwd), stackconfig.main_folder(cwd)) if cwd else ():    # a worktree has no list of its own
+        for d in (start, *start.parents):
+            if (d / "tasks.json").is_file():
+                return d / "tasks.json"
     return Path(CFG["tasks"]) if default and CFG["tasks"] and Path(CFG["tasks"]).is_file() else None
 
 
@@ -218,6 +222,11 @@ def link(doc, tid, url):
         prs.append(url)
 
 
+def has_lessons():
+    """False for the task board installed alone."""
+    return importlib.util.find_spec("lessons") is not None
+
+
 def check_attempt(task, attempt):
     if (task.get("claim") or {}).get("attempt") != attempt or not attempt:
         raise SystemExit("missing or stale attempt; claim again after expiry")
@@ -248,12 +257,30 @@ def verified(path, tid, agent, at, attempt):
     return task
 
 
+def passed_check(path, tid, agent=None):
+    """Run the task's own check outside the lock, in the folder `done` was called from; a failure is recorded and refuses the `done`."""
+    task = load(path).get(tid, {})
+    if hub.of(path) or not task.get("verify") or (st := claim_state(task)) and st[0] == "live" and agent != st[1]:
+        return None
+    why, tail = taskcheck.run(task["verify"], Path.cwd())
+
+    def note(doc):
+        t = doc["tasks"][tid]
+        t["tries"], t["failed_check"] = t.get("tries", 0) + 1, f"{why}: {tail[-600:]}" if why else None
+    edit_doc(path, note)
+    eventlog.emit("taskgraph", "checked", task=tid, agent=agent, passed=not why, tasks=Path(path).resolve().as_posix())
+    if why:
+        raise SystemExit(f"{tid} is not done: its check `{task['verify']}` gave {why} in {Path.cwd()}\n{tail}")
+    return task["verify"]
+
+
 @hub.retried
 def finish(path, tid, status, agent=None, at=None, attempt=None, work=None, note=None):
     """Set done / dropped / todo (release) and end the claim; an agent may not finish another's live claim.
 
     A shared task, or one with `acceptance`, also needs the current attempt; `done` on the latter needs its evidence to
     verify (README.md). `work` is the commit the shared branch moves to in the same step; `note` what shows a goal is met."""
+    passed = passed_check(path, tid, agent) if status == "done" else None
     checked = verified(path, tid, agent, at, attempt) if status == "done" else None
     with locked(path) as held:
         tasks = load(path)
@@ -268,6 +295,8 @@ def finish(path, tid, status, agent=None, at=None, attempt=None, work=None, note
             raise SystemExit(f"{tid} is claimed by {st[1]} until {st[2]}; only they (or the owner, by editing) end it")
         if status == "done" and (checked is not None or "acceptance" in task) and task != checked:
             raise SystemExit(f"{tid} changed during verification; retry")
+        if status == "done" and not held.shared and task.get("verify") != passed:
+            raise SystemExit(f"{tid}: its check changed while it ran; retry")
         if status == "done" and task.get("step") and not note:
             raise SystemExit(f"{tid}: use `approve` with the owner's words, or `met` with what shows it")
         if status == "done" and (left := waits(tasks, tid, False)):
@@ -468,6 +497,8 @@ def share(path, url, branch="main"):
     if hub.git(path.parent, "ls-files", "--", path.name):
         raise SystemExit(f"{path} is committed in its repo: untrack and ignore it first, or every branch carries a copy")
     doc["hub"] = hub.checked(url, branch)
+    for t in doc["tasks"].values():
+        t.pop("verify", None)       # another computer must not run it
     if not hub.remote(path.parent, doc["hub"], f"refs/heads/{branch}"):
         raise SystemExit(f"{url} has no branch {branch}: push it first")
     with locked(path):
@@ -580,6 +611,11 @@ def main(argv):
         approve(path, argv[2], " ".join(argv[3:]))
     elif cmd == "met":
         finish(path, f"{argv[2]}-check", "done", argv[3], attempt=argv[4], note=" ".join(argv[5:]))
+    elif cmd == "verify":
+        edit_doc(path, taskcheck.set_command, argv[2], " ".join(argv[3:]))
+    elif cmd == "answer":
+        import lessons
+        edit_doc(path, lessons.answer, argv[2], argv[3], " ".join(argv[4:]), Path.cwd())
     elif cmd == "link":
         edit_doc(path, link, argv[2], argv[3])
     elif cmd == "serve":
@@ -615,9 +651,19 @@ def main(argv):
     elif cmd in ("claim", "renew"):
         c = claim(path, argv[2], argv[3], *(argv[4:5] or [LEASE_H]), renew=cmd == "renew", attempt=(argv[5:6] or [None])[0])
         print(f"{argv[2]} claimed by {c['agent']} until {c['until']} attempt={c['attempt']}")
+        if cmd == "claim" and has_lessons():
+            import lessons
+            doc = load_doc(path)
+            found = edit_doc(path, lessons.ask, argv[2], Path(path).resolve().parent, Path.cwd())
+            if said := lessons.brief(doc, argv[2], found):
+                print(said)
     elif cmd == "release":
         finish(path, argv[2], "todo", argv[3], attempt=(argv[4:5] or [None])[0])
     elif cmd in ("done", "drop"):
+        if cmd == "done" and has_lessons() and argv[2] in tasks:
+            import lessons
+            if left := lessons.not_ready(Path(path).resolve().parent, argv[2], tasks[argv[2]], Path.cwd()):
+                raise SystemExit("\n".join([f"{argv[2]} is not done:", *left]))
         finish(path, argv[2], {"done": "done", "drop": "dropped"}[cmd], (argv[3:4] or [None])[0],
                attempt=(argv[4:5] or [None])[0])
     elif cmd == "send":

@@ -1204,18 +1204,18 @@ def test_starter_lints_seed_only_a_memory_folder_without_an_index_and_roll_back(
     root, memory, mine = tmp_path / "skills", tmp_path / "memory", tmp_path / "mine"
     (root / "lints").mkdir(parents=True)
     mine.mkdir()
-    for name in ("INDEX.md", "code-lints-io-shell.md"):
+    for name in ("INDEX.md", "common.md"):
         (root / "lints" / name).write_text(f"starter {name}", encoding="utf-8")
     (mine / "INDEX.md").write_text("mine", encoding="utf-8")
     assert install.lints_plan({"memory_dir": str(mine)}, root) == []
     steps = install.lints_plan({"memory_dir": str(memory)}, root)
-    assert sorted(Path(s["path"]).name for s in steps) == ["INDEX.md", "code-lints-io-shell.md"]
+    assert sorted(Path(s["path"]).name for s in steps) == ["INDEX.md", "common.md"]
     rec = tmp_path / "rec.json"
     rec.write_text(json.dumps({"steps": install.apply(steps, tmp_path / "bk")}), encoding="utf-8")
-    assert (memory / "code-lints-io-shell.md").read_text(encoding="utf-8") == "starter code-lints-io-shell.md"
+    assert (memory / "lints" / "common.md").read_text(encoding="utf-8") == "starter common.md"
     assert install.lints_plan({"memory_dir": str(memory)}, root) == []
     install.rollback(rec)
-    assert not (memory / "INDEX.md").exists() and not (memory / "code-lints-io-shell.md").exists()
+    assert not (memory / "INDEX.md").exists() and not (memory / "lints" / "common.md").exists()
 
 
 # ---- stop and pre-compact hooks ----

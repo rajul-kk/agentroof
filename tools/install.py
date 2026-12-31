@@ -22,7 +22,7 @@ import stackconfig
 HERE = Path(__file__).resolve().parent
 PY = Path(sys.executable).as_posix()     # hooks run with the Python that ran the installer, not whatever `python` is
 STATE = Path.home() / ".devstack"
-PLUGIN = "devloop@dev-loop"
+PLUGIN = "devloop@agentroof"
 HOOKS = [   # (event, matcher or None, hooks.py name, timeout s)
     ("SessionStart", None, "session", 20),
     ("PreToolUse", "Bash|PowerShell", "bash-guard", 10),
@@ -197,8 +197,8 @@ def lints_plan(cfg, root):
     memory = Path(cfg["memory_dir"])
     if (memory / "INDEX.md").exists():
         return []
-    return [{"do": "write", "what": "lints", "path": str(memory / f.name), "text": f.read_text(encoding="utf-8")}
-            for f in sorted((root / "lints").glob("*.md"))]
+    return [{"do": "write", "what": "lints", "text": f.read_text(encoding="utf-8"),
+             "path": str(memory / f.name if f.name == "INDEX.md" else memory / "lints" / f.name)} for f in sorted((root / "lints").glob("*.md"))]
 
 
 def every_account(cfg, home):

@@ -107,6 +107,7 @@ def project_view(path, now=None):
                 "state": state, "what": t.get("what", ""), "deps": t.get("deps", []), "uses": t.get("uses", []),
                 "serves": t.get("serves", []), "ended_by": t.get("ended_by", ""),
                 "decision": t.get("decision", ""), "later": t.get("later"), "prs": t.get("prs", []), "minutes": t.get("minutes", 0),
+                "verify": t.get("verify"), "failed_check": t.get("failed_check"), "asked": t.get("asked", {}),
                 "review": state == "running" and (t.get("step") == "check" or bool(t.get("prs")) or tid in out_for_review),
                 "claim": {"agent": claim[1], "until": claim[2], "live": live, "since": t["claim"].get("at")} if claim else None}
         out["ambitions"] = {aid: {**{k: a[k] for k in ("what", "confidence", "state", "goals")},

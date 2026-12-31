@@ -1,5 +1,5 @@
 {
-  "name": "dev-loop",
+  "name": "agentroof",
   "description": "A dev loop for agent-driven repos, with opt-in modules for commit queues, jobs and multi-agent orchestration.",
   "owner": {
     "name": "rajul-kk"

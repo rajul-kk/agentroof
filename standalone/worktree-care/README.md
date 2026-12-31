@@ -4,7 +4,7 @@ Agents leave git worktrees behind, and cleaning them up by hand or by app can de
 removes only those that hold nothing you could lose, and tells you early which branches will conflict.
 
 ```bash
-uv tool install "git+https://github.com/rajul-kk/dev-loop#subdirectory=standalone/worktree-care"
+uv tool install "git+https://github.com/rajul-kk/agentroof#subdirectory=standalone/worktree-care"
 
 worktrees                    # each worktree: safe to remove, or why not
 worktrees clean              # what would go

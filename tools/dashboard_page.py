@@ -11,7 +11,7 @@ PAGE = r"""<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>dev-loop</title>
+<title>agentroof</title>
 <link rel="icon" href="/icon.svg">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="devloop-token" content="__TOKEN__">
@@ -116,7 +116,7 @@ dt{color:var(--dim)}dd{margin:0}
 code{font:12.5px/1.5 var(--mono);background:var(--panel);padding:1px 4px;border-radius:4px}
 #alert{background:var(--stop);color:var(--bg);padding:9px 36px;font-weight:600}
 #alert:empty{display:none}
-.fix{display:flex;gap:16px;justify-content:space-between;align-items:center}
+.lane .after{grid-column:2/-1}.fix{display:flex;gap:16px;justify-content:space-between;align-items:center}
 .skel{height:14px;border-radius:4px;background:var(--line);margin:14px 0}
 .answer{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
 __GRAPH__
@@ -166,7 +166,7 @@ const EMBED=window.parent!==window;
 const TOKEN=document.querySelector('meta[name=devloop-token]').content;
 const NAMES={you:'Waiting on you',review:'In review',running:'In progress',ready:'To do',later:'Put off by you',waiting:'Waiting on other tasks',done:'Done',dropped:'Dropped'};
 const ui={open:new Set(),shut:new Set(),q:'',tab:'tasks',note:'handoff',at:'#/',drafts:{},more:{}};
-const trails={},graphs={};
+const trails={},graphs={},readiness={};
 let data=null,tag='',notes={},seen='',timer=0,hostModes=[],hostMode='inline';
 
 function h(name,props,...kids){
@@ -239,10 +239,12 @@ function task(id,t,p,where){
   const key='t:'+p.path+':'+id,asks=['you','later'].includes(t.state)&&t.decision;
   return fold('task',key,false,[h('span.mark.'+(t.review?'review':t.state)),asks?h('span',{},h('span.ask',{},t.decision),h('span.where',{},(where?where+', ':'')+id)):h('span.line',{title:t.what},h('span.id',{},id),h('span.where',{},where?where+': ':'',t.what)),chips(t,side),asks&&t.state==='later'?h('span.clip',{},'You said: '+t.later.why):null],()=>
     h('div.body',{},asks||!t.what?h('p',{},t.what||'No description.'):null,
-      h('dl',{},[['Decision',t.decision],['You said',t.later&&t.later.why],['Why not moving',t.state!=='done'&&t.state!=='dropped'&&w.text],['After',t.deps.join(', ')],['Uses',t.uses.join(', ')],['Goal',t.serves.join(', ')],['Time on it',spent([t])],['Pull requests',t.prs.join(', ')],
+      h('dl',{},[['Decision',t.decision],['You said',t.later&&t.later.why],['Why not moving',t.state!=='done'&&t.state!=='dropped'&&w.text],['After',t.deps.join(', ')],['Uses',t.uses.join(', ')],['Goal',t.serves.join(', ')],['Time on it',spent([t])],['Pull requests',t.prs.join(', ')],['Must pass',t.verify],['Check failed',t.state!=='done'&&t.failed_check],
+        ['Past mistakes',Object.entries(t.asked).map(([k,v])=>k+(v?': '+v:'')).join('; ')],
         ['Held by',t.claim&&t.claim.agent+', '+(t.claim.live?'until ':'expired ')+when(t.claim.until)],['Thread',thread(t)],['Ended by',t.ended_by]]
         .filter(r=>r[1]).map(([a,b])=>[h('dt',{},a),h('dd',{},b)])),
       ['ready','you','later'].includes(t.state)?h('p',{},askButton(id,t,p)):null,
+      t.failed_check&&t.state!=='done'?h('p',{},promptButton('check:'+p.path+id,'Use devloop. Task '+id+' in '+p.path+' is not done: its check `'+t.verify+'` failed with '+t.failed_check+'. Find the cause and fix it; do not weaken the check.',EMBED?'Fix this':'Copy fix prompt')):null,
       EMBED?null:trailBox(id,p)));
 }
 function trailBox(id,p){
@@ -417,7 +419,25 @@ function graphBox(p){
     g.error?h('p.you',{},g.error):g.note?h('p.dim',{},g.note):null,
     g.svg&&g.drawn?h('p.dim',{},'Green: new. Dashed red: removed.'):null,pic];
 }
-function codeTab(p){
+function readyBox(p){
+  const box=h('div'),show=kind=>{
+    const r=readiness[p.path+kind];
+    if(!r)return;
+    if(r.error)return box.replaceChildren(h('p.you',{},r.error));
+    box.replaceChildren(...(r.gaps.length?r.gaps.map(g=>h('div.task',{},h('div.sum',{},h('span.mark.you'),h('span',{},g.what),
+      promptButton('ready:'+p.path+g.id,'Use devloop. In '+p.path+', to get it ready as a '+(kind==='product'?'product':'research release')+': '+g.what+'. '+g.ask,'Copy fix prompt'))))
+      :[h('p.dim',{},'Found nothing missing. That is not proof it works elsewhere: try it on another computer.')]));
+  };
+  const pick=(kind,label)=>h('button.act',{'data-k':'ready:'+kind,on:{click:async()=>{
+    box.replaceChildren(h('p.dim',{},'Looking'));
+    try{const r=await fetch('/api/ready?project='+encodeURIComponent(p.path)+'&kind='+kind),j=await r.json();readiness[p.path+kind]=r.ok?j:{error:j.error};}
+    catch(e){readiness[p.path+kind]={error:e.message};}
+    ui.ready=kind;show(kind);}}},label);
+  if(ui.ready)show(ui.ready);
+  return fold('group','ready:'+p.path,false,['Ready for others?'],()=>[h('div.picks',{style:'margin-top:12px'},pick('product','Check as a product'),pick('research','Check as research')),box]);
+}
+function codeTab(p){return [healthView(p),EMBED?null:readyBox(p)];}
+function healthView(p){
   const c=p.code;
   if(!c)return h('p.dim',{style:'margin-top:18px'},'The first scan is still running.');
   if(c.none)return h('p.dim',{style:'margin-top:18px'},c.none);
@@ -502,13 +522,22 @@ function md(lines){
   return h('div.md',{},out);
 }
 function notesView(p){
-  return [h('div.picks',{role:'group','aria-label':'Which notes',style:'margin-top:18px'},[['handoff','Handoff'],['log','Log'],['decisions','Decisions']].map(([k,l])=>h('button.act',{'aria-pressed':String(ui.note===k),'data-k':'note:'+k,on:{click:()=>{ui.note=k;render(true);}}},l))),notesTab(p)];
+  return [h('div.picks',{role:'group','aria-label':'Which notes',style:'margin-top:18px'},[['handoff','Handoff'],['log','Log'],['decisions','Decisions'],['lessons','Lessons']].map(([k,l])=>h('button.act',{'aria-pressed':String(ui.note===k),'data-k':'note:'+k,on:{click:()=>{ui.note=k;render(true);}}},l))),notesTab(p)];
+}
+function lessonsList(p,l){
+  const by={};for(const e of l.lints)(by[e.category]=by[e.category]||[]).push(e);
+  const auto=e=>e.how!=='manual',[now,before]=l.again;
+  return [h('p.dim',{},plural(l.lints.length,'lint')+', '+l.lints.filter(auto).length+' checked automatically'+(l.imports.length?', with those of '+l.imports.join(', '):'')+'. Mistakes repeated: '+now+' in the last 30 days, '+before+' in the 30 before.'),
+    Object.entries(by).map(([c,es])=>fold('group','les:'+p.path+c,false,[c[0].toUpperCase()+c.slice(1),h('span.dim',{},es.length)],()=>rows('les:'+p.path+c,es.map(e=>
+      fold('task','le:'+p.path+e.id,false,[h('span.mark.'+(auto(e)?'done':'waiting')),h('span.line',{title:e.title},h('span.id',{},e.id),e.title),h('span.chips',{},e.again?h('span.chip.you',{},'missed again'):null,h('span.chip',{},auto(e)?'automatic':'asked'),h('span.chip',{},e.project))],
+        ()=>h('div.body',{},h('p',{},inline(e.body)),e.again&&!auto(e)?h('p',{},promptButton('auto:'+p.path+e.id,'Use devloop. Lint '+e.id+' ('+e.title+') was broken again in '+p.path+'. Give it a **Pattern:** or a check in autolint.py that catches the recorded mistake, try it on the existing code, and keep it only if its hits are real.',EMBED?'Make it automatic':'Copy prompt to automate it')):null))))))];
 }
 function notesTab(p){
   const n=notes[p.path],file={handoff:'handoff.md',log:'context.md',decisions:'decisions.md'}[ui.note];
   if(!n||Date.now()-n.at>30000)loadNotes(p);
   if(!n)return h('div.skel');
   if(n.error)return h('p.you',{},'Notes could not be read: '+n.error);
+  if(ui.note==='lessons')return lessonsList(p,n.lessons);
   const lines=n[ui.note];
   if(!lines.length)return h('p.dim',{},'This project has no '+file+'.');
   if(ui.note==='handoff')return md(lines);
@@ -545,7 +574,8 @@ function jobsSection(){
       h('div.bar',{},rs.map(r=>{const a=pct(r.start||r.end),b=r.end?pct(r.end):100;
         return h('i.'+r.state,{style:'left:'+a+'%;width:calc('+(b-a)+'% + 3px)',title:job+': '+(r.start?'from '+when(r.start):'')+(r.end?' to '+when(r.end):', still going')+(r.note?' ('+r.note+')':'')});}),
         last.due&&!last.end?h('b',{style:'left:'+pct(last.due)+'%',title:'Expected end '+when(last.due)}):null),
-      h(bad?'span.where.you':'span.where',{title:last.note},{running:'running',overdue:'past its expected end',failed:'failed',ok:'finished'}[last.state]+(last.note&&!/^(rc 0|end)$/.test(last.note)?', '+last.note:'')));
+      h(bad?'span.where.you':'span.where',{title:last.note},{running:'running',overdue:'past its expected end',failed:'failed',ok:'finished'}[last.state]+(last.note&&!/^(rc 0|end)$/.test(last.note)?', '+last.note:'')),
+      bad?h('span.after',{},promptButton('job:'+job,'Use devloop. The job '+job+(last.state==='failed'?' failed ('+last.note+')':' is past its expected end')+'. Read its output, say why, and fix the cause before running it again.',EMBED?'Fix this':'Copy fix prompt')):null);
   };
   return h('section',{},h('h2',{},'Jobs, last 24 hours'),
     h('div.lane.axis',{'aria-hidden':'true'},h('span'),h('div',{},h('span',{},'24 h ago'),h('span',{},'12 h ago'),h('span',{},'now')),h('span')),
@@ -628,7 +658,7 @@ function rail(r){
   const nm=names(),item=(href,text,cur,badges)=>h('a',{href,'aria-current':cur?'page':null,'data-k':href},h('span',{},text),badges);
   const badge=p=>{const g=byState(p);return ['you','running','review','ready'].filter(k=>g[k].length).slice(0,1).map(k=>h('span.n.'+k,{title:NAMES[k]},g[k].length));};
   const live=data.projects.filter(p=>badge(p).length||(r.p&&r.p.path===p.path));
-  $('rail').replaceChildren(h('div.brand',{},logo(),h('b',{},'dev-loop')),
+  $('rail').replaceChildren(h('div.brand',{},logo(),h('b',{},'agentroof')),
     item('#/','Now',!r.p&&r.view!=='machine'),...live.map(p=>item(link(p),nm(p),r.p&&r.p.path===p.path,badge(p))),h('hr'),
     item('#/machine','Machine',r.view==='machine'),
     h('div',{id:'foot'},h('span',{title:'Machine facts read '+when(data.generated_at)},'Updated '+clock(data.generated_at)),EMBED?h('button',{'data-k':'refresh',on:{click:()=>poll(true)}},'Refresh'):null,
@@ -646,7 +676,7 @@ function alertsButton(){
     if(err)$('alert').textContent=err;
   };
   return [h('button',{'data-k':'alerts',on:{click:()=>flip(!data.quiet)},
-      title:data.quiet?'Every dev-loop alert is off. Click to turn alerts back on.':'Alerts for new questions, failed or late jobs and results. Click to turn every dev-loop alert off.'},
+      title:data.quiet?'Every agentroof alert is off. Click to turn alerts back on.':'Alerts for new questions, failed or late jobs and results. Click to turn every agentroof alert off.'},
     data.quiet?'Alerts off':'Alerts on'),
     !data.quiet&&perm==='default'?h('button',{'data-k':'allow',title:'Show these alerts on this computer\'s desktop too',on:{click:async()=>{await ask();render(true);}}},'Allow desktop alerts'):null];
 }
@@ -656,8 +686,8 @@ function alertsTick(){
   const ids=data.alerts.map(a=>a.id),raw=localStorage.getItem(SEEN),seen=new Set(raw?JSON.parse(raw):ids);
   const fresh=data.alerts.filter(a=>!seen.has(a.id));
   if(fresh.length&&!data.quiet&&Notification.permission==='granted'){
-    for(const a of fresh.slice(0,3))new Notification('dev-loop',{body:a.text,tag:a.id,icon:'/icon.svg'});
-    if(fresh.length>3)new Notification('dev-loop',{body:(fresh.length-3)+' more on the dashboard',tag:'more'});
+    for(const a of fresh.slice(0,3))new Notification('agentroof',{body:a.text,tag:a.id,icon:'/icon.svg'});
+    if(fresh.length>3)new Notification('agentroof',{body:(fresh.length-3)+' more on the dashboard',tag:'more'});
   }
   localStorage.setItem(SEEN,JSON.stringify(ids));
 }
@@ -681,7 +711,7 @@ function render(force){
   const at=document.activeElement,k=at&&at.dataset.k,sel=at&&at.selectionStart;
   rail(r);
   $('main').replaceChildren(...[r.view==='machine'?machineView():r.p?projectView(r.p):nowView()].flat(9).filter(x=>x!=null&&x!==false));
-  document.title=(r.p?names()(r.p):r.view==='machine'?'Machine':'Now')+' | dev-loop';
+  document.title=(r.p?names()(r.p):r.view==='machine'?'Machine':'Now')+' | agentroof';
   const back=k&&document.querySelector('[data-k="'+CSS.escape(k)+'"]');
   if(back){back.focus({preventScroll:true});if(sel!=null)back.setSelectionRange(sel,sel);}
 }
@@ -721,7 +751,7 @@ async function embed(){
     else if(m.method==='ui/notifications/host-context-changed'){theme(m.params);render(true);}
     else if(m.method&&m.id!=null)post({id:m.id,result:{}});
   });
-  const r=await host('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'dev-loop',version:'1'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}});
+  const r=await host('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'agentroof',version:'1'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}});
   theme(r.hostContext);
   post({method:'ui/notifications/initialized',params:{}});
   new ResizeObserver(()=>post({method:'ui/notifications/size-changed',params:{height:Math.ceil($('app').getBoundingClientRect().height)}})).observe($('app'));

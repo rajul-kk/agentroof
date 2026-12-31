@@ -77,14 +77,29 @@ def broken_pins(path):
     return sorted(out)
 
 
-def check_edit(path, new_text):
+def by_pattern(path, lines, project):
+    """[(line, lint id, message)] of lines that a lint in the project's list describes with a `Pattern:`."""
+    import lessons
+    rules = [(e, re.compile(e["pattern"][1])) for e in lessons.entries(project)
+             if e["pattern"] and Path(path).match(e["pattern"][0]) and not memlint_problem(e)]
+    return [(n, e["id"], f"{e['title']}: `{ln.strip()[:80]}`") for n, ln in enumerate(lines, 1) for e, rx in rules
+            if len(ln) <= 400 and rx.search(ln)]    # a long generated line could keep a slow pattern busy
+
+
+def memlint_problem(entry):
+    import memlint
+    return memlint.pattern_problem(entry["body"])
+
+
+def check_edit(path, new_text, project=None):
     """[(lint id, message)] for a file just edited: only lines the edit wrote, plus pins the file no longer matches."""
     p = Path(path)
     if not p.is_file():
         return []
     text = p.read_text(encoding="utf-8", errors="replace")
     lines, wrote = text.splitlines(), {ln.strip() for ln in new_text.splitlines()}
-    found = [(i, f"line {n}: {msg}") for n, i, msg in check_text(p.suffix.lower(), text) if lines[n - 1].strip() in wrote]
+    found = [(i, f"line {n}: {msg}") for n, i, msg in
+             check_text(p.suffix.lower(), text) + by_pattern(p, lines, project or p.parent) if lines[n - 1].strip() in wrote]
     return found + [("L83", f"{pins} pins another hash of this file: restore it, or re-pin it if the pinned run has "
                             "not started (a finished run's pin may stay)") for pins in broken_pins(p)]
 

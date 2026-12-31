@@ -45,7 +45,7 @@ def test_setup_previews_then_applies_and_the_command_then_runs_the_suite(tmp_pat
     assert code == 0 and "record:" in out and "Goal:" in out, out     # a first install must not end in an error
     record = re.search(r"record: (.+)", out).group(1)
     cfg = json.loads(config.read_text(encoding="utf-8"))
-    assert cfg["modules"] == ["jobs"] and [Path(d).name for d in cfg["account_dirs"]] == [".claude", ".claude-work"]
+    assert cfg["modules"] == ["jobs"] and (home / ".claude-shared-memory" / "lints" / "common.md").is_file() and [Path(d).name for d in cfg["account_dirs"]] == [".claude", ".claude-work"]
     assert (home / ".claude-work" / "skills" / "devloop" / "SKILL.md").is_file() and "hooks.py" in (
         home / ".claude-work" / "settings.json").read_text(encoding="utf-8")
     assert (home / ".claude" / "skills" / "jobs" / "SKILL.md").is_file()

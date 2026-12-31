@@ -4,9 +4,9 @@ The list of every tool is in [../README.md](../README.md). `devloop <command>` a
 
 ## More than one account or tool
 
-A first `devloop setup` lists every Claude Code account folder in your home folder: `~/.claude`, and any `~/.claude*` that holds a
+A first `agentroof setup` lists every Claude Code account folder in your home folder: `~/.claude`, and any `~/.claude*` that holds a
 `projects` folder and a `settings.json`. Each gets the skills, the hooks and the always-on rules, and all share one memory folder, one
-event log and one job queue. To add one later, or another tool, add its folders in `~/.devstack.json` and run `devloop setup` again:
+event log and one job queue. To add one later, or another tool, add its folders in `~/.devstack.json` and run `agentroof setup` again:
 
 | Key | Takes | For a second Claude account | For Codex |
 |---|---|---|---|
@@ -20,7 +20,7 @@ switch accounts for you.
 ## Installing by hand, or as plugins
 
 ```bash
-git clone https://github.com/rajul-kk/dev-loop.git ~/.claude-shared-skills
+git clone https://github.com/rajul-kk/agentroof.git ~/.claude-shared-skills
 cd ~/.claude-shared-skills
 python tools/devloop.py detect        # what is on this computer, read-only
 python tools/install.py               # preview
@@ -29,10 +29,10 @@ python tools/install.py --rollback <record.json>
 ```
 
 ```bash
-claude plugin marketplace add rajul-kk/dev-loop
-claude plugin install devloop@dev-loop        # core workflows, rules and hooks
-claude plugin install devloop-skills@dev-loop # or only the skills that work alone (explain, handoff): no hooks, no setup
-claude plugin install jobs@dev-loop           # optional add-ons: jobs, commit-queue, orchestration-ext, evidence-ext, devloop-research
+claude plugin marketplace add rajul-kk/agentroof
+claude plugin install devloop@agentroof        # core workflows, rules and hooks
+claude plugin install devloop-skills@agentroof # or only the skills that work alone (explain, handoff): no hooks, no setup
+claude plugin install jobs@agentroof           # optional add-ons: jobs, commit-queue, orchestration-ext, evidence-ext, devloop-research
 ```
 
 - Plugins bundle the Markdown instructions and editor hooks. They do **not** create `~/.devstack.json`, write your local notes file (`LOCAL.md`), configure projects, or start background timers. Run `python tools/install.py --apply` from a clone for those.
@@ -88,7 +88,7 @@ Every `onboard` subcommand prints a diff and writes **nothing** until you pass `
 
 ## Project files (plain text, kept in your project folder)
 
-Each project using `dev-loop` keeps a small set of untracked files so sessions stay in sync without cluttering git history:
+Each project using `agentroof` keeps a small set of untracked files so sessions stay in sync without cluttering git history:
 
 | File | Purpose |
 |---|---|
@@ -104,7 +104,7 @@ To keep machine-specific details out of the shared instructions, your copy of **
 ## How a typical work loop runs
 
 <p align="center">
-  <img src="../../assets/workflow.svg" alt="How one dev-loop work cycle connects to the next session through shared project files" width="100%">
+  <img src="../../assets/workflow.svg" alt="How one agentroof work cycle connects to the next session through shared project files" width="100%">
 </p>
 
 Give it a goal in the form above, or just say **"use devloop"** with a task. The assistant follows the same ordered sequence for each change. A small, clear change by one agent takes a short loop instead: code with tests, docs, one review, commit.
@@ -142,9 +142,9 @@ Turn add-ons on or off with `python tools/install.py --modules <comma-list|all|n
 
 ## The dashboard
 
-The first view groups the tasks of all projects: waiting on you, in review, in progress, to do and put off by you, then how far each project is. One search box finds a task in any project. A task is in review while its review is out, its pull request is linked (`devloop link <id> <url>`) or it is the final check of a goal. Type an answer under an open question and it becomes a row in that project's `decisions.md`, and the question leaves `handoff.md`. Open a project for its goals with their open tasks under them: each goal shows your "done when", your limits, how many tasks are done, the time spent on them and whether it waits for your yes, and each task says why it is not moving and links to the T3 Code thread that holds it. The Code tab says why each number matters, with a button that hands the fix to an agent. Finished work is under History, and the handoff, log and decisions under Notes. Long lists show the first few with "Show more"; a task's "Show its record" lists the commits, recent events, decisions and log lines that name it. The Machine view shows who is using the memory now (each project's jobs against what they reserved, and the biggest programs), the disk each project takes, and the last 24 hours of jobs, with any that failed or ran past their expected end, lets you choose your loop, and has a weekly chart of mistakes found, repeated and turned into lessons. The page updates by itself every 5 seconds.
+The first view groups the tasks of all projects: waiting on you, in review, in progress, to do and put off by you, then how far each project is. One search box finds a task in any project. A task is in review while its review is out, its pull request is linked (`agentroof link <id> <url>`) or it is the final check of a goal. Type an answer under an open question and it becomes a row in that project's `decisions.md`, and the question leaves `handoff.md`. Open a project for its goals with their open tasks under them: each goal shows your "done when", your limits, how many tasks are done, the time spent on them and whether it waits for your yes, and each task says why it is not moving and links to the T3 Code thread that holds it. The Code tab says why each number matters, with a button that hands the fix to an agent. Finished work is under History, and the handoff, log and decisions under Notes. Long lists show the first few with "Show more"; a task's "Show its record" lists the commits, recent events, decisions and log lines that name it. The Machine view shows who is using the memory now (each project's jobs against what they reserved, and the biggest programs), the disk each project takes, and the last 24 hours of jobs, with any that failed or ran past their expected end, lets you choose your loop, and has a weekly chart of mistakes found, repeated and turned into lessons. The page updates by itself every 5 seconds.
 
-Desktop alerts announce new questions, tasks waiting for you, failed or late jobs and gate results, while the page is open somewhere (a page in a background tab checks once a minute). "Alerts on" at the bottom of the page turns every dev-loop alert off with one click, including the extension's `notify` digest, and back on with another; "Allow desktop alerts" beside it asks the browser to show them. From a terminal: `python tools/flags.py set quiet "<why>"` and `python tools/flags.py clear quiet`.
+Desktop alerts announce new questions, tasks waiting for you, failed or late jobs and gate results, while the page is open somewhere (a page in a background tab checks once a minute). "Alerts on" at the bottom of the page turns every agentroof alert off with one click, including the extension's `notify` digest, and back on with another; "Allow desktop alerts" beside it asks the browser to show them. From a terminal: `python tools/flags.py set quiet "<why>"` and `python tools/flags.py clear quiet`.
 
 The dashboard binds only to `127.0.0.1`, never reads or prints secret values from your config, and its reads never modify logs or learning files. It changes records in three ways only, all from its own page: an answer to an open question, the alerts switch, and a change of your loop. Those requests must carry the page's own origin and a token that changes each time the server starts, so another web page cannot send them.
 
@@ -153,7 +153,7 @@ The dashboard binds only to `127.0.0.1`, never reads or prints secret values fro
 | Where | How |
 |---|---|
 | Its own window | `python tools/devloop.py dashboard --app` (Edge, Chrome or Chromium). The server stops about 10 minutes after the window closes. |
-| Windows Start menu | `python tools/devloop.py dashboard --shortcut` adds a `dev-loop` entry that opens the app window without a console. Delete the entry to remove it. |
+| Windows Start menu | `python tools/devloop.py dashboard --shortcut` adds a `agentroof` entry that opens the app window without a console. Delete the entry to remove it. |
 | Any Chromium browser | Open the page and choose "Install" in the address bar. The server must be running when you open the installed app. |
 
 ### Using the dashboard in T3 Code
@@ -178,6 +178,10 @@ All tools run through `python tools/devloop.py`:
 | `devloop.py goal "Goal: ... Done when: ... Limits: ..."` | Set a goal for the project in this folder; add `Under: <ambition id>` to place it under a long-term ambition. `approve` records your yes to its plan, `met` closes it with the evidence, `ambitions` lists them all. |
 | `devloop.py plan \| next \| claim \| renew \| release \| done` | Task-graph operations on the nearest `tasks.json` above the current directory. |
 | `devloop.py hypothesis <new \| brief \| attack \| answer \| rule \| check ...>` | The hypothesis review loop (only where `devloop-research` is installed). |
+| `devloop.py verify <task> <command>` | The command that must pass before the task counts as done. |
+| `devloop.py lessons [list \| for <files> \| add \| import <project> \| promote <id>]` | This project's own past mistakes, the common ones, and those of similar projects. |
+| `devloop.py rooms run <command>` | Run it with this folder's own ports, names and temp folder. `rooms set` adds settings such as a database address. |
+| `devloop.py ready [product \| research \| split <folder> \| merge <project>]` | What is missing before others can use the project, as requests for an agent. |
 | `devloop.py safemerge [--land] <branch> <test command>` | Test a branch combined with the newest `main` before `main` moves. |
 | `devloop.py worktrees [status \| conflicts \| clean [--apply]]` | Which git worktrees can go without losing anything, and which will conflict. |
 | `devloop.py tidy [status \| trim <file>]` | Notes grown too long and backup clutter. `trim` shortens a note and archives the rest word for word. |
@@ -193,6 +197,10 @@ Instructions alone can be skipped deep into a long session, so critical rules al
 |---|---|
 | No accidental hand commits/pushes in queued repos (or anywhere when `block_hand_pushes` is true) | `hooks.py bash-guard` and `gitguard.py` (git hooks) |
 | No skipping git hooks (`--no-verify`, `core.hooksPath`) | `hooks.py bash-guard` |
+| A task's own check passes before it is done (`verify`) | `taskgraph.py done` |
+| A change of four or more code files says where it handles the past mistakes shown at claim | `taskgraph.py done`; a reviewer judges the answers |
+| Heavy commands use the queue when memory is short or jobs wait | `hooks.py bash-guard`, with `jobs` on |
+| Lints written with a pattern are checked on each edit; those marked `Blocks done` stop `done` | `autolint.py`, `lessons.py` |
 | No shell heredocs with backslashes that get silently mangled | `hooks.py bash-guard` |
 | Minimal docstrings and comments (no history narration) | `hooks.py comment-check` |
 | Four recorded mistakes (bare `bash`/`python`, loose config defaults, scripts that hide a failed step, edits to pinned files) are pointed out as the code is written | `autolint.py`, in the same hook |
@@ -213,10 +221,10 @@ These guards catch honest mistakes, not deliberate bypasses.
 | `extensions/orchestration-ext/` | Opt-in multi-project extension (skill, tools, tests, control-flow doc). |
 | `extensions/devloop-research/` | Opt-in hypothesis review loop (skill, tools, tests). |
 | `extensions/evidence-ext/` | Opt-in proof-before-done extension (skill, tools, tests). |
-| `standalone/` | One folder per part that installs alone (`job-queue`, `task-board`, `safe-merge`, `worktree-care`). |
+| `standalone/` | One folder per part that installs alone (`job-queue`, `task-board`, `safe-merge`, `worktree-care`, `rooms`, `ready-check`). |
 | `tools/` | Standard-library Python CLI tools and unit tests (`test_*.py`). |
 | `lints/` | 91 starter lessons (code and architecture) copied only into an empty notes folder. |
-| `studies/` | Pre-registered evaluations testing `dev-loop`'s own claims. |
+| `studies/` | Pre-registered evaluations testing `agentroof`'s own claims. |
 | `.claude-plugin/`, `.codex-plugin/`, `.agents/` | Generated plugin manifests (`python tools/pack.py`). |
 | `ALWAYS.md` | Short always-on rules written as a marked block into your tool's global instructions file. |
 | `LOCAL.example.md` | Template for your gitignored machine-specific `LOCAL.md`. |

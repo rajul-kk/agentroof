@@ -111,7 +111,19 @@ def bash_guard(event, repos=None):
     if repo:
         return deny(f"Blocked by the commit-queue hook: {repo} is committed and pushed only through "
                     f"{SCHED / 'queue.py'}, which the timer paces. Queue the commit instead.")
-    return None
+    return no_room(cmd)
+
+
+def no_room(cmd):
+    """Refuses a heavy command while memory is short or other jobs wait, and says how to queue it."""
+    import heavy
+    if "jobs" not in CFG["modules"] or not heavy.is_heavy(cmd):
+        return None
+    import dispatch
+    import slots
+    jobq = f'"{Path(sys.executable).as_posix()}" "{(HERE / "jobq.py").as_posix()}"'
+    why = heavy.advice(cmd, slots.memory_gb()[1], len(dispatch.waiting(slots.ROOT)), jobq)
+    return deny(why) if why else None
 
 
 def memory_check(event):
@@ -207,11 +219,13 @@ def session(event):
     buf = io.StringIO()
     with redirect_stdout(buf):
         loop.main(["status"])
-    import memlint
-    arch = [f"{i} {t}" for i, t, *_ in memlint.lint_entries() if i.startswith("A")]
+    import lessons
+    known = lessons.entries(event.get("cwd") or os.getcwd())
+    arch = [f"{e['id']} {e['title']}" for e in known if e["category"] == "architecture"]
     text = ("loop.py status at session start:\n" + buf.getvalue() +
-            ("\nArchitecture lints (read the full text in architecture-lints.md before designing a gate, task or dry "
-             "run, and list the ones that apply in the design):\n" + "\n".join(arch) if arch else ""))
+            (f"\n{len(known)} lints apply to this project (`lessons.py list`); claiming a task shows the ones it may repeat. "
+             "Architecture lints, for any design (full text: `lessons.py list architecture`, then `lessons.py for <files>`):\n" +
+             "\n".join(arch) if arch else ""))
     path, sid8, left = graph_session(event) if event.get("source") == "compact" else (None, "", None)
     if left is not None:
         import taskgraph

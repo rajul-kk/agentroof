@@ -12,7 +12,7 @@ CLI: python devloop.py status [--tasks <tasks.json>] [--json]
                      | goal "Goal: <what>. Done when: <how we will know>. Limits: <what it may not do or use>"   (in the project's folder)
                      | <taskgraph verb> [args]   (plan, next, claim, done, ...; on the tasks.json above the cwd)
                      | <tool> [args]             (tools: agents, handoffs, services, install, skills, sessions, events, learn, slots, queue,
-                                                  launch, receipts, brief, onboard, detect, dashboard, mcp, safemerge, worktrees, tidy)
+                                                  launch, receipts, brief, lessons, rooms, ready, onboard, detect, dashboard, mcp, safemerge, worktrees, tidy)
 """
 import importlib
 import os
@@ -25,11 +25,11 @@ import stackconfig
 import taskgraph  # noqa: E402
 
 TOOLS = {name: name for name in ("bench", "flags", "agents", "handoffs", "services", "install", "learn", "slots", "launch",
-                                 "receipts", "brief", "onboard", "dashboard", "safemerge", "worktrees", "tidy")}
+                                 "receipts", "brief", "onboard", "dashboard", "safemerge", "worktrees", "tidy", "lessons", "rooms", "ready")}
 EXT_TOOLS = ("inbox", "ps", "usage", "releases")  # the orchestration-ext extension; releases is machine-wide
 TOOLS.update(skills="skillcheck", sessions="resume", events="eventlog", queue="dispatch", mcp="mcp_server")
 TASK_VERBS = {"next", "blocked", "check", "claims", "plan", "claim", "renew", "release", "done", "drop", "start",
-              "ambitions", "ambition", "retire", "serve", "goals", "add", "share", "send", "land", "approve", "met", "link"}
+              "ambitions", "ambition", "retire", "serve", "goals", "add", "share", "send", "land", "approve", "met", "link", "verify"}
 
 
 def main(argv):
@@ -68,6 +68,8 @@ def main(argv):
         if cmd != "releases" and not stackconfig.CFG["orchestration"]:
             raise SystemExit(f'{cmd}: no project is listed in "orchestration" in ~/.devstack.json')
         return importlib.import_module(cmd).main(args)
+    elif cmd == "answer":
+        importlib.import_module("lessons").main([cmd, *args])
     elif cmd == "detect":
         return importlib.import_module("onboard").main(["detect", *args])
     elif cmd in TOOLS:

@@ -10,7 +10,9 @@ import detection
 import eventlog
 import flags
 import graphview
+import lessons
 import loop
+import ready
 import slots
 import stackconfig
 import taskgraph
@@ -157,7 +159,17 @@ class State:
         def lines(name):
             f = root / name
             return f.read_text(encoding="utf-8", errors="replace").splitlines() if f.is_file() else []
-        return {"handoff": lines("handoff.md"), "log": lines("context.md")[-60:], "decisions": lines("decisions.md")[-40:]}
+        return {"handoff": lines("handoff.md"), "log": lines("context.md")[-60:], "decisions": lines("decisions.md")[-40:],
+                "lessons": lessons.view(root)}
+
+    def ready(self, project, kind):
+        """What one listed project still lacks as a product or as research, when asked for."""
+        if kind not in ready.BOTH:
+            raise ValueError("kind is product or research")
+        try:
+            return {"gaps": ready.gaps(repo_of(self.listed(project)) or self.listed(project), kind)}
+        except SystemExit as exc:
+            raise ValueError(str(exc)) from None
 
     def graph(self, project, at=None, against=None):
         """What to draw of one listed project's import graph, when asked for."""

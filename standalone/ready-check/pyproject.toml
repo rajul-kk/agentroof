@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ready-check"
+version = "0.1.0"
+description = "Lists what a project lacks before others can use it, with what to ask an agent for each"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+[project.scripts]
+ready = "ready:main"
+
+[tool.setuptools]
+package-dir = { "" = "../../tools" }
+py-modules = ["ready"]

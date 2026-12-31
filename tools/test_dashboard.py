@@ -501,6 +501,29 @@ def test_a_named_folder_is_listed_without_any_session_in_it(graph, tmp_path, mon
     assert quiet.resolve().as_posix() in [p["path"] for p in found]
 
 
+def test_a_projects_lessons_checks_and_gaps_reach_the_page(graph, monkeypatch, tmp_path):
+    import lessons
+    monkeypatch.setattr(lessons.memlint, "SHARED", tmp_path / "memory")
+    monkeypatch.chdir(graph.parent)
+    lint = lessons.add(graph.parent, "speed", "Stream a large export", "Building the whole export in memory timed out.")
+    taskgraph.add(graph, "stream-order-export", "stream the order export for large files")
+    taskgraph.main([str(graph), "verify", "stream-order-export", "exit 1"])
+    taskgraph.main([str(graph), "claim", "stream-order-export", "a"])
+    with pytest.raises(SystemExit):
+        taskgraph.finish(graph, "stream-order-export", "done", "a")
+    task = dashboard_views.project_view(graph.parent)["tasks"]["stream-order-export"]
+    assert task["verify"] == "exit 1" and task["failed_check"].startswith("exit code 1") and task["asked"] == {lint: None}
+    state = dashboard.State(str(graph))
+    monkeypatch.setattr(state, "listed", lambda p: graph.parent)
+    learn.finding(lessons.name_of(graph.parent), "should", "in memory again", lint, known={lint})
+    seen = state.notes("x")["lessons"]
+    assert [(e["id"], e["category"], e["again"]) for e in seen["lints"]] == [(lint, "speed", True)] and seen["again"] == [1, 0]
+    subprocess.run(["git", "init", "-q", str(graph.parent)], check=True)
+    assert "licence" in [g["id"] for g in state.ready("x", "product")["gaps"]]
+    with pytest.raises(ValueError, match="kind is"):
+        state.ready("x", "other")
+
+
 def test_mcp_server_hands_requests_to_a_new_process_after_an_update(monkeypatch):
     ping, out = b'{"id": 1, "method": "ping"}\n', []
     monkeypatch.setattr(mcp_server, "newest", lambda: 0)
