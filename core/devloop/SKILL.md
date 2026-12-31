@@ -13,7 +13,7 @@ the one that governs a step before acting, and before reporting done check the w
 
 | What | Where |
 |---|---|
-| Hard rules (no AI attribution, no skipped git hooks, and each installed module's rules) | the harness's global instructions; enforced by `<tools>/hooks.py` and git hooks |
+| Hard rules (no skipped git hooks, claims, each installed module's rules) and the **house rules** the owner turned on (`devloop.py settings`; off means the owner hasn't asked for it: don't apply or mention it) | the harness's global instructions; enforced by `<tools>/hooks.py` and git hooks |
 | Session status: tasks, jobs, RAM, disk, slots, commit timer, memory and skill drift, learning (open incidents, repeats, enforced share, job timing) | SessionStart hook; rerun `python <tools>/loop.py status` at each step |
 
 ## Session or goal start
@@ -60,17 +60,17 @@ the one that governs a step before acting, and before reporting done check the w
 - **One source each:** `tasks.json` owns status, order and claims; `goals.md` owns the prose, one heading per goal
   tagged `[task: <id>]`. `taskgraph.py <tasks.json> goals <goals.md>` lists mismatches; fix both in one step.
 - **Task names** say what the task does to someone who has read nothing else: `measure-page-speed`, not `d2-gate` or `t1`; `what` is one plain line of 4-30
-  words, results and detail go in `goals.md` or `context.md`. `add` and `claim` refuse a new task without that.
+  words, results and detail go in `goals.md` or `context.md`. With the `task_names` rule on, `add` and `claim` refuse a new task without that.
 - **Ambitions** live in `tasks.json` (`ambition <aid> <high|medium|low> <what>`) with prose in `ambitions.md`
   under the same id. Every goal names the ambition it serves (`serve <task> <aid>`), or says it is upkeep. An
   ambition with no live goal, or all goals done, shows as `HASH`: break it into the next 1-3 concrete goals (what,
   where, how we know it's done), or ask the owner whether it is achieved. Hashing out a direction that is the
   owner's call (scope, a new bar) is a question, not a goal.
-- **Task chaining (owner, 5 Dec):** each ambition's tasks are chained by `deps`, each with `uses` for what it holds
+- **Task chaining:** each ambition's tasks are chained by `deps`, each with `uses` for what it holds
   while running (`slot:medium`, `heavy`, `reviewer`, `kaggle`, `file:<path>`). `taskgraph.py <tasks.json> plan
   [aid]` shows waves, free tasks and shared-resource clashes; read it at each goal start and before reporting, and
   re-chain whenever a plan changes, so the graph, not memory, says what runs next.
-- **Breadth and depth (owner, 2 Dec):** keep as many tasks moving as the compute limits allow without slowing each
+- **Breadth and depth:** keep as many tasks moving as the compute limits allow without slowing each
   other (RAM slots, heavy lock, remote quota, reviewer and writer agents): start every unblocked task (including
   the dry or draft part of one whose run must wait), carry each on as soon as its job, review or owner answer
   returns, and work another task while a long job runs. Two tasks after one scarce resource: the one nearer a
@@ -81,7 +81,7 @@ the one that governs a step before acting, and before reporting done check the w
 - **Re-plan an ambition** when a result contradicts its approach, a task serving it is dropped or blocked twice, a
   milestone finishes, or its scope, budget or deadline changes: re-state confidence, re-chain its tasks, check
   `plan`, record why in `decisions.md`. A change of direction or scope is the owner's question.
-- **Stopping** (owner, 6 Dec 2026): when the status block shows PAUSED for `all`, my project or my agent id, I finish the step in hand, write the
+- **Stopping**: when the status block shows PAUSED for `all`, my project or my agent id, I finish the step in hand, write the
   handoff, claim nothing new and stop. Otherwise, while I hold a task or an agent task is free, I keep working; the Stop hook sends
   me back otherwise. Waiting on jobs, I start `eventlog.py wait <jobs|run:id|task:id>` in the background and end the turn; I am
   woken when they finish. I stop only when the owner says so, for an owner question, every free task waiting on a
@@ -119,13 +119,13 @@ every step, check and review they require, whatever the loop says.
 
 | # | Step | Skill |
 |---|---|---|
-| 0 | Apply the lints that fit: claiming a task (`taskgraph.py ... claim`) prints the past mistakes it may repeat, from this project, the common list and imported projects; `lessons.py for <files the change touches>` prints those that fit the files. Follow them, and `lessons.py list architecture` for a design; record "Lints applied: ..." | `devloop` |
+| 0 | Apply the lints that fit: claiming a task (`taskgraph.py ... claim`) prints the past mistakes it may repeat, from this project, the common list and imported projects; a second agent in the same folder is given a folder of its own there: work in it; a large task's `done` asks for the line that handles each mistake, then for another agent's check of those answers (`checked`); `lessons.py for <files the change touches>` prints those that fit the files. Follow them, and `lessons.py list architecture` for a design; record "Lints applied: ..." | `devloop` |
 | 1 | Plan: restate it. Designing a gate, registration, dry run, task or module: read `lessons.py list architecture` in full and write "Lints checked: A.." with what the design does about each | `gate` for gates |
-| 2 | Write the code with tests under **ponytail** (below). **Comments minimal** (owner, 6 Dec 2026; lint L145): a one-line docstring (plus usage for scripts), a comment only where the code can't say why; no history, dates or review narration. `hooks.py comment-check` flags breaks after each edit, and an import that closes a loop: fix them before moving on. **New code goes where its subject lives**: in the file with that job, a new file only for a new job, in a shared module only with 3 or more users (roles in `untangle.md`). **A bug fix starts with a failing reproduction**, seen failing before and passing after; none possible: say why | `devloop` |
+| 2 | Write the code with tests, in the project's own style, and as the house rules `small_code` (Ponytail, below) and `short_comments` say when they are on. A hook flags long comments (with that rule), known mistakes and an import that closes a loop after each edit: fix them before moving on. **New code goes where its subject lives**: in the file with that job, a new file only for a new job, in a shared module only with 3 or more users (roles in `untangle.md`). **A bug fix starts with a failing reproduction**, seen failing before and passing after; none possible: say why | `devloop` |
 | 2b | Speed, when the change touches code a benchmark in the project's `bench.json` runs or the task is about speed: `bench.py <name>` must not say `slower`, `more memory`, `more tangled` or `output changed`; a speed task climbs, keeping only what comes out `faster` (rules and budget in `speed.md` beside this file). Record "Speed: ..." with its numbers, or that no benchmark covers the change | `devloop` |
-| 3 | Review round. **Accept a finding only if its failure is reachable** by real callers and inputs; "a caller could pass X" for a script nobody calls that way, or a pinned record's impossible schema, is declined in one ledger line, so reviews don't grow speculative guards (owner, 5 Dec 2026). Each fixed blocker or should is recorded: `learn.py finding <repo> <blocker\|should> "<what>" <Lnn\|new>` (the lint that should have caught it, or `new`) | `review-round` (other agents: `orchestration`) |
+| 3 | Review round. **Accept a finding only if its failure is reachable** by real callers and inputs; "a caller could pass X" for a script nobody calls that way, or a pinned record's impossible schema, is declined in one ledger line, so reviews don't grow speculative guards. Each fixed blocker or should is recorded: `learn.py finding <repo> <blocker\|should> "<what>" <Lnn\|new>` (the lint that should have caught it, or `new`) | `review-round` (other agents: `orchestration`) |
 | 4 | Fix and untangle (mandatory unless the owner's loop turns `untangle` off; one pass per gate over the code it touched; rules in `untangle.md` beside this file) | `untangle-codebase` |
-| 5 | Learn (not done while an incident is open): for each incident in `learn.py open` (review findings, failed jobs and FAIL verdicts the status scan picked up), write or widen the lint first, then `learn.py decide <id> lint\|widened\|missed <Lnn> "<why>"`, or `decide <id> none "<why>"` (a real negative result, a typo). New lints go in this project's list with `lessons.py add <category> "<rule>" "<why>"`: name the file, call, setting or command that broke, show the wrong and the right line of code, and give the origin and `Predicted: ...; observed: ...`. Widen one before adding one. A lint moved to the common list, or merged, keeps the code and the case of each project that hit it. Once per gate: `learn.py report` (each lint under "make a check" gets a hook, test or script and an "Enforced by", only if it fires on the recorded mistake and its hits on existing code are mostly real; an automatic check that flags correct work: `learn.py false <Lnn> "<why>"`; job estimates use its actual/expected ratios) and `memlint.py prune` (merge duplicates, `retire <id> "<why>"`) | `devloop` |
+| 5 | Learn (not done while an incident is open): for each incident in `learn.py open` (review findings, failed jobs and FAIL verdicts the status scan picked up), write or widen the lint first, then `learn.py decide <id> lint\|widened\|missed <Lnn> "<why>"`, or `decide <id> none "<why>"` (a real negative result, a typo). New lints go in this project's list with `lessons.py add <category> "<rule>" "<why>"`: show the line that went wrong and the line to write instead (``Wrong: `...`. Right: `...`.``; `add` refuses one without), and give the origin and `Predicted: ...; observed: ...`. Widen one before adding one. A lint moved to the common list, or merged, keeps the code and the case of each project that hit it. Once per gate: `learn.py report` (each lint under "make a check" gets a hook, test or script and an "Enforced by", only if it fires on the recorded mistake and its hits on existing code are mostly real; an automatic check that flags correct work: `learn.py false <Lnn> "<why>"`; job estimates use its actual/expected ratios) and `memlint.py prune` (merge duplicates, `retire <id> "<why>"`) | `devloop` |
 | 6 | Docs update: every document the change makes stale is fixed in the same change (`docs-update.md` beside this file); record "Docs updated: ..." or "Docs: none stale, checked ..." | `devloop` |
 | 7 | Last review, with the claim check on any doc edited at step 6 | `review-round` |
 | 8 | Lint and test suite green (LOCAL lists per-repo suites); first, for a project that runs on more than one system, `cross-os.md` beside this file | `devloop` |
@@ -135,11 +135,11 @@ every step, check and review they require, whatever the loop says.
 | - | A pull request | `pr` |
 | - | Context near full, session ending, work moving to another thread | `handoff` |
 
-**Leftovers** (owner, 6 Dec 2026): before step 10 or a done report, delete what the change left in the project:
+**Leftovers** (code too, with `small_code` on): before step 10 or a done report, delete what the change left in the project:
 part files once merged, run logs once their result is recorded, intermediate data copies, build dirs, egg-info.
 Keep inputs, scripts, final results and anything a doc cites; grep for references first, and ask before deleting
 the owner's own files. A script that leaves debris is changed to remove it. Scratch work goes in the scratchpad.
-**Code too** (owner, 7 Dec 2026): remove the code and test code the change left unneeded (unused functions,
+**Code:** remove the code and test code the change left unneeded (unused functions,
 parameters, flags and imports, commented-out code, debug prints, tests that duplicate another or test removed code,
 probe scripts, records a probe wrote to a shared log, `.coverage` and caches). Find them at step 4 with
 `vulture <dirs>` and `ruff check --select F401,F841,F811,ERA001`; delete only what is shown unused, never a check,
@@ -175,7 +175,7 @@ Backup files the block counts: delete your own once the change they guard has he
 
 ## Ponytail
 
-All code is written and reviewed with the ponytail plugin (DietrichGebert/ponytail): the smallest complete change
+With the house rule `small_code` on, all code is written and reviewed with the ponytail plugin (DietrichGebert/ponytail): the smallest complete change
 (reuse, stdlib, then the least new code; every caller, test and fixture finished) at step 2, `/ponytail-review` at
 step 3, `/ponytail-debt` and `/ponytail-audit` at step 4. Without the plugin, read its rule file (LOCAL's Tools).
 Lints, receipts, gate and owner rules beat its minimalism: never delete a validity check, guard or test because it

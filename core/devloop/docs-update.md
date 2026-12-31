@@ -20,5 +20,5 @@ How:
    Dated amendments, not silent rewrites, for frozen or registered documents (protocol after its freeze,
    registrations always).
 4. **Untracked vs tracked:** ledgers and plans are often untracked; back them up before a large edit
-   (`<file>.bak-<date><tag>`). Tracked docs follow the repo's commit route and the attribution grep.
+   (`<file>.bak-<date><tag>`). Tracked docs follow the repo's commit route and the owner's house rules.
 5. The edits go through step 7's claim check like any write-up.
