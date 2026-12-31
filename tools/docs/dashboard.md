@@ -19,7 +19,8 @@ adds a second row.
 |---|---|
 | `/` | the page with the snapshot already inside, so the first paint needs no second request |
 | `/api/snapshot` | everything but the notes; `304` when nothing changed, `?refresh=1` also rereads the machine facts |
-| `/api/notes?project=<path>` | `handoff.md` and the ends of `context.md` and `decisions.md` |
+| `/api/notes?project=<path>` | `handoff.md` the ends of `context.md` and `decisions.md`, and the project's lints by category |
+| `/api/ready?project=<path>&kind=<product or research>` | what `ready.py` finds missing, run when asked |
 | `/api/graph?project=<path>&at=<module, folder or file>&against=<commit>` | the import graph's `boxes` and `links`, a `note` on what was left out and the `places` that `at` can name; `at` and `against` are optional |
 | `/graph.js`, `/elk.bundled.js` | the scripts that draw it, loaded on the first drawing |
 | `/api/trail?project=<path>&task=<id>` | the events in the last megabyte of the event log, the `decisions.md` and `context.md` lines and the git commits that name a task |
@@ -38,7 +39,7 @@ T3's own database, read-only; anything unexpected there gives none) and `alerts`
 notifications while it is open. The page remembers the ids it has shown in `localStorage`, so it alerts only on new
 ones, and shows none while `quiet` is set.
 
-A running task is in review when it has a pull request (`prs`), an open `review` handoff names it, or it is a goal's final check. The Code tab's buttons copy a prompt for an agent (in a chat they send it); they change nothing themselves.
+A running task is in review when it has a pull request (`prs`), an open `review` handoff names it, or it is a goal's final check. A failed check, a failed or late job, a lint missed again, a gap for others and the Code tab each have a button that copies a prompt for an agent (in a chat it sends it). The buttons change nothing themselves.
 
 Projects come from the task lists named in the event log, recent sessions, `orchestration` and the folders in `names`.
 
