@@ -4,11 +4,11 @@
   "author": {
     "name": "rajul-kk"
   },
-  "repository": "https://github.com/rajul-kk/dev-loop",
+  "repository": "https://github.com/rajul-kk/agentroof",
   "license": "MIT",
   "skills": "./core/",
   "interface": {
-    "displayName": "Dev loop",
+    "displayName": "agentroof",
     "shortDescription": "The dev loop: lints first, review round, untangle, learn, docs, receipts; gates, handoff and claims.",
     "category": "Developer Tools"
   }

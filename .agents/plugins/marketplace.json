@@ -1,7 +1,7 @@
 {
-  "name": "dev-loop",
+  "name": "agentroof",
   "interface": {
-    "displayName": "Dev loop"
+    "displayName": "agentroof"
   },
   "plugins": [
     {
