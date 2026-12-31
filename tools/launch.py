@@ -20,6 +20,7 @@ import eventlog  # noqa: E402
 import learn  # noqa: E402
 import proc  # noqa: E402
 import slots  # noqa: E402
+import stackconfig  # noqa: E402
 
 DEFAULT_GB = {"light": 1.0, "medium": 3.0, "heavy": 8.0}
 HEADROOM = 1.25
@@ -30,6 +31,7 @@ def parse(argv):
     ap = argparse.ArgumentParser(prog="launch.py", description=__doc__.splitlines()[0])
     ap.add_argument("--pin", action="append", default=[], help="a file the run reads that cmd doesn't name (repeat)")
     ap.add_argument("--fg", action="store_true", help="run in this process instead of detaching")
+    ap.add_argument("--priority", choices=tuple(dispatch.HEAD_START_MIN), help="over the project's setting")
     ap.add_argument("--run", help=argparse.SUPPRESS)
     ap.add_argument("--pinned", help=argparse.SUPPRESS)
     for name in ("dir", "job", "cls", "gb", "expected_min", "wait_min", "log"):
@@ -77,6 +79,7 @@ def main(argv):
     a = parse(argv)
     if a.run:
         return work(a, a.run, json.loads(a.pinned))
+    a.priority = a.priority or stackconfig.setting("priority", a.dir)
     run, pinned = uuid.uuid4().hex[:8], pins(a)
     a.gb, why = size(a.job, a.cls, a.gb)
     eventlog.emit(a.job, "queued", run=run, cls=a.cls, ram_gb=a.gb, out=str(Path(a.dir, a.log)), dir=str(Path(a.dir).resolve()),
@@ -87,7 +90,7 @@ def main(argv):
     if a.fg:
         return work(a, run, pinned)
     try:
-        proc.spawn([sys.executable, str(Path(__file__).resolve()), "--run", run, "--pinned", json.dumps(pinned), a.dir,
+        proc.spawn([sys.executable, str(Path(__file__).resolve()), "--run", run, "--pinned", json.dumps(pinned), "--priority", a.priority, a.dir,
                     a.job, a.cls, str(a.gb), a.expected_min, a.wait_min, a.log, *a.cmd])
     except OSError:
         eventlog.emit(a.job, "end", rc="launch-error", run=run)
@@ -120,7 +123,7 @@ def work(a, run, pinned):
         late["left"] = left
     try:
         tid, why = dispatch.request(a.job, a.cls, a.gb, a.expected_min, os.getpid(), root=slots.ROOT, mem=slots.memory_gb,
-                                    tid=run)
+                                    tid=run, priority=a.priority)
         if not tid:
             return end("no-slot", f"no slot: {why}")
         sid = dispatch.wait(tid, float(a.wait_min), root=slots.ROOT, mem=slots.memory_gb, withdraw=False)

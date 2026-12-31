@@ -1,6 +1,6 @@
 """Queue heavy commands so several agents or terminals never run one machine out of memory (behaviour: README.md).
 
-CLI: jobq run [--wait] [--gb N] [--min N] [--name NAME] [--pin FILE]... <command...>
+CLI: jobq run [--wait] [--gb N] [--min N] [--priority high|normal|low] [--name NAME] [--pin FILE]... <command...>
    | jobq status | wait <id>... [--timeout-min N] | cancel <id>
 """
 import argparse
@@ -27,6 +27,7 @@ def parse(argv):
     r.add_argument("--wait", action="store_true", help="stay until it ends, print the end of its output, return its result")
     r.add_argument("--gb", type=float, help="memory it needs (default: its measured peak, or 3 before the first run)")
     r.add_argument("--min", type=float, default=30, help="minutes you expect it to take (default 30)")
+    r.add_argument("--priority", choices=tuple(dispatch.HEAD_START_MIN), help="an hour's head start, or an hour back (default: the project's setting)")
     r.add_argument("--name", help="its peak memory is remembered under this name (default: folder and command)")
     r.add_argument("--pin", action="append", default=[], help="don't start if this file changes while waiting (repeat)")
     r.add_argument("cmd", nargs=argparse.REMAINDER, help="the program and its arguments")
@@ -52,7 +53,7 @@ def run(a):
     cls = next((c for c in ("light", "medium") if gb <= launch.DEFAULT_GB[c]), "heavy")
     log = eventlog.LOG.parent / "logs" / f"{name}-{uuid.uuid4().hex[:8]}.log"
     print(f"output: {log}", file=sys.stderr)
-    code = launch.main([*(x for p in a.pin for x in ("--pin", p)), *(["--fg"] if a.wait else []), str(Path.cwd()), name, cls, str(gb),
+    code = launch.main([*(x for p in a.pin for x in ("--pin", p)), *(["--fg"] if a.wait else []), *(["--priority", a.priority] if a.priority else []), str(Path.cwd()), name, cls, str(gb),
                         str(a.min), "60", str(log), *a.cmd])
     if a.wait and log.exists():
         print("\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-40:]))

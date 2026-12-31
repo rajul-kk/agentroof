@@ -23,6 +23,7 @@ import memlint  # noqa: E402
 import proc  # noqa: E402
 import receipts  # noqa: E402
 import slots  # noqa: E402
+import stackconfig  # noqa: E402
 import stalelock  # noqa: E402
 from stalelock import lock_held, try_lock  # noqa: E402
 import ambitions  # noqa: E402
@@ -261,10 +262,10 @@ def test_adoption_comes_before_admission_order_and_needs_a_valid_matching_holder
 
 def test_queue_grants_in_request_order(tmp_path, monkeypatch):
     monkeypatch.setattr(eventlog, "LOG", tmp_path / "ev.jsonl")
-    me, low, high = os.getpid(), (lambda: (15.7, 5.0)), (lambda: (15.7, 12.0))
+    me, low, high = os.getpid(), (lambda: (15.7, 2.0)), (lambda: (15.7, 12.0))
     a, b, c = (dispatch.request(j, cls, gb, 30, me, root=tmp_path, mem=high)[0]
                for j, cls, gb in (("a", "medium", 4), ("b", "light", 0.5), ("c", "medium", 6)))
-    assert dispatch.tick(tmp_path, low) == []                     # a is short of RAM, so b may not pass it
+    assert dispatch.tick(tmp_path, low) == []                     # nothing fits
     direct = ("direct", "light", 0.5, 30, me)                     # a wrapper polling slots.acquire with its pid
     assert slots.acquire(*direct, root=tmp_path, mem=low) == (None, "queued: 4 of 4")
     d = dispatch.waiting(tmp_path)[-1]["id"]
@@ -291,14 +292,49 @@ def test_backfill_only_jobs_that_end_before_the_starved_head_fits(tmp_path, monk
     slots.acquire("run", "medium", 4, 60, me, root=tmp_path, mem=lambda: (15.7, 12.0))   # ends in about 60 min
     head = dispatch.request("head", "medium", 6, 30, me, root=tmp_path, mem=mem)[0]     # fits once "run" ends
     dispatch.request("long", "light", 1, 90, me, root=tmp_path, mem=mem)
-    short = dispatch.request("short", "light", 1, 20, me, root=tmp_path, mem=mem)[0]
+    short = dispatch.request("short", "light", 1, 40, me, root=tmp_path, mem=mem)[0]
     assert dispatch.tick(tmp_path, mem) == [(short, short)]                              # long would delay head
     assert eventlog.state(tmp_path / "ev.jsonl")["short"]["backfill"] == head
-    late = dispatch.request("late", "light", 1, 20, me, root=tmp_path, mem=mem)[0]
+    late = dispatch.request("late", "light", 1, 40, me, root=tmp_path, mem=mem)[0]
+    file = tmp_path / "queue" / f"{head}.json"
+    asked = json.loads(file.read_text(encoding="utf-8"))
+    file.write_text(json.dumps({**asked, "t": asked["t"] - int(31 * 60e9)}), encoding="utf-8")
     monkeypatch.setattr(dispatch, "BACKFILL_STOP_MIN", 0)                                # head has waited too long
     assert dispatch.tick(tmp_path, mem) == [] and late in [w["id"] for w in dispatch.waiting(tmp_path)]
     monkeypatch.setattr(dispatch, "BACKFILL_STOP_MIN", 60)
-    assert dispatch.tick(tmp_path, lambda: (15.7, 1.0)) == []                            # held back by outside RAM
+    assert dispatch.tick(tmp_path, lambda: (15.7, 1.0)) == []                            # nothing fits
+
+
+def test_jobs_that_fit_run_while_programs_outside_the_queue_hold_what_the_first_needs(tmp_path):
+    me, mem = os.getpid(), (lambda: (15.7, 3.4))
+    big = dispatch.request("big", "medium", 3.6, 540, me, root=tmp_path, mem=mem)[0]
+    small = dispatch.request("small", "light", 0.9, 700, me, root=tmp_path, mem=mem)[0]
+    file = tmp_path / "queue" / f"{big}.json"
+    asked = json.loads(file.read_text(encoding="utf-8"))
+    file.write_text(json.dumps({**asked, "t": asked["t"] - int(600 * 60e9)}), encoding="utf-8")
+    assert dispatch.tick(tmp_path, mem) == [(small, small)]
+
+
+@pytest.mark.parametrize("order, line", [("mixed", ["quick", "urgent", "first", "long"]), ("arrival", ["urgent", "first", "long", "quick"]),
+                                         ("shortest", ["quick", "urgent", "first", "long"])])
+def test_whose_turn_it_is(tmp_path, monkeypatch, order, line):
+    me, mem = os.getpid(), (lambda: (15.7, 1.0))
+    for job, minutes, priority in (("first", 60, None), ("long", 300, None), ("quick", 5, None), ("urgent", 70, "high")):
+        dispatch.request(job, "light", 1, minutes, me, root=tmp_path, mem=mem, priority=priority)
+    monkeypatch.setitem(stackconfig.CFG, "settings", {"queue_order": order})
+    got = [t["job"] for t in dispatch.waiting(tmp_path)]
+    assert got == line
+
+
+def test_a_project_setting_wins_over_the_machines_and_a_bad_one_is_named(tmp_path, monkeypatch):
+    shop = tmp_path / "shop" / "src"
+    shop.mkdir(parents=True)
+    monkeypatch.setitem(stackconfig.CFG, "settings", {"priority": "low", "rooms": "maybe"})
+    monkeypatch.setitem(stackconfig.CFG, "projects", {(tmp_path / "shop").as_posix(): {"priority": "high", "loop": {"triage": False}}})
+    assert stackconfig.setting("priority", shop) == "high" and stackconfig.setting("priority", tmp_path) == "low"
+    assert stackconfig.loop_steps(stackconfig.of_project(shop))["triage"] is False and stackconfig.loop_steps(stackconfig.of_project(tmp_path))["triage"]
+    assert stackconfig.setting("rooms", shop) is True and "settings.rooms: expected true or false" in stackconfig.settings_problem(stackconfig.CFG)
+    assert "no such setting here" in stackconfig.settings_problem({"projects": {"x": {"queue_order": "arrival"}}})
 
 
 def test_queue_full_class_drops_dead_and_impossible(tmp_path, monkeypatch):
