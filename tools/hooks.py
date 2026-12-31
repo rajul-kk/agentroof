@@ -219,11 +219,13 @@ def session(event):
     buf = io.StringIO()
     with redirect_stdout(buf):
         loop.main(["status"])
-    import memlint
-    arch = [f"{i} {t}" for i, t, *_ in memlint.lint_entries() if i.startswith("A")]
+    import lessons
+    known = lessons.entries(event.get("cwd") or os.getcwd())
+    arch = [f"{e['id']} {e['title']}" for e in known if e["category"] == "architecture"]
     text = ("loop.py status at session start:\n" + buf.getvalue() +
-            ("\nArchitecture lints (read the full text in architecture-lints.md before designing a gate, task or dry "
-             "run, and list the ones that apply in the design):\n" + "\n".join(arch) if arch else ""))
+            (f"\n{len(known)} lints apply to this project (`lessons.py list`); claiming a task shows the ones it may repeat. "
+             "Architecture lints, for any design (full text: `lessons.py list architecture`, then `lessons.py for <files>`):\n" +
+             "\n".join(arch) if arch else ""))
     path, sid8, left = graph_session(event) if event.get("source") == "compact" else (None, "", None)
     if left is not None:
         import taskgraph
