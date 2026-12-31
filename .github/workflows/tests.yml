@@ -29,5 +29,5 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pytest .
-      - run: python -m pytest -q tools/test_jobq.py tools/test_suite.py tools/test_standalone.py tools/test_worktrees.py
-      - run: pip uninstall -y dev-loop && pip install ./standalone/job-queue ./standalone/task-board ./standalone/safe-merge ./standalone/worktree-care && jobq status && taskboard add check-install "Check the installed task board works" && safemerge --help && worktrees --help
+      - run: python -m pytest -q tools/test_jobq.py tools/test_suite.py tools/test_standalone.py tools/test_worktrees.py tools/test_rooms.py tools/test_ready.py
+      - run: pip uninstall -y agentroof && pip install ./standalone/job-queue ./standalone/task-board ./standalone/safe-merge ./standalone/worktree-care ./standalone/rooms ./standalone/ready-check && jobq status && taskboard add check-install "Check the installed task board works" && safemerge --help && worktrees --help && rooms run python -c "import os; os.environ['PORT']"
