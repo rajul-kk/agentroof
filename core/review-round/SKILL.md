@@ -21,8 +21,8 @@ The agent registry names the second reviewer and the triage agent (`devloop.py a
   this skill or `devloop` says "second model", the solo pass stands in.
 - **First-pass triage** (if `agents for triage` names one; the owner's loop can turn it off, and then I label every
   finding myself): it labels the combined findings; I confirm or change each.
-- The same pass checks the quality bars (below) and the lints (`memlint.py lints`, the topic files the change
-  touches, the architecture lints); each bar and lint hit is a table row.
+- The same pass checks the quality bars (below) and the lints (`lessons.py for <changed files>`, and for a task that
+  was asked about lints, that each answer in `asked` is true at the line it names); each bar and lint hit is a table row.
 
 **Modes:** panel (default): both reviews in one round, merged, then triage. Loop (after TStack, t3dotgg/tstack):
 after fixes, the same reviewer gets only the changed diff and open ledger rows, repeated until no blocker or should
