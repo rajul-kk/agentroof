@@ -4,8 +4,10 @@ CLI: python mcp_server.py   (started by the MCP client, not by hand; speaks newl
 """
 import contextlib
 import json
+import subprocess
 import sys
 import threading
+from pathlib import Path
 
 import dashboard
 
@@ -75,10 +77,26 @@ def serve(state, lines, write):
         write(reply)
 
 
+def newest():
+    """When the tools last changed: a server that started before that still runs the old code, for as long as the chat lives."""
+    return max(f.stat().st_mtime for f in Path(__file__).resolve().parent.glob("*.py"))
+
+
+def fresh(lines, write, since):
+    """The lines to answer here; after an update each one is answered by a new process instead, which has the new code."""
+    for line in lines:
+        if newest() <= since:
+            yield line
+        elif line.strip():
+            r = subprocess.run([sys.executable, __file__], input=line, stdout=subprocess.PIPE, check=False)
+            for reply in r.stdout.splitlines():
+                write(json.loads(reply))
+
+
 def main(argv=None):
     if argv:
         raise SystemExit(__doc__)
-    out = sys.stdout.buffer
+    out, since = sys.stdout.buffer, newest()
 
     def write(msg):
         out.write(json.dumps(msg, default=str).encode("utf-8") + b"\n")
@@ -87,7 +105,7 @@ def main(argv=None):
     state = dashboard.State()
     threading.Thread(target=state.slow, daemon=True).start()
     with contextlib.redirect_stdout(sys.stderr):
-        serve(state, sys.stdin.buffer, write)
+        serve(state, fresh(sys.stdin.buffer, write, since), write)
     return 0
 
 

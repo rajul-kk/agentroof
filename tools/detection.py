@@ -188,7 +188,7 @@ def detect(cfg=None, cfg_path=None, cwd=None, roots=(), max_depth=2, include_pro
             proj_dirs.add(Path(g).resolve().parent)
     except Exception as exc:  # noqa: BLE001
         errors["graphs"] = f"{type(exc).__name__}: {exc}"
-    for o in cfg_info["orchestration"]:
+    for o in [*cfg_info["orchestration"], *cfg["names"]]:
         if Path(o).is_dir():
             proj_dirs.add(Path(o).resolve())
     for p in _walk_projects(roots, max_depth):
