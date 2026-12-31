@@ -92,7 +92,7 @@ def main(argv):
 def run(argv):
     """The CLI commands."""
     cmd, rest = (argv[0], argv[1:]) if argv else ("list", [])
-    if cmd == "for" and rest == ["triage"] and not stackconfig.loop_steps()["triage"]:
+    if cmd == "for" and rest == ["triage"] and not stackconfig.loop_steps(stackconfig.of_project())["triage"]:
         print("triage is off in the owner's loop (\"loop\" in the config): no first-pass triage")
     elif cmd == "for" and len(rest) == 1:
         out = downs()

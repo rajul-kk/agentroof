@@ -39,7 +39,7 @@ def tasks_section(path):
         return {"error": 'none here yet: tell your agent "use devloop" and a goal in a project, or run this in one'}
     doc = taskgraph.load_doc(path)
     t = doc["tasks"]
-    problems = taskgraph.problems(doc)
+    problems = taskgraph.problems(doc, path)
     ready = taskgraph.ready(t)
     _, holds = taskgraph.blocked(t)
     return dict(problems=problems,
@@ -193,7 +193,7 @@ def core_blockers(paths, now=None):
     for graph in sorted({Path(p).resolve() for p in paths}):
         try:
             doc = taskgraph.load_doc(graph)
-            for prob in taskgraph.problems(doc):
+            for prob in taskgraph.problems(doc, graph):
                 blockers.append({"id": f"graph:{graph}:{prob}", "kind": "graph_problem", "text": prob, "source": graph.parent.as_posix()})
         except Exception as exc:  # noqa: BLE001
             errors.append({"id": f"error:{graph}", "kind": "error", "text": f"{graph}: {type(exc).__name__}", "source": str(graph)})
@@ -375,7 +375,7 @@ def show(r):
     for f in sorted(fl, key=lambda f: list(say).index(f["name"]) if f["name"] in say else len(say)):
         head, tail = say.get(f["name"], ("flag ", ""))
         print(head + flags.describe(f) + tail)
-    if (lp := stackconfig.loop_describe()).startswith("invalid"):
+    if (lp := stackconfig.loop_describe(stackconfig.of_project())).startswith("invalid"):
         print(f"loop: {lp}.")
     elif lp != "full":
         print(f"loop: {lp}. The owner set it: skip the off steps, record no receipt for them, report them as off.")
