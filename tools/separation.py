@@ -14,7 +14,7 @@ SHARED, LONG, BIG = 3, 500, 100          # users that make a module shared; line
 def files(repo, r=None):
     """One row per file: its role, one-line description, size, links and what is worth a look. `r`: a codegraph.analyse result."""
     top = codegraph.top_of(repo)
-    r = r or codegraph.analyse(top)
+    r = r or codegraph.analyse_at(top)
     names = codegraph.py_files(top)
     edges = {"files": names, "edges": r["edges"]}
     graph, loops = graph_of(edges), {f: g for g in components(graph_of(edges, ("eager", "deferred"))) for f in g}
