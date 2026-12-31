@@ -9,7 +9,7 @@ CLI: python lessons.py [list [category]]                     this project's list
 import re
 import subprocess
 import sys
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 import memlint
