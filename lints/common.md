@@ -3,18 +3,26 @@
 ## architecture
 
 - **A1 Give each state a distinct representation.** Reserve separate codes for missing, unavailable and valid values so readers never infer state from a measurement. Example: store a missing reading as null with a reason, not as zero.
+  **Code:** bad `labels[mask] = 0` for both "no data" and "not forest"; good `NODATA = 255` beside the real classes, then `assert set(np.unique(labels)) >= CLASSES`.
 - **A2 Check generated data against an independent inventory.** Compare keys, class counts and allowed values with an upstream definition before use; a faulty generator can agree with its own summary. Example: compare exported categories with the source catalog.
+  **Code:** after generating, `assert Counter(labels) == Counter(upstream_labels)`, and print both counts when they differ.
 - **A3 Convert to one coordinate system and unit at the boundary.** Fix shared dimensions and units before writing intermediate files so rounding differences cannot masquerade as changes. Example: convert timestamps to UTC before grouping by day.
+  **Code:** bad `lat / 0.00025` in one file and `lat / 0.000269495` in another; good one `to_cell(lat, lon)` that every loader calls.
 - **A4 Define the comparison population once.** Apply the same eligibility rule to both sides and disclose any exceptions; different samples can explain an apparent gain. Example: compare two readers on the same eligible document IDs.
+  **Code:** bad `err(pred[valid])` against `err(base)`; good `m = valid & np.isfinite(base)`, then `err(pred[m])` against `err(base[m])`.
 - **A5 Preserve identities across transformations.** Carry stable, scoped keys or publish a mapping so downstream joins survive renames and splits. Example: retain the source document ID and section number on each extracted section.
+  **Code:** resolve once where the name enters (`p = Path(p).resolve()`), pass that value on, and test with `./a`, `A` and a symlink.
 - **A6 Put reusable logic in one importable module.** Keep command wrappers thin so callers cannot drift into different implementations. Example: have both the batch runner and the report import the same scoring function.
 - **A8 Keep imports free of side effects.** Put execution in an explicit entry point and pass dependencies to helpers so importing a module cannot start work. Example: open the input file in `main()` and pass the stream to the parser.
 - **A9 Give shared rules and settings one authoritative source.** Derive counts and defaults from that source and point every consumer to it so edits cannot leave stale copies. Example: read the output root from one resolver in both the writer and the cleanup command.
+  **Code:** bad `TIMEOUT = 30` in two files; good one `CFG["timeout"]`, and `git grep -n timeout` before moving it.
 - **A19 Keep tool-specific conversions in the adapter.** Verify flag behavior and document conversion rules there so callers neither assume undocumented semantics nor compensate twice. Example: convert seconds to integer milliseconds only in the exporter and verify the value in the receiving tool.
 - **A20 Reduce representation cost before raising limits.** Use a smaller equivalent representation when redundant detail drives memory or runtime. Example: encode consecutive equal values as runs and verify that decoding reproduces the input.
 - **A21 Distinguish custom logic from independent checks.** Identify shared components and test them against a separate reference because two paths can repeat the same mistake. Example: check two wrappers that share a normalizer against a hand-calculated case.
 - **A23 Verify data conventions before comparing sources.** Check what indices and samples mean against known records; matching field names need not imply matching semantics. Example: confirm whether each hourly timestamp marks the start or end of its interval.
+  **Code:** fit both readings (`x = i * dx` and `x = (i + 0.5) * dx`) to the data and keep the one with the smaller error.
 - **L146 Read earlier versions of persistent state.** Migrate supported older shapes explicitly so an upgrade cannot silently disable a check. Example: convert a saved integer into a counter record before reading its fields.
+  **Code:** good `n = v if isinstance(v, int) else v["n"]`, with a test that loads a file the old version wrote.
 - **L177 Confine recorded paths to their intended root.** Resolve each path through one helper and reject escapes or disallowed aliases before access; textual prefixes can hide traversal. Example: reject a link in an output directory that resolves outside it.
 
 ## bugs
@@ -22,8 +30,10 @@
 - **L3 Allocate IDs independently of collection size.** Advance a unique sequence for every new item because grouping or deletion can keep the collection length unchanged. Example: give each row in a group its own sequence number.
 - **L4 Exercise the real transform in identity tests.** Use neutral parameters and compare every element because a bypass or an unchanged total can hide a broken transform. Example: run the resampler at the original resolution and compare every position.
 - **L5 Account for every input record.** Count unmatched, skipped and malformed records and fail on unexpected losses so partial processing cannot look complete. Example: report the line number and reject an unknown record type.
+  **Code:** bad `m = RX.match(ln)`, then `if not m: continue`; good `skipped += 1`, then `sys.exit(f"{skipped} lines not read")`.
 - **L9 Serialize strict types and finite numbers.** Convert library scalars to their intended primitive types and reject unsupported values before writing, or readers may disagree. Example: preserve a Boolean as `true` and reject a non-finite score rather than emitting invalid JSON.
 - **L25 Apply defaults only to absent values.** Distinguish a missing field from one that failed to parse so invalid input cannot silently change behavior. Example: default an omitted timeout but reject a timeout spelled `later`.
+  **Code:** bad `lat = float(m[1]) if m else 0.0`; good `if "-latency" in line and not m: raise ValueError(line)`.
 - **L44 Reject options that cannot take effect.** Validate names, allowed values and combinations for the selected mode so accepted flags describe actual behavior. Example: reject a compression level when compression is disabled.
 - **L48 Use stable digests across processes.** Hash consistently encoded data rather than a runtime hash that may vary between launches. Example: compute a SHA-256 digest of a canonical JSON representation for a cache key.
 - **L56 Isolate optional random draws.** Give optional features separate reproducible streams so enabling one cannot shift all later draws. Example: seed data shuffling independently of optional noise injection.
@@ -36,13 +46,17 @@
 - **L178 Recompute verdicts from the underlying evidence.** Verify expected coverage and derive the decision independently so missing outputs or an incorrect summary cannot pass. Example: reject a stated pass when a required control failed in the raw results.
 - **L180 Update attempt fields as a unit.** Preserve the original identity and start time on renewal and replace all attempt-specific fields on retry so records cannot mix executions. Example: clear the old finish time when assigning a fresh attempt ID.
 - **L196 Read a shared record in every shape its writers produce.** Grep every emit site, and the docs that tell agents what to write, before deciding what counts as a run, a failure or bookkeeping, and handle each marked state the reader returns. Example: count a `failed` event with no exit code as a failure, skip the handoff and receipt jobs, and drop a slot holder whose process is gone.
+  **Code:** `git grep -n "emit("` lists every writer; the reader handles each `event` it finds and reports any it does not know.
 - **L195 Test an embeddable page inside its frame.** Load it in a sandboxed `srcdoc` frame behind a stand-in host and click every link, because relative and `#` links resolve against the host's address there and leave the page. Example: keep the current view in memory when framed, and confirm a menu click still shows the page's own heading.
 - **L34 Require positive evidence of completion.** Check the tool's success signal, error fields and required outputs because a clean exit can accompany a partial result. Example: reject an export that exits successfully but lacks its final record.
+  **Code:** bad `if r.ok: return r.json()`; good also check `"remark" not in d` and `len(d["elements"]) > 0`.
 - **L54 Cache only recognized outcomes.** Distinguish expected domain failures from infrastructure errors so a transient crash cannot become a permanent answer. Example: cache a proven no-solution result but retry a failed connection under the retry policy.
+  **Code:** bad `except RuntimeError: save("unsettled")`; good `class Runaway(Exception)`, raised by the solver check and caught alone.
 
 ## memory
 
 - **L12 Stream large inputs once.** Process records incrementally and retain only needed state to bound memory and avoid repeated scans. Example: accumulate counts while reading a log line by line.
+  **Code:** bad `f.read().splitlines()`; good `for line in f:`, with one dict of ids filled from the header.
 - **L11 Set limits from measured peaks.** Measure the whole job at representative load and record the source and margin because one worker's peak can understate concurrent demand. Example: size a reservation from the combined memory of a worker pool during a pilot.
 - **L137 Check the limit the worker will actually receive.** Compare projected peak use with effective runtime and scheduler limits because host capacity may not be available to the job. Example: refuse a batch whose estimated memory exceeds its container allowance.
 - **L154 Account for unconsumed grants and preserve queue order.** Deduct reservations not yet reflected in free capacity and hold later requests in a blocked class so racing workers cannot overbook or jump the queue. Example: defer a second request while the first worker is still allocating its memory.
@@ -57,11 +71,16 @@
 ## machine
 
 - **A11 Give long jobs an independent supervisor and deadline.** Keep the job and watchdog alive beyond the launching shell, with time to save progress before a hard stop. Example: run a batch under a supervisor that reserves the final minute for checkpoints.
+  **Code:** bad `run.sh &` from the agent's shell; good `subprocess.Popen(cmd, start_new_session=True)`, with each step's `timeout=deadline - time.time()`.
 - **A12 Isolate measurements of machine-wide activity.** Use an exclusive measurement window or a job-specific counter; unrelated work contaminates global deltas. Example: measure bytes from the worker rather than subtracting host network totals during another transfer.
+  **Code:** take an OS lock on one absolute path (`fcntl.flock`, `msvcrt.locking`) around both counter reads.
 - **A13 Validate service responses before caching them.** Record the endpoint and check payload errors and completeness because a successful request can return partial data. Example: reject a page marked truncated even when the server reports success.
+  **Code:** bad `cache[key] = r.json()`; good `d = r.json()`, then refuse on `d.get("remark")` or a missing field before caching.
 - **A16 Isolate independent batch failures.** Record errors per unit and continue unrelated work so one bad input cannot erase valid results. Example: report a corrupt archive by name and finish processing the other archives.
+  **Code:** bad one `solve(all_cells)`; good `for c in cells: try: solve(c)`, recording `(c, error)` and going on.
 - **A17 Resume only completed units with matching inputs.** Bind checkpoints to their dependencies so interrupted or obsolete work cannot count as complete. Example: reuse a partition only if its completion record matches the current input and code digests.
 - **A18 Prove parity before moving compute.** Run reference tests and a small end-to-end case in both environments because dependency or hardware changes can alter results. Example: compare a remote worker's output with a pinned local fixture before dispatching a batch.
+  **Code:** run `pytest tests/solver` and one small case there first, and compare every field of its `result.json` with the pinned image's.
 - **L15 Keep escape-sensitive text out of nested shell input.** Write the intended bytes directly when a shell or launcher could reinterpret escapes in a here-document. Example: save a regular expression in a fixture instead of embedding it in a shell-generated script.
   Enforced by `hooks.py bash-guard` for recognized here-document escape sequences.
 - **L19 Use the process ID the lock checker can see.** Register the owner in the checker's process namespace or a live reservation can look abandoned. Example: translate a sandbox process ID to its host ID before registering with a host supervisor.
@@ -69,7 +88,9 @@
 - **L31 Specify the encoding for text I/O.** Open text streams with an explicit encoding and close them reliably because system defaults and resource limits differ. Example: use `read_text(encoding='utf-8')` for a UTF-8 manifest.
 - **L36 Coordinate through one stable lock path.** Use the same lock across processes for the entire read, check and update; per-process temporary roots allow concurrent writers. Example: lock a shared registry before checking for and appending a new key.
 - **L39 Publish only after all writes succeed.** Wait for the complete batch and check each result so a consumer cannot snapshot stale or mixed versions. Example: enqueue a bundle only after both its data and manifest have been saved successfully.
+  **Code:** bad two parallel calls, `Write(f)` and `queue.py add f`; good queue only after the write returned.
 - **L40 Check generated input with its real consumer.** Test accepted and rejected cases in the actual tool because a substitute parser can disagree with its semantics. Example: pass a valid configuration and one with an unsupported option through the tool's validation command.
+  **Code:** feed the tool one value just inside and one just outside the limit (`slot = 2**32 / 1e20`) and read back what it used.
 - **L42 Replace files atomically.** Finish and close a temporary file in the destination directory before replacing the old file so a failed write leaves the previous version intact. Example: write a new state file beside the original and publish with `os.replace`.
 - **L65 Keep diagnostics out of data streams.** Separate profiling, timing and progress output from machine-readable results so downstream parsers receive only data. Example: send timing details to a log while streaming CSV on standard output.
 - **L131 Match checksum records literally.** Compare the whole expected line as plain text because filenames may contain pattern characters. Example: use `grep -Fxq --` with the expected checksum line and manifest as separate arguments.
@@ -90,6 +111,7 @@
 ## research
 
 - **A14 Version results instead of overwriting them.** Freeze scripts, inputs and protocol at launch and preserve each run's outputs so edits cannot change active work or erase its history. Example: save a corrected run in a new directory with a note linking to the original.
+  **Code:** bad `open("results.json", "w")` on a rerun; good `open(f"results_v{n}.json", "x")`, which fails if the file exists.
 - **A25 Link claims to the evidence that supports them.** Cite the output for each number and distinguish a measured change from a proposed cause. Example: link a speedup to matched timing logs and label the cache explanation as untested.
 - **A30 Restart at the first stage that reads a changed input.** Invalidate its dependent outputs because rerunning only the last step can silently reuse the old value. Example: rebuild the index after changing tokenization, then rerun search.
 - **A31 Measure noise at the scale of the decision.** Estimate repeat variation for the same statistic and grouping used by the threshold; individual values and averages fluctuate differently. Example: repeat the paired mean comparison rather than using the spread of single observations.
@@ -116,6 +138,7 @@
 ## upkeep
 
 - **A15 Prove refactors preserve behavior on representative data.** Compare old and new outputs at the promised precision; small fixtures can miss real input variations. Example: compare every record of a saved export before replacing its parser.
+  **Code:** run old and new on the same input and compare: `cmp old.csv new.csv`, not only the unit tests.
 - **A24 Move shared code with all its consumers.** Update imports, packaged files and supported compatibility paths together so deployments keep working outside the checkout. Example: test the previous public import in an isolated installation of the rebuilt package.
 - **A34 Run the quick start as written on a fresh machine before it ships.** A clean clone, no config, no optional pieces: check every exit code, and bundle or name in the quick start itself anything a step needs. Example: a setup check that requires an unbundled plugin fails for every new reader unless the quick start says so.
 - **L184 Isolate test logs from live state.** Redirect shared log destinations for every test so fake events never trigger real automation. Example: use a per-test temporary directory for job and learning records.
