@@ -87,7 +87,9 @@ def project_view(path, now=None):
     try:
         doc = taskgraph.load_doc(path / "tasks.json")
         tasks = doc["tasks"]
-        ready = set(taskgraph.ready(tasks))
+        ready, graph = set(taskgraph.ready(tasks)), (path / "tasks.json").resolve().as_posix()
+        out_for_review = {h.get("task") for h in handoffs.load().values()
+                          if h["state"] in handoffs.OPEN and h["kind"] == "review" and h.get("graph") in (None, graph)}
         for tid, t in tasks.items():
             claim, status = taskgraph.claim_state(t, now), t.get("status", "todo")
             live = bool(claim) and claim[0] == "live"
@@ -104,8 +106,9 @@ def project_view(path, now=None):
             out["tasks"][tid] = {
                 "state": state, "what": t.get("what", ""), "deps": t.get("deps", []), "uses": t.get("uses", []),
                 "serves": t.get("serves", []), "ended_by": t.get("ended_by", ""),
-                "decision": t.get("decision", ""), "later": t.get("later"),
-                "claim": {"agent": claim[1], "until": claim[2], "live": live} if claim else None}
+                "decision": t.get("decision", ""), "later": t.get("later"), "prs": t.get("prs", []), "minutes": t.get("minutes", 0),
+                "review": state == "running" and (t.get("step") == "check" or bool(t.get("prs")) or tid in out_for_review),
+                "claim": {"agent": claim[1], "until": claim[2], "live": live, "since": t["claim"].get("at")} if claim else None}
         out["ambitions"] = {aid: {**{k: a[k] for k in ("what", "confidence", "state", "goals")},
                                   **{k: doc["ambitions"][aid].get(k) for k in ("done_when", "limits", "under")},
                                   "yes": tasks.get(f"{aid}-ok", {}).get("note"), "evidence": tasks.get(f"{aid}-check", {}).get("note")}
