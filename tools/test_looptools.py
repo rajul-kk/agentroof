@@ -1092,11 +1092,12 @@ def test_a_goal_can_leave_out_limits_and_retiring_it_drops_its_open_tasks(tmp_pa
 
 def test_a_goal_starts_a_task_list_here_that_git_does_not_see(tmp_path, monkeypatch, capsys):
     import devloop
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    monkeypatch.chdir(tmp_path)
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    monkeypatch.chdir(repo)
     monkeypatch.setitem(taskgraph.CFG, "tasks", str(tmp_path / "elsewhere" / "tasks.json"))
     devloop.main(["goal", GOAL])
-    assert "goal1" in taskgraph.load_doc(tmp_path / "tasks.json")["ambitions"] and "approve goal1" in capsys.readouterr().out
+    assert "goal1" in taskgraph.load_doc(repo / "tasks.json")["ambitions"] and "approve goal1" in capsys.readouterr().out
     assert subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True, check=True).stdout == ""
 
 
@@ -1848,14 +1849,14 @@ def test_devloop_runs_task_verbs_on_the_graph_above_the_cwd(graph, monkeypatch, 
         devloop.main(["nonsense"])
 
 
-def test_status_says_not_set_up_for_missing_files(monkeypatch):
+def test_status_says_what_is_missing_instead_of_failing(monkeypatch):
     import loop
     def missing(a):
         raise FileNotFoundError(2, "gone", "/x/.commit_schedule")
     monkeypatch.setattr(loop, "SECTIONS", [("tasks", lambda a: loop.tasks_section("")), ("timer", missing)])
     monkeypatch.setitem(loop.CFG, "modules", ["commit-queue"])
     r = loop.status(None)
-    assert r["tasks"]["error"].startswith("not set up") and r["timer"]["error"] == "not set up (/x/.commit_schedule missing)"
+    assert r["tasks"]["error"].startswith("none here yet") and r["timer"]["error"] == "not set up (/x/.commit_schedule missing)"
 
 
 def test_agent_registry_orders_by_role_rank_and_rejects_bad_entries():

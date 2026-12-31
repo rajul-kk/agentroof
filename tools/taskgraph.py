@@ -262,7 +262,8 @@ def finish(path, tid, status, agent=None, at=None, attempt=None, work=None, note
         task = tasks[tid]
         # a shared list refuses a write that comes after a take-over, so a late one needs no undoing there
         before = json.dumps(tasks) if "acceptance" in task and not held.shared else None
-        st = claim_state(task, at or held.now())
+        ended = at or held.now()
+        st = claim_state(task, ended)
         if st and st[0] == "live" and agent != st[1]:
             raise SystemExit(f"{tid} is claimed by {st[1]} until {st[2]}; only they (or the owner, by editing) end it")
         if status == "done" and (checked is not None or "acceptance" in task) and task != checked:
@@ -278,7 +279,7 @@ def finish(path, tid, status, agent=None, at=None, attempt=None, work=None, note
             if status == "done" and "acceptance" in task:
                 task["accepted"] = {"attempt": attempt, "digest": task["acceptance"]["pin"]}
         task["status"] = status
-        if spent := minutes(task, at or held.now()):
+        if spent := minutes(task, ended):
             task["minutes"] = spent
         task.pop("claim", None)
         if note:
