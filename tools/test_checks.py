@@ -74,6 +74,25 @@ def test_which_commands_are_heavy(cmd, yes):
     assert heavy.is_heavy(cmd) is yes
 
 
+@pytest.mark.parametrize("cmd, ports", [
+    ("uvicorn app:app --reload", [8000]), ("PORT=4001 npm start", [4001]), ("npm run dev", [5173]), ("npm run lint", []), ("python -m http.server 8123", [8123]),
+    ("cd x && npx next dev -p 3005", [3005]), ("python manage.py runserver 0.0.0.0:8001", [8001]), ("npx vite build", []), ("rooms run npm run dev", []), ("echo vite", [])])
+def test_which_ports_a_server_wants(tmp_path, cmd, ports):
+    (tmp_path / "package.json").write_text('{"scripts": {"dev": "vite", "start": "next start", "lint": "eslint ."}}', encoding="utf-8")
+    assert heavy.server_ports(cmd, tmp_path) == ports
+
+
+def test_a_server_is_stopped_only_when_its_port_is_taken(monkeypatch):
+    import rooms
+    event = {"tool_input": {"command": "uvicorn app:app --port 8000"}, "cwd": "."}
+    monkeypatch.setattr(rooms, "free", lambda port: True)
+    assert hooks.bash_guard(event, repos=[]) is None
+    monkeypatch.setattr(rooms, "free", lambda port: False)
+    assert "run bash -c 'uvicorn app:app --port {port}'" in json.dumps(hooks.bash_guard(event, repos=[]))
+    monkeypatch.setitem(hooks.CFG, "settings", {"rooms": False})
+    assert hooks.bash_guard(event, repos=[]) is None
+
+
 def test_a_heavy_command_is_stopped_only_when_there_is_no_room(monkeypatch):
     assert heavy.advice("pytest", 8.0, 0, "jobq") is None
     assert "2.0 GB of memory is free" in heavy.advice("pytest", 2.0, 0, "jobq")
