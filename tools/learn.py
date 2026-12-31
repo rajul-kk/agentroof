@@ -14,7 +14,7 @@ from pathlib import Path
 from statistics import median
 
 from stackconfig import CFG
-from stalelock import append_line
+from stalelock import FileLock, append_line
 
 LOG = Path(CFG["learn_log"])
 OUTCOMES = ("lint", "widened", "missed", "none")
@@ -95,13 +95,12 @@ def peak_gb(job, log=None, last=5):
 def scan(events=None, log=None):
     """New incidents from the last 7 days of the event log: FAIL verdicts and failed job ends (each once)."""
     import eventlog
-    import taskgraph
     since = (now() - timedelta(days=7)).replace(tzinfo=None)
     ev = Path(events or eventlog.LOG)
     new = []
     lock = Path(log or LOG)
     lock.parent.mkdir(parents=True, exist_ok=True)
-    with taskgraph.locked(lock):    # sessions start together; each would add the same incidents
+    with FileLock(lock):    # sessions start together; each would add the same incidents
         seen = {r.get("key") for r in records(log)}
         for p in (ev.with_name(ev.stem + ".1.jsonl"), ev):
             for e in records(p):

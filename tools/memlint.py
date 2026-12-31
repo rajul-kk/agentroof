@@ -72,9 +72,8 @@ def duplicates(files=None):
 
 
 def lint_files(shared=SHARED):
-    """code-lints.md (rules and index) plus its topic files code-lints-*.md (split 28 Nov 2026), then the
-    architecture lints."""
-    return [*sorted(shared.glob("code-lints*.md")), *shared.glob("architecture-lints.md")]
+    """Every project's list in `lints/`, plus the topic files of the older layout where they still are."""
+    return [*sorted((shared / "lints").glob("*.md")), *sorted(shared.glob("code-lints*.md")), *shared.glob("architecture-lints.md")]
 
 
 def retired_file(shared=SHARED):
@@ -94,14 +93,40 @@ def lint_entries(shared=SHARED, files=None):
         for m in ENTRY.finditer(f.read_text(encoding="utf-8")):
             body = " ".join(m.group(3).split())
             how = re.search(r"Enforced by:? (.+?)(?:\.\s|\.$|$)", body)
-            out.append((m.group(1), m.group(2).rstrip("."), how.group(1) if how else "manual", f.name, body))
+            by = how.group(1) if how else "its own pattern" if pattern(body) else "manual"
+            out.append((m.group(1), m.group(2).rstrip("."), by, f.name, body))
     return out
+
+
+PATTERN = re.compile(r"\*\*Pattern:\*\* `([^`]+)` `([^`]+)`; bad `([^`]+)`; good `([^`]+)`")
+
+
+def pattern(body):
+    """(file glob, regex) of a lint that carries its own check, else None."""
+    m = PATTERN.search(body)
+    return (m.group(1), m.group(2)) if m else None
+
+
+def pattern_problem(body):
+    """What is wrong with a lint's `Pattern:` line, else None: it must match its bad example and not its good one."""
+    if "**Pattern:**" not in body:
+        return None
+    m = PATTERN.search(body)
+    if not m:
+        return "write the check as **Pattern:** `*.py` `regex`; bad `a line it catches`; good `a line it leaves`"
+    try:
+        rx = re.compile(m.group(2))
+    except re.error as exc:
+        return f"the pattern is not a regular expression: {exc}"
+    return None if rx.search(m.group(3)) and not rx.search(m.group(4)) else "the pattern must match its bad example and not its good one"
 
 
 def shape(shared=SHARED):
     """(lints over the word limit or missing one of their four parts, ids of those still in free text)."""
     bad, old = [], []
     for i, title, _, _, body in lint_entries(shared):
+        if why := pattern_problem(body):
+            bad.append(f"{i}: {why}")
         parts = {k: v.strip(" -") for k, v in re.findall(rf"\*\*({'|'.join(PARTS)}):\*\*(.*?)(?=\*\*[^*]+:\*\*|$)", body)}
         if (n := len(f"{title} {body}".split())) > MAX_WORDS:
             bad.append(f"{i} has {n} words, over {MAX_WORDS}: shorten it and keep the old text in history/")
@@ -147,15 +172,15 @@ def registration_gaps(path, shared=SHARED):
     return [] if [] in found else next((f for f in found if "no 'Lints checked' part" not in f), found[0])
 
 
-def lints_for(paths, top=15, shared=SHARED):
-    """[(score, id, title, shared words)] ranking lints by the rare words they share with the files (TF-IDF-lite)."""
+def lints_for(paths, top=15, shared=SHARED, entries=None, text=""):
+    """[(score, id, title, shared words)] ranking lints by the rare words they share with the files and `text` (TF-IDF-lite)."""
     import math
 
     def words(s):
         return {w for w in re.findall(r"[a-z_][a-z0-9_.-]{3,}", s.lower()) if w not in STOP}
     files = [Path(p) for p in paths if Path(p).is_file()]
-    have = set().union(*(words(f.read_text(encoding="utf-8", errors="replace") + " " + f.name) for f in files))
-    entries = lint_entries(shared)
+    have = words(text).union(*(words(f.read_text(encoding="utf-8", errors="replace") + " " + f.name) for f in files))
+    entries = lint_entries(shared) if entries is None else entries
     terms = {e[0]: words(e[1] + " " + e[4]) for e in entries}
     df = {}
     for ts in terms.values():
@@ -165,7 +190,7 @@ def lints_for(paths, top=15, shared=SHARED):
     for i, title, _, _, body in entries:
         hits = terms[i] & have
         named = any(Path(p).name.lower() in body.lower() for p in paths)    # new files count by name
-        score = sum(math.log(len(entries) / df[w]) for w in hits) / math.sqrt(len(terms[i]) or 1) + 10 * named
+        score = sum(math.log(1 + len(entries) / df[w]) for w in hits) / math.sqrt(len(terms[i]) or 1) + 10 * named
         out.append((round(score, 2), i, title, sorted(hits, key=lambda w: df[w])[:5]))
     return sorted(out, key=lambda x: -x[0])[:top]
 
@@ -253,8 +278,16 @@ def fix_copies(index=SHARED / "INDEX.md", mems=None):
     return changed
 
 
+def strays(shared=SHARED):
+    """Lints written into the older layout's files after the lists moved to `lints/`."""
+    if not (shared / "lints" / "common.md").exists():
+        return []
+    old = [f for f in lint_files(shared) if f.parent.name != "lints"]
+    return [f"{e[0]} is in {e[3]}: move it into lints/<project>.md (lessons.py add gives the id)" for e in lint_entries(files=old)]
+
+
 def lint():
-    return [*copies(), *ranges(), *duplicates(), *repeated_ids(), *shape()[0]]
+    return [*strays(), *copies(), *ranges(), *duplicates(), *repeated_ids(), *shape()[0]]
 
 
 def main():
