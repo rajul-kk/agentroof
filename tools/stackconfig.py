@@ -128,6 +128,33 @@ def loop_describe(cfg=None):
     return f"{name} ({'; '.join(parts)})"
 
 
+def main_folder(folder):
+    """`folder`, or the same place in the main checkout when it is inside a linked git worktree."""
+    folder = Path(folder).resolve()
+    for d in (folder, *folder.parents):
+        if (d / ".git").is_file():
+            line = (d / ".git").read_text(encoding="utf-8", errors="replace").strip()
+            git_dir = (d / line.removeprefix("gitdir:").strip()).resolve()
+            return git_dir.parents[2] / folder.relative_to(d) if git_dir.parent.name == "worktrees" else folder
+        if (d / ".git").is_dir():
+            break
+    return folder
+
+
+def project_folder(folder):
+    """The project `folder` is in: the nearest folder above with a task list, else the git repo's top, else `folder` itself."""
+    folder = main_folder(folder)
+    for mark in ("tasks.json", ".git"):
+        if found := next((d for d in (folder, *folder.parents) if (d / mark).exists()), None):
+            return found
+    return folder
+
+
+def same(a, b):
+    """Whether two spellings name one folder, links included."""
+    return os.path.normcase(Path(a).resolve()) == os.path.normcase(Path(b).resolve())
+
+
 def ext_tools(name=EXT):
     """An extension's tools folder, on sys.path, or None when this machine has not installed it."""
     p = Path(CFG["skills_dir"]) / "extensions" / name / "tools"

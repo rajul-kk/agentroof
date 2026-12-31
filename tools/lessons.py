@@ -1,0 +1,304 @@
+"""Each project's own lints: what went wrong here before, asked again when a task touches the same thing (behaviour: README.md).
+
+CLI: python lessons.py [list [category]]                     this project's list: its own, the common ones and what it imports
+                     | for <files...>                        the ones that fit these files best
+                     | add <category> "<rule>" "<why, an example and what enforces it>"
+                     | import <project> | unimport <project> | projects
+                     | promote <id>                          a second project hit it: move it to the common list
+"""
+import re
+import subprocess
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import memlint
+import stackconfig
+from stalelock import FileLock, write_atomic
+
+CATEGORIES = {"architecture": "how the parts and their data fit together", "bugs": "logic, parsing, state and names",
+              "memory": "RAM and disk", "speed": "time, repeated work and what a run costs",
+              "machine": "shells, files, jobs and other systems", "research": "experiments, evidence and simulation",
+              "upkeep": "tests, docs, comments and moving code"}
+COMMON, ASKED, COMPLEX = "common", 3, 4    # lints asked per task; code files changed that make a task complex
+CODE = {".py", ".js", ".jsx", ".ts", ".tsx", ".sh", ".ps1", ".rs", ".go", ".c", ".cc", ".cpp", ".h", ".hpp", ".java", ".rb", ".cs", ".swift",
+        ".kt", ".tcl", ".v", ".sv", ".sql"}
+HEAD = re.compile(r"^(Folder|Imports):[ \t]*(.*)$", re.MULTILINE)
+
+
+def lists(shared=None):
+    """{project: {path, folder, imports}} for every lint list there is."""
+    out = {}
+    for f in sorted((Path(shared or memlint.SHARED) / "lints").glob("*.md")):
+        head = dict(HEAD.findall(f.read_text(encoding="utf-8").split("\n## ")[0]))
+        out[f.stem] = {"path": f, "folder": head.get("Folder", "").strip(),
+                       "imports": [n for n in re.split(r"[,\s]+", head.get("Imports", "")) if n]}
+    return out
+
+
+def name_of(folder, shared=None):
+    """The list of the project `folder` is in; a renamed folder needs only its `Folder:` line changed."""
+    home = stackconfig.project_folder(folder)
+    known = next((n for n, v in lists(shared).items() if v["folder"] and stackconfig.same(v["folder"], home)), None)
+    return known or re.sub(r"[^a-z0-9]+", "-", home.name.lower()).strip("-") or "project"
+
+
+def read(path):
+    """[{id, title, body, how, pattern, category, project}] of one list."""
+    text, out = path.read_text(encoding="utf-8"), []
+    heads = [(m.start(), m.group(1).strip().lower()) for m in re.finditer(r"^## (.+)$", text, re.MULTILINE)]
+    at = [m.start() for m in memlint.ENTRY.finditer(text)]
+    for pos, (i, title, how, _, body) in zip(at, memlint.lint_entries(files=[path])):
+        out.append({"id": i, "title": title, "body": body, "how": how, "pattern": memlint.pattern(body), "project": path.stem,
+                    "category": next((h for p, h in reversed(heads) if p < pos), "")})
+    return out
+
+
+def entries(folder, shared=None):
+    """A project's lints: its own first, then the common ones, then those of the projects it imports."""
+    known, name = lists(shared), name_of(folder, shared)
+    order = dict.fromkeys([name, COMMON, *known.get(name, {}).get("imports", [])])
+    return [e for n in order if n in known for e in read(known[n]["path"])]
+
+
+def rank(folder, files, text="", top=ASKED, shared=None):
+    """The lints that share the rarest words with the files and the task; one missed here lately counts a little more."""
+    mine = entries(folder, shared)
+    scored = memlint.lints_for(files, len(mine), entries=[(e["id"], e["title"], e["how"], "", e["body"]) for e in mine], text=text)
+    late = missed_here(name_of(folder, shared), Path(folder))
+    by_id = {e["id"]: e for e in mine}
+    order = sorted(scored, key=lambda r: -(r[0] + (1 if r[1] in late else 0)))
+    return [by_id[i] for score, i, *_ in order if score > 0][:top]
+
+
+def missed_here(name, folder, days=60):
+    """Lints that reviews found broken again in this project."""
+    import learn
+    refs, since = project_refs(name, folder), (learn.now() - timedelta(days=days)).isoformat()
+    return {r["lint"] for r in learn.repeats(learn.records()) if r["ref"] in refs and r["t"] >= since}
+
+
+def view(folder):
+    """What the dashboard shows of a project's lints, and how often reviews found one broken again, now and before."""
+    import learn
+    name, here, now = name_of(folder), Path(folder), learn.now()
+    missed = missed_here(name, here)
+    old = learn.repeats(learn.records())
+    month = [(now - timedelta(days=d)).isoformat() for d in (30, 60)]
+    refs = project_refs(name, here)
+    return {"lints": [{**{k: e[k] for k in ("id", "title", "body", "category", "project", "how")}, "again": e["id"] in missed} for e in entries(folder)],
+            "imports": lists().get(name, {}).get("imports", []),
+            "again": [sum(r["ref"] in refs and r["t"] >= month[0] for r in old), sum(r["ref"] in refs and month[1] <= r["t"] < month[0] for r in old)]}
+
+
+def project_refs(name, folder):
+    """The incidents recorded for a project, under its list's name, its folder's name or its path."""
+    import learn
+    here = {name, folder.name.lower(), folder.as_posix().lower()}
+    return {r["id"] for r in learn.records() if r.get("kind") == "incident" and str(r.get("repo", "")).replace("\\", "/").lower() in here}
+
+
+def head_text(name, folder):
+    return f"# Lints: {name}\n\nFolder: {Path(folder).as_posix()}\nImports:\n"
+
+
+def insert(text, category, entry):
+    """`text` with `entry` at the end of its category's section, which is added when missing."""
+    m = re.search(rf"^## {category}\n.*?(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
+    if not m:
+        return f"{text.rstrip()}\n\n## {category}\n\n{entry.strip()}\n"
+    return text[:m.end()].rstrip() + f"\n{entry.strip()}\n" + ("\n" + text[m.end():] if text[m.end():] else "")
+
+
+def lock(shared=None):
+    root = Path(shared or memlint.SHARED) / "lints"
+    root.mkdir(parents=True, exist_ok=True)
+    return FileLock(root / "lists", 10.0)
+
+
+def add(folder, category, title, body, shared=None):
+    """Write a new lint into this project's list under the next free id; refuses one that is there already."""
+    if category not in CATEGORIES:
+        raise SystemExit(f"category must be one of {', '.join(CATEGORIES)}")
+    if (n := len(f"{title} {body}".split())) > memlint.MAX_WORDS or len(body.split()) < 5:
+        raise SystemExit(f"{n} words: give the rule, why, and an example, in at most {memlint.MAX_WORDS}")
+    if bad := memlint.pattern_problem(body):
+        raise SystemExit(bad)
+    words = memlint.title_words(title)
+    for e in entries(folder, shared):
+        both = memlint.title_words(e["title"])
+        if words and both and len(words & both) / len(words | both) >= 0.5:
+            raise SystemExit(f"{e['id']} in {e['project']} says nearly the same: widen it instead ({e['title']})")
+    with lock(shared):
+        name = name_of(folder, shared)
+        path = Path(shared or memlint.SHARED) / "lints" / f"{name}.md"
+        text = path.read_text(encoding="utf-8") if path.exists() else head_text(name, stackconfig.project_folder(folder))
+        i = memlint.next_id("L", Path(shared or memlint.SHARED))
+        write_atomic(path, insert(text, category, f"- **{i} {title.rstrip('.')}.** {body.strip()}").encode())
+    return i
+
+
+def set_import(folder, other, on=True, shared=None):
+    """Read another project's list too, live and never copied; or stop."""
+    with lock(shared):
+        known, name = lists(shared), name_of(folder, shared)
+        if on and (other not in known or other in (name, COMMON)):
+            raise SystemExit(f"no other project {other}; there are: {', '.join(n for n in known if n not in (name, COMMON)) or 'none'}")
+        path = Path(shared or memlint.SHARED) / "lints" / f"{name}.md"
+        text = path.read_text(encoding="utf-8") if path.exists() else head_text(name, stackconfig.project_folder(folder))
+        now = [n for n in known.get(name, {}).get("imports", []) if n != other] + ([other] if on else [])
+        write_atomic(path, re.sub(r"^Imports:.*$", f"Imports: {', '.join(now)}".rstrip(), text, count=1, flags=re.MULTILINE).encode())
+    return now
+
+
+def promote(lint, shared=None):
+    """Move a lint to the common list, in the same category."""
+    with lock(shared):
+        known = lists(shared)
+        at = next(((n, e) for n, v in known.items() if n != COMMON for e in read(v["path"]) if e["id"] == lint), None)
+        if not at:
+            raise SystemExit(f"no project has its own lint {lint}")
+        src, dest = known[at[0]]["path"], Path(shared or memlint.SHARED) / "lints" / f"{COMMON}.md"
+        text = src.read_text(encoding="utf-8")
+        m = next(m for m in memlint.ENTRY.finditer(text) if m.group(1) == lint)
+        old = dest.read_text(encoding="utf-8") if dest.exists() else "# Lints: common\n"
+        write_atomic(dest, insert(old, at[1]["category"], m.group(0)).encode())    # first: a crash between the two leaves a copy, not a loss
+        write_atomic(src, (text[:m.start()] + text[m.end():]).encode())
+    return f"{lint} moved from {at[0]} to {COMMON}"
+
+
+# ---- a task and the lints it is asked about ----
+def git(where, *args):
+    r = subprocess.run(["git", "-C", str(where), *args], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+    return r.stdout if r.returncode == 0 else ""
+
+
+def ask(doc, tid, project, where):
+    """Note on a claimed task which lints it must answer and the commit it starts from; returns them."""
+    task = doc["tasks"][tid]
+    if task.get("step") or "asked" in task:
+        return [e for e in entries(project) if e["id"] in task.get("asked", {})]
+    files = [Path(project, u[5:]) for u in task.get("uses", []) if u.startswith("file:")]
+    found = rank(project, files, f"{tid.replace('-', ' ')} {task.get('what', '')}")
+    task["asked"], task["start"] = {e["id"]: None for e in found}, git(where, "rev-parse", "HEAD").strip()
+    return found
+
+
+def alike(tasks, tid, top=2):
+    """Finished tasks whose name and description share the most words with this one: what they took and what their check caught."""
+    def words(t):
+        return {w for w in re.findall(r"[a-z]{4,}", f"{t} {tasks[t].get('what', '')}".lower())} - memlint.STOP
+    mine = words(tid)
+    scored = sorted(((len(mine & (w := words(t))) / (len(mine | w) or 1), t) for t, v in tasks.items()
+                     if t != tid and v.get("status") == "done" and not v.get("step")), reverse=True)
+    out = []
+    for score, t in scored[:top]:
+        v = tasks[t]
+        facts = [f"{v['minutes']} min"] if v.get("minutes") else []
+        facts += [f"its check failed {n} time(s) first"] if (n := v.get("tries", 0) - 1) > 0 else []
+        if score >= 0.2:
+            out.append(f"{t} ({', '.join(facts) or 'done'}): {v.get('what', '')}")
+    return out
+
+
+def brief(doc, tid, found):
+    """What an agent reads when it claims a task."""
+    out = ["Mistakes made before that this task may repeat; if it grows to "
+           f"{COMPLEX} code files, `done` asks where each is handled (`taskgraph.py <tasks.json> answer {tid} <id> <file:line>`):"] if found else []
+    out += [f"  {e['id']} [{e['category']}, {e['project']}] {e['title']}. {e['body'][:260]}" for e in found]
+    past = alike(doc["tasks"], tid)
+    return "\n".join(out + (["Similar finished tasks:", *(f"  {p}" for p in past)] if past else []))
+
+
+def changed(where, start):
+    """{file: its added lines} since `start` in the repo `where` is in, untracked files included; {} when that can't be told."""
+    top = git(where, "rev-parse", "--show-toplevel").strip()
+    if not top or not start or not git(top, "cat-file", "-t", start):
+        return {}
+    out, name = {}, None
+    for ln in git(top, "-c", "core.quotePath=off", "diff", "-U0", "--no-color", "--no-ext-diff", start).splitlines():
+        if ln.startswith("+++ "):
+            name = Path(top, ln[6:]) if ln.startswith("+++ b/") else None
+            if name:
+                out[name] = []
+        elif name and ln.startswith("+"):
+            out[name].append(ln[1:])
+    for f in filter(None, git(top, "ls-files", "--others", "--exclude-standard", "-z").split("\0")):
+        p = Path(top, f)
+        if p.suffix in CODE and p.stat().st_size < 2 ** 20:
+            out[p] = p.read_text(encoding="utf-8", errors="replace").splitlines()
+    return out
+
+
+def is_test(path):
+    return bool(re.search(r"(^|[_.-])(test|tests|spec|conftest)([_.-]|$)", path.stem.lower())) or "tests" in path.parts
+
+
+def not_ready(project, tid, task, where):
+    """Why a task can't be done yet: an unanswered lint on a complex change, or a line that breaks a lint marked `Blocks done`."""
+    files = changed(where, task.get("start"))
+    out = [f"{f.as_posix()}: {i} {msg}" for f, lines in files.items() for i, msg in blocking(project, f, lines)]
+    if out:
+        out.append(f'fix them, or if one is wrong here run `python {Path(__file__).with_name("learn.py").as_posix()} false <Lnn> "<why>"`')
+    code = [f for f in files if f.suffix in CODE and not is_test(f)]
+    left = [i for i, said in task.get("asked", {}).items() if not said]
+    if len(code) >= COMPLEX and left:
+        titles = {e["id"]: e["title"] for e in entries(project)}
+        out += [f"this task changed {len(code)} code files, so say where each of these is handled:",
+                *(f'  taskgraph.py <tasks.json> answer {tid} {i} "<file:line, or n/a: why>"   {titles.get(i, "")}' for i in left)]
+    return out
+
+
+def blocking(project, path, lines):
+    """Added lines that break a lint its list marks `Blocks done`, unless it was called a false alarm in the last day."""
+    import autolint
+    import learn
+    own = {name_of(project), COMMON}
+    hard = {e["id"] for e in entries(project) if e["project"] in own and "Blocks done" in e["body"]}
+    since = (learn.now() - timedelta(days=1)).isoformat()
+    hard -= {r["lint"] for r in learn.records() if r.get("kind") == "false" and r["t"] >= since}
+    return [(i, msg) for i, msg in autolint.check_edit(path, "\n".join(lines), project) if i in hard] if hard else []
+
+
+def answer(doc, tid, lint, said, where):
+    """Record where a change handles a lint: a line that exists, or why it does not apply."""
+    asked = doc["tasks"].get(tid, {}).get("asked", {})
+    if lint not in asked:
+        raise SystemExit(f"{tid} was not asked about {lint}; it was asked: {', '.join(asked) or 'nothing'}")
+    if m := re.match(r"n/a:\s*(.+)", said, re.IGNORECASE | re.DOTALL):
+        if len(m.group(1).split()) < 5:
+            raise SystemExit("say in a sentence why it does not apply")
+    else:
+        m = re.match(r"(.+?):(\d+)\b", said)
+        f = Path(where, m.group(1)) if m else None
+        if not f or not f.is_file() or not 1 <= int(m.group(2)) <= len(f.read_text(encoding="utf-8", errors="replace").splitlines()):
+            raise SystemExit("give a line that exists, such as src/app.py:42 (then any words), or `n/a: <why>`")
+    asked[lint] = said
+
+
+def main(argv):
+    cmd, args, here = argv[0] if argv else "list", argv[1:], Path.cwd()
+    if cmd == "list":
+        found = [e for e in entries(here) if not args or e["category"] == args[0]]
+        for c in dict.fromkeys(e["category"] for e in found):
+            print(f"{c}: {CATEGORIES.get(c, '')}")
+            print("\n".join(f"  {e['id']} [{e['project']}, {'asked' if e['how'] == 'manual' else 'automatic'}] {e['title']}"
+                            for e in found if e["category"] == c))
+        print(f"{len(found)} lints; {sum(e['how'] != 'manual' for e in found)} checked automatically")
+    elif cmd == "for" and args:
+        print("\n".join(f"{e['id']} [{e['category']}, {e['project']}] {e['title']}. {e['body']}" for e in rank(here, args, top=8)))
+    elif cmd == "add" and len(args) == 3:
+        print(add(here, *args))
+    elif cmd in ("import", "unimport") and len(args) == 1:
+        print("imports:", ", ".join(set_import(here, args[0], cmd == "import")) or "none")
+    elif cmd == "projects":
+        for n, v in lists().items():
+            print(f"{n}: {len(read(v['path']))} lints" + (f", imports {', '.join(v['imports'])}" if v["imports"] else ""))
+    elif cmd == "promote" and len(args) == 1:
+        print(promote(args[0]))
+    else:
+        raise SystemExit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
