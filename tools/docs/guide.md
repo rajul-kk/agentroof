@@ -178,6 +178,7 @@ All tools run through `python tools/devloop.py`:
 | `devloop.py goal "Goal: ... Done when: ... Limits: ..."` | Set a goal for the project in this folder; add `Under: <ambition id>` to place it under a long-term ambition. `approve` records your yes to its plan, `met` closes it with the evidence, `ambitions` lists them all. |
 | `devloop.py plan \| next \| claim \| renew \| release \| done` | Task-graph operations on the nearest `tasks.json` above the current directory. |
 | `devloop.py hypothesis <new \| brief \| attack \| answer \| rule \| check ...>` | The hypothesis review loop (only where `devloop-research` is installed). |
+| `devloop.py settings [name=value]... [--project <folder>] [--apply]` | What is switched on, for every project or one. |
 | `devloop.py verify <task> <command>` | The command that must pass before the task counts as done. |
 | `devloop.py lessons [list \| for <files> \| add \| import <project> \| promote <id>]` | This project's own past mistakes, the common ones, and those of similar projects. |
 | `devloop.py rooms run <command>` | Run it with this folder's own ports, names and temp folder. `rooms set` adds settings such as a database address. |
@@ -198,11 +199,13 @@ Instructions alone can be skipped deep into a long session, so critical rules al
 | No accidental hand commits/pushes in queued repos (or anywhere when `block_hand_pushes` is true) | `hooks.py bash-guard` and `gitguard.py` (git hooks) |
 | No skipping git hooks (`--no-verify`, `core.hooksPath`) | `hooks.py bash-guard` |
 | A task's own check passes before it is done (`verify`) | `taskgraph.py done` |
-| A change of four or more code files says where it handles the past mistakes shown at claim | `taskgraph.py done`; a reviewer judges the answers |
+| A change of four or more code files names the line that handles each past mistake shown at claim, and another agent agrees | `taskgraph.py done`, `answer`, `checked` |
+| A second agent in the same folder gets a folder of its own | `taskgraph.py claim` |
+| A server whose port is taken starts in its folder's own room | `hooks.py bash-guard` |
 | Heavy commands use the queue when memory is short or jobs wait | `hooks.py bash-guard`, with `jobs` on |
 | Lints written with a pattern are checked on each edit; those marked `Blocks done` stop `done` | `autolint.py`, `lessons.py` |
-| No shell heredocs with backslashes that get silently mangled | `hooks.py bash-guard` |
-| Minimal docstrings and comments (no history narration) | `hooks.py comment-check` |
+| No shell heredocs with backslashes that get silently mangled; the text is saved, with the command to run | `hooks.py bash-guard` |
+| Minimal docstrings and comments, with `short_comments` on | `hooks.py comment-check` |
 | Four recorded mistakes (bare `bash`/`python`, loose config defaults, scripts that hide a failed step, edits to pinned files) are pointed out as the code is written | `autolint.py`, in the same hook |
 | Sessions do not exit silently while holding or ignoring ready work (unless paused or stating `Stopping: <reason>`) | `hooks.py stop` |
 | Repeated identical failing calls trigger a warning after 3 tries | `hooks.py stuck` |
@@ -226,7 +229,7 @@ These guards catch honest mistakes, not deliberate bypasses.
 | `lints/` | 91 starter lessons (code and architecture) copied only into an empty notes folder. |
 | `studies/` | Pre-registered evaluations testing `agentroof`'s own claims. |
 | `.claude-plugin/`, `.codex-plugin/`, `.agents/` | Generated plugin manifests (`python tools/pack.py`). |
-| `ALWAYS.md` | Short always-on rules written as a marked block into your tool's global instructions file. |
+| `ALWAYS.md`, `OPTIONAL.md` | Short rules written as a marked block into your tool's global instructions file: those everybody gets, and those you turn on. |
 | `LOCAL.example.md` | Template for your gitignored machine-specific `LOCAL.md`. |
 
 ## Not included

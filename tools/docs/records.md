@@ -67,11 +67,13 @@ conflict. Two changes that merge cleanly can still break each other: that is wha
 Gives each project folder and git worktree a place of its own: 10 ports from 20000 up, a name such as `shop_7`, a temp and a cache folder.
 `rooms run <command>` passes them on as `PORT`, `ROOM`, `TMPDIR`/`TMP`/`TEMP` and the settings of `rooms set`, and fills in `{port}` and
 `{name}`. Ports are tried before they are handed out, and a number is never given to another folder. `--only <name>` waits for something there
-is one of, such as a GPU. It imports no other tool here. Only commands started through it are covered; [the part's page](../../standalone/rooms) says more.
+is one of, such as a GPU. It imports no other tool here. Only commands started through it are covered; in Claude Code, a hook
+refuses a known server command whose port is taken and gives the `rooms run` line (`rooms` setting); [the part's page](../../standalone/rooms) says more.
 
 ## ready.py
 
-`ready product|research` lists what a project lacks before others can use it, and `ready split <folder>` and `ready merge <project>` list what
+`ready product|research` lists what a project lacks before others can use it, and `ready split <folder>` and `ready merge <project>` list imports, and the settings, config keys, tables,
+data files, ports and addresses both sides name (tests left out). Names built at run time stay unseen. They list what
 ties or clashes. Each comes with a request for an agent. It changes nothing, never prints a secret, and looks only at files git would publish.
 It checks for signs: a test file may test nothing, and an import scan misses ties through data, settings or deployment.
 
