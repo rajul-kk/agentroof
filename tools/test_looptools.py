@@ -960,7 +960,7 @@ def test_ambitions_link_to_goals_by_id_and_derive_their_state(tmp_path):
     with pytest.raises(SystemExit, match="no ambition"):
         tg.edit_doc(p, ambitions.serve, "g1", "amb9")
     doc["tasks"]["g1"]["serves"].append("ghost")
-    assert tg.problems(doc) == ["g1: serves unknown ambition ghost"]
+    assert tg.problems(doc, "x/tasks.json") == ["g1: serves unknown ambition ghost"]
 
 AGENT = {"CLAUDECODE": "1"}
 
@@ -1008,7 +1008,8 @@ def test_gitguard_markers_case_and_prefix():
     assert gitguard.agent_marker({"PATH": "y"}, ["CLAUDECODE"]) is None
 
 
-def test_a_new_task_needs_a_name_and_a_line_that_say_what_it_is(tmp_path):
+def test_a_new_task_needs_a_name_and_a_line_that_say_what_it_is(tmp_path, monkeypatch):
+    monkeypatch.setitem(stackconfig.CFG, "settings", {"task_names": True})
     import taskgraph as tg
     p = tmp_path / "tasks.json"
     for tid in ("t1", "d2-gate", "x7f3-qzkt-bbvw", "new-task", "m-3d", "fix", "a-very-long-name-that-goes-on-for-much-too-long"):
@@ -1019,20 +1020,21 @@ def test_a_new_task_needs_a_name_and_a_line_that_say_what_it_is(tmp_path):
             tg.add(p, "a60-more-designs", what)
     tg.add(p, "a60-more-designs", "run the check on five more designs")
     tg.edit_doc(p, lambda doc: doc["tasks"].update({"d3-gate": {"what": "added to the file by hand"}}))
-    assert ["d3-gate" in x for x in tg.problems(tg.load_doc(p))] == [True]
+    assert ["d3-gate" in x for x in tg.problems(tg.load_doc(p), p)] == [True]
     with pytest.raises(SystemExit, match="real words"):
         tg.claim(p, "d3-gate", "a")
 
 
-def test_tasks_named_before_the_rule_keep_working(tmp_path):
+def test_tasks_named_before_the_rule_keep_working(tmp_path, monkeypatch):
+    monkeypatch.setitem(stackconfig.CFG, "settings", {"task_names": True})
     import taskgraph as tg
     p = tmp_path / "tasks.json"
     p.write_text(json.dumps({"tasks": {"d1": {"what": "old"}, "d2": {}}}), encoding="utf-8")
-    assert tg.problems(tg.load_doc(p)) == []
+    assert tg.problems(tg.load_doc(p), p) == []
     tg.claim(p, "d1", "a")
     tg.finish(p, "d1", "todo", "a")
     tg.claim(p, "d2", "a")
-    assert tg.load_doc(p)["old_names"] == ["d1", "d2"] and tg.problems(tg.load_doc(p)) == []
+    assert tg.load_doc(p)["old_names"] == ["d1", "d2"] and tg.problems(tg.load_doc(p), p) == []
 
 
 GOAL = "Goal: the page loads fast. Done when: it opens in under 1 s on the phone. Limits: no new packages, 2 days."
@@ -1215,6 +1217,37 @@ def test_instruction_block_adds_rules_only_for_installed_modules(tmp_path):
     [step] = install.instructions_plan({"instruction_files": [str(f)]}, tmp_path, ["jobs"])
     text = step["text"]
     assert "core rules" in text and "jobs rules" in text and "commit-queue rules" not in text
+
+
+def test_optional_rules_reach_only_who_chose_them(tmp_path, monkeypatch):
+    import install
+    root = Path(__file__).resolve().parent.parent
+    f = tmp_path / "CLAUDE.md"
+
+    def block(settings):
+        return install.instructions_plan({"instruction_files": [str(f)], "tools_dir": "T", "skills_dir": "S", "settings": settings}, root)[0]["text"]
+    plain, chosen = block({}), block({"no_ai_credit": True, "small_code": True})
+    assert not [w for w in ("attribution", "ponytail", "machinery", "Docstrings", "Task names") if w in plain]
+    assert "**No AI attribution**" in chosen and "ponytail" in chosen and "machinery" not in chosen and "S/LOCAL.md" in chosen
+    f.write_text(chosen, encoding="utf-8")
+    for k, v in {"instruction_files": [str(f)], "skills_dir": str(root), "settings": {"no_ai_credit": True, "small_code": True},
+                 "projects": {tmp_path.as_posix(): {"small_code": False, "short_comments": True}}}.items():
+        monkeypatch.setitem(stackconfig.CFG, k, v)
+    said = hooks.here_rules(str(tmp_path))
+    assert "**Comments**" in said and "off for this project: Code." in said and hooks.here_rules(str(root)) == ""
+
+
+def test_a_blocked_heredoc_is_saved_and_ready_to_run(tmp_path, monkeypatch):
+    monkeypatch.setitem(hooks.CFG, "events_log", str(tmp_path / "events.jsonl"))
+    body = "print(len('C:" + "\\" * 2 + "x'))"
+    cmd = f"cd . && python - <<'EOF' | cat\n{body}\nEOF\necho after"
+    said = hooks.bash_guard({"tool_input": {"command": cmd}}, repos=[])["hookSpecificOutput"]["permissionDecisionReason"]
+    ready = said.split("run this instead:\n")[1]
+    [saved] = (tmp_path / "scripts").iterdir()
+    assert saved.read_text(encoding="utf-8") == body + "\n" and saved.as_posix() in ready and ready.endswith("| cat\necho after")
+    if shutil.which("bash") and os.name != "nt":
+        assert subprocess.run(["bash", "-c", ready], capture_output=True, text=True, check=True).stdout.split() == ["4", "after"]
+    assert hooks.by_file("python - <<EOF\nprint('$HOME" + "\\" * 2 + "')\nEOF") is None      # bash was to fill in $HOME
 
 
 def test_rollback_also_undoes_config_and_local(tmp_path):
@@ -1519,7 +1552,7 @@ def test_session_points_only_a_graph_session_at_its_snapshot_after_compaction(gr
     assert "Just compacted" not in other
 
 
-def test_comment_check_flags_long_docstrings_narration_and_density():
+def test_comment_check_flags_long_docstrings_narration_and_density(monkeypatch):
     long_doc = 'def f(x):\n    """One.\n\n    Two.\n    Three.\n    """\n    return x\n'
     assert hooks.comment_problems("a.py", long_doc) == ["a 4-line docstring under `f`"]
     assert hooks.comment_problems("a.py", 'def f(x):\n    """One line."""\n    return x  # why: x is pinned\n') == []
@@ -1527,7 +1560,10 @@ def test_comment_check_flags_long_docstrings_narration_and_density():
     assert hooks.comment_problems("a.md", "# previously this was wrong") == []      # docs are not code
     dense = "\n".join(["# note"] * 6 + ["x = 1"] * 12)
     assert hooks.comment_problems("a.py", dense) == ["6 comment-only lines in 18 non-blank lines"]
-    out = hooks.comment_check({"tool_input": {"file_path": "b.py", "new_string": "y = 2  # was fixed 8 Nov"}})
+    narrated = {"tool_input": {"file_path": "b.py", "new_string": "y = 2  # was fixed 8 Nov"}}
+    assert hooks.comment_check(narrated) is None      # the owner has not asked for it
+    monkeypatch.setitem(stackconfig.CFG, "settings", {"short_comments": True})
+    out = hooks.comment_check(narrated)
     assert "Trim now" in out["hookSpecificOutput"]["additionalContext"]
     assert hooks.comment_check({"tool_input": {"file_path": "b.py", "new_string": "y = 2"}}) is None
     assert hooks.comment_problems("b.py", 'text = "  # previously enabled"') == []    # a mark inside a string
