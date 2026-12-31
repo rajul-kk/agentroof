@@ -111,7 +111,19 @@ def bash_guard(event, repos=None):
     if repo:
         return deny(f"Blocked by the commit-queue hook: {repo} is committed and pushed only through "
                     f"{SCHED / 'queue.py'}, which the timer paces. Queue the commit instead.")
-    return None
+    return no_room(cmd)
+
+
+def no_room(cmd):
+    """Refuses a heavy command while memory is short or other jobs wait, and says how to queue it."""
+    import heavy
+    if "jobs" not in CFG["modules"] or not heavy.is_heavy(cmd):
+        return None
+    import dispatch
+    import slots
+    jobq = f'"{Path(sys.executable).as_posix()}" "{(HERE / "jobq.py").as_posix()}"'
+    why = heavy.advice(cmd, slots.memory_gb()[1], len(dispatch.waiting(slots.ROOT)), jobq)
+    return deny(why) if why else None
 
 
 def memory_check(event):
