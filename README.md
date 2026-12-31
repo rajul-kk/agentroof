@@ -78,7 +78,6 @@ and `handoff.md` (the brief for the next chat).
 - **It is not an app for running agents.** It doesn't switch accounts or get around usage limits.
 - **The queue only manages what goes through it.** Setup tells your agents to use it, but nothing forces them.
 - **A finish line is as good as you make it.** Name a command or a number that can be checked.
-- **It is new.** Its author uses it daily, but there is no proof yet that it makes projects faster. [Studies so far](studies/README.md).
 
 ## Add-ons
 
