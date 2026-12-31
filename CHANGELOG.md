@@ -7,6 +7,8 @@
 - **Heavy commands** go to the job queue when memory is short or jobs are waiting.
 - **Lessons per project,** in categories, with a common list and imports from similar projects. A lesson can check itself through a pattern,
   block a task, or be asked about when a large change is finished.
+- **Lessons name code:** a new one must show the call, setting, command or file it is about. The page shows which share of review findings was a known mistake.
+- Fix buttons on the Code tab name the files and ask for the counts before and after.
 - **`rooms`:** each folder and worktree gets its own ports, names, temp and cache folder.
 - **`ready`:** what a product or research project lacks before others can use it, and what a split or a merge would touch.
 - **Dashboard:** a Lessons view, "Ready for others?", and a fix button on failed checks and jobs.
