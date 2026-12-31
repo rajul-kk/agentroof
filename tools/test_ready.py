@@ -52,5 +52,12 @@ def test_split_and_merge_say_what_ties_or_clashes(repo, monkeypatch, capsys):
     ready.main(["merge", str(repo("tools", **{"core.py": "Y = 1\n", "LICENSE": "Apache License 2"}))])
     out = capsys.readouterr().out
     assert "Both have: LICENSE, core.py" in out and "Licences differ" in out
+    r = repo("till", **{"api__db.py": 'os.environ["DATABASE_URL"]\nq = "SELECT id FROM orders"\nopen("data/rates.json")\n', "web__app.ts": 'process.env.DATABASE_URL\nfetch("http://localhost:8000")\n',
+                        "jobs__run.py": 'x("INSERT INTO orders VALUES (1)")\nopen("rates.json")\n', "api__test_db.py": 'os.environ["ONLY_TESTS"]\n', "web__x.ts": "process.env.ONLY_TESTS\n"})
+    monkeypatch.chdir(r)
+    ready.main(["split", "api"])
+    out = capsys.readouterr().out
+    assert "same setting: DATABASE_URL (api/db.py:1 and web/app.ts:1)" in out and "same database table: orders (api/db.py:2 and jobs/run.py:1)" in out
+    assert "same data file: rates.json" in out and "ONLY_TESTS" not in out and "same port" not in out
     with pytest.raises(SystemExit, match="not a git repository"):
         ready.gaps(r.parent, "product")
