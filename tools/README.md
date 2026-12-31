@@ -21,7 +21,7 @@ Details: [docs/jobs.md](docs/jobs.md)
 | Tool | Job |
 |---|---|
 | `slots.py` | job slots with a RAM budget |
-| `dispatch.py` | a first-come queue in front of the slots, so jobs that wait get their slot in turn |
+| `dispatch.py` | the queue in front of the slots: who goes next (`queue_order`, `priority`) and who may pass |
 | `launch.py` | run a command under a slot, detached, with a run id, pinned input files and its measured peak RAM |
 | `jobq.py` | the queue as one command for people and agents without the rest of devloop |
 | `sweep.py` | resume a sweep by finished case, keyed on the case inputs and the code hash |

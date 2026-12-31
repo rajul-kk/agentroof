@@ -21,12 +21,13 @@ stream of light ones. `dispatch.py` puts a queue in front: `request <job> <class
 (`queue/<id>.json` in the slots folder) and prints its id; `wait <ticket> [--timeout-min N]` (default 60) blocks
 until the ticket gets a slot and prints the slot id, which is released with `slots.py release` as before. Each
 waiter's poll (every 30 s) runs the same decision under one lock, so no separate process is needed: tickets are
-taken in request order; one refused for RAM holds back every later ticket until RAM frees, and one refused only
+taken in turn (below); one refused for RAM holds back later tickets, and one refused only
 because its class is full lets later tickets of other classes pass (later tickets of its own class still wait
-behind it). **Backfill:** while a ticket refused for RAM has waited under 60 min, a later ticket may pass it if it is
-expected to end (now plus its `expected_min`) before the earlier one would fit, estimated from the slot holders'
-start plus `expected_min`; when the holders' ending would not free enough RAM (memory outside the slots), nothing
-passes. Its `granted` event names the passed ticket in `backfill`. A ticket whose pid has exited is dropped; one
+behind it). **Backfill:** a later ticket may pass one refused for RAM if it is expected to end (now plus its
+`expected_min`) before the earlier one would fit, estimated from the slot holders' start plus `expected_min`. Once the earlier
+one has waited 60 min (in `mixed`, or as long as it will run, if that is more), nothing passes it. When the holders' ending would
+not free enough RAM, because programs outside the queue hold it, any later ticket that fits may run: holding it back would free
+nothing. Its `granted` event names the passed ticket in `backfill`. A ticket whose pid has exited is dropped; one
 that times out is withdrawn, unless the waiter passed `withdraw=False` to keep its place. Each pass first clears dead
 holders' records, then adopts any live holder named after a ticket with no slot recorded (a queue grant uses the
 ticket id as its slot id, so one whose granting process died between the two writes is found again), restoring a
@@ -37,6 +38,18 @@ pid joins the queue: its first call files a ticket for that job and pid, and eac
 slot once the ticket is granted (otherwise `queued: <position> of <n>`), so a caller polling it, like
 `with_slot.sh`, takes its turn; when the caller exits, its ticket is dropped (and `status` stops listing it at
 once). Without a pid it is refused while tickets wait. Requests in the same clock tick keep their arrival order.
+
+**Whose turn it is** is the machine's `queue_order` setting (`agentroof settings queue_order=...`):
+
+| Order | Sorted by | Good for | Weak at |
+|---|---|---|---|
+| `mixed` (default) | arrival plus the job's expected minutes | long and short jobs together: a short job passes a long one, but only while the long one has waited less than it will run | trusts the expected minutes |
+| `arrival` | arrival (first come, first served) | jobs of about the same length | one long job holds up many short ones |
+| `shortest` | expected minutes (shortest job first) | many short jobs, a person waiting | a long job may never start while short ones keep coming |
+
+The `priority` setting, per project, or `jobq run --priority`, moves a job an hour forward (`high`) or back (`low`), so a waiting job
+still gets its turn. The other resources need no choice: only one heavy job runs at a time, taken from the same line, and `rooms run --only gpu`
+lets one holder in at a time, in no set order. Which task an agent takes next is set by the task list.
 
 ## launch.py
 
