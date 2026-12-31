@@ -107,7 +107,9 @@ def set_goal(path, text):
     """Record a goal the owner set, starting the task list when there is none; returns its id."""
     goal = ambitions.read_goal(text)
     start_list(path)
-    return edit_doc(path, ambitions.set_goal, goal)
+    gid = edit_doc(path, ambitions.set_goal, goal)
+    eventlog.emit("taskgraph", "goal", task=gid, tasks=Path(path).resolve().as_posix())    # the dashboard finds the project by it
+    return gid
 
 
 def approve(path, gid, words):
@@ -198,6 +200,24 @@ def claim(path, tid, agent, hours=LEASE_H, renew=False, at=None, attempt=None):
     return t["claim"]
 
 
+def minutes(task, at):
+    """How long the task has been held, over all its finished claims and the one ending `at`."""
+    c, spent = task.get("claim") or {}, task.get("minutes", 0)
+    if "at" not in c:
+        return spent
+    held = min(at, datetime.fromisoformat(c["until"])) - datetime.fromisoformat(c["at"])
+    return spent + max(0, round(held.total_seconds() / 60))
+
+
+def link(doc, tid, url):
+    """Add a pull request's address to a task, so the dashboard shows it beside the task."""
+    if tid not in doc["tasks"] or not re.fullmatch(r"https://[^\s\"'<>]+", url):
+        raise SystemExit(f"no task {tid}" if tid not in doc["tasks"] else f"{url!r} is not an https address")
+    prs = doc["tasks"][tid].setdefault("prs", [])
+    if url not in prs:
+        prs.append(url)
+
+
 def check_attempt(task, attempt):
     if (task.get("claim") or {}).get("attempt") != attempt or not attempt:
         raise SystemExit("missing or stale attempt; claim again after expiry")
@@ -258,6 +278,8 @@ def finish(path, tid, status, agent=None, at=None, attempt=None, work=None, note
             if status == "done" and "acceptance" in task:
                 task["accepted"] = {"attempt": attempt, "digest": task["acceptance"]["pin"]}
         task["status"] = status
+        if spent := minutes(task, at or held.now()):
+            task["minutes"] = spent
         task.pop("claim", None)
         if note:
             task["note"] = note
@@ -524,7 +546,8 @@ def main(argv):
         return add(path, argv[2], " ".join(argv[3:]))
     if cmd == "goal":
         gid = set_goal(path, " ".join(argv[2:]))
-        print(f"{gid} is set. Next: 1-3 tasks, each with `add <id> <what>` (a name like `measure-page-speed`, then one line) and `serve <id> {gid}`; show the owner the plan; "
+        print(f"{gid} is set. If you are the owner, open this folder in your agent and say: use devloop, plan {gid}.")
+        print(f"For the agent: 1-3 tasks, each with `add <id> <what>` (a name like `measure-page-speed`, then one line) and `serve <id> {gid}`; show the owner the plan; "
               f"on their yes, `approve {gid} \"<their words>\"`")
         return
     if cmd in ("share", "join"):
@@ -556,6 +579,8 @@ def main(argv):
         approve(path, argv[2], " ".join(argv[3:]))
     elif cmd == "met":
         finish(path, f"{argv[2]}-check", "done", argv[3], attempt=argv[4], note=" ".join(argv[5:]))
+    elif cmd == "link":
+        edit_doc(path, link, argv[2], argv[3])
     elif cmd == "serve":
         edit_doc(path, ambitions.serve, argv[2], argv[3])
     elif cmd in ("ask", "later"):
