@@ -31,5 +31,5 @@ Overwrite it and keep it under 12 KB; the old one is history in `context.md`. Ad
 ## Rules
 
 - Every number cites its source file; nothing from memory of the chat.
-- No secrets or tokens; no AI attribution (the file is untracked, but it may be pasted elsewhere).
+- No secrets or tokens (the file is untracked, but it may be pasted elsewhere).
 - Sending it to another thread (`orchestration`): paste the brief plus that thread's hard limits.
