@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentroof-rooms"
+version = "0.1.0"
+description = "Gives each project folder and git worktree its own ports, names and temp folder"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+[project.scripts]
+rooms = "rooms:main"
+
+[tool.setuptools]
+package-dir = { "" = "../../tools" }
+py-modules = ["rooms"]
