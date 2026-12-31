@@ -22,15 +22,21 @@ Status is `todo`, `running`, `done` or `dropped`; `deps`, `serves` and `uses` ar
   `done` also needs the evidence to verify, which `extensions/evidence-ext` does (its README says how to set it up);
   while that extension is off, `done` on a protected task is refused. Tasks without
   `acceptance` keep the old rules.
-- **A task's own check:** `verify <id> <command>` stores a command that must exit 0 before `done` works. It runs in the folder `done` is
-  called from, outside the lock. A failure keeps the task running and records `failed_check` and `tries`; a heavy command goes through the
+- **A task's own check:** `verify <id> <command>` stores a command that must exit 0 before `done` works. It runs in the folder the task
+  was claimed in, outside the lock. A failure keeps the task running and records `failed_check` and `tries`; a heavy command goes through the
   job queue first. Replacing a check keeps the old one in `replaced_checks`. A shared list neither stores nor runs one, because a command
   that another computer wrote would run here.
 - **Past mistakes:** `claim` shows up to three lints the task is likely to repeat, and finished tasks like it. When four or more code files
-  (not tests) changed since then, `done` asks where each was handled: `answer <id> <lint> "<file:line | n/a: why>"`. The line must exist;
-  whether it really handles the lint is for the reviewer. See `lessons.py` in [checks.md](checks.md).
+  (not tests) changed since then, `done` asks where each was handled: `answer <id> <lint> "<file:line | n/a: why>"`. The line must be code this task
+  wrote, and share a name with the lint's right way (or say in five words or more how it does it); `n/a` names a changed file and is refused when the task
+  wrote the call the lint is about. The line's text is stored with the answer. Then an agent other than the claim's holder opens each line and
+  records `checked <id> <agent> <lint>=ok` or `<lint>="wrong: <why>"`, which asks again. Settings: `lessons`, `second_look`. It can't tell whether the
+  checking agent really is another one, only that its name is. See `lessons.py` in [checks.md](checks.md).
+- **A folder each:** `claim` notes the git checkout it is run in (`claim.where`). When another agent holds a task there, it makes a worktree
+  `<project>-<id>` beside the project on the branch `task/<id>`, and says so. Not in a repo with a commit queue, which reads the main folder,
+  nor for a shared list. The setting `own_folder` turns it off; `worktrees clean` removes finished ones.
 - **Starting a list:** `taskgraph.py <tasks.json> add <id> <what>` adds a todo task and creates the file when there is none.
-- **Names:** a new task's id has two or more real words (40 characters at most) and its `what` is one line of 4 to 30 words: `a60-more-designs`
+- **Names** (the setting `task_names`, off by default): a new task's id has two or more real words (40 characters at most) and its `what` is one line of 4 to 30 words: `a60-more-designs`
   passes, `d2-gate`, `t1` and `x7f3-qzkt` don't. `add` refuses others; for a task written into the file by hand, `check` lists it and `claim`
   refuses it until it is renamed. Tasks that broke the rule when this version first wrote the file are kept in `old_names` and left alone.
   It can tell words from codes, not whether the words are true.
