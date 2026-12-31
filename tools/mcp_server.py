@@ -13,13 +13,13 @@ import dashboard
 
 URI = "ui://devloop/dashboard"
 MIME = "text/html;profile=mcp-app"
-TOOL = {"name": "devloop_dashboard", "title": "dev-loop dashboard",
-        "description": "Show the user the dev-loop dashboard: what needs them, what is running, and every project's tasks. "
+TOOL = {"name": "devloop_dashboard", "title": "agentroof dashboard",
+        "description": "Show the user the agentroof dashboard: what needs them, what is running, and every project's tasks. "
                        "Read-only. Call it when they ask to see the dashboard or the state of their projects.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
         "annotations": {"readOnlyHint": True, "openWorldHint": False},
         "_meta": {"ui": {"resourceUri": URI}}}
-RESOURCE = {"uri": URI, "name": "dev-loop dashboard", "mimeType": MIME}
+RESOURCE = {"uri": URI, "name": "agentroof dashboard", "mimeType": MIME}
 
 
 def summary(snapshot):

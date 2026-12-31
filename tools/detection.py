@@ -17,7 +17,7 @@ import taskgraph
 
 PROBE_TOOLS = ("python", "git", "pytest", "ruff", "gh", "docker", "bash", "claude", "codex")
 SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", ".pytest_cache", ".ruff_cache"}
-PLUGIN = "devloop@dev-loop"
+PLUGIN = "devloop@agentroof"
 
 
 def is_staged(tools_dir):
