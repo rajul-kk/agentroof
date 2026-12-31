@@ -75,6 +75,8 @@ Details: [docs/records.md](docs/records.md)
 | `learn.py` | the learning log: incidents, what each taught, lint hits, false alarms, job timing |
 | `tidy.py` | names notes grown too long, backup clutter and projects that run on several systems; shortens a note without losing a line |
 | `worktrees.py` | removes only worktrees that hold nothing unsaved; lists the ones that will conflict |
+| `rooms.py` | gives each folder and worktree its own ports, names, temp and cache folder |
+| `ready.py` | what a project lacks before others can use it, and what splitting or joining projects touches |
 | `safemerge.py` | tests a branch combined with the newest main before main moves |
 
 ## What you see
