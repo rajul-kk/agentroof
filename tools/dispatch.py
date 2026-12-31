@@ -1,4 +1,4 @@
-"""First-come RAM queue in front of slots.py: jobs get slots in request order (behaviour: README.md).
+"""The RAM queue in front of slots.py: who goes next, and who may pass (behaviour: README.md).
 
 CLI: python dispatch.py status | request <job> <light|medium|heavy> <ram_gb> <expected_min> <pid>
      | wait <ticket> [--timeout-min N]
@@ -11,11 +11,23 @@ from datetime import datetime, timedelta
 
 import eventlog
 import slots
+import stackconfig
 from stalelock import write_atomic
 
 
 def _queue(root):
     return root / "queue"
+
+
+HEAD_START_MIN = {"high": 60, "normal": 0, "low": -60}
+
+
+def turn(t):
+    """A ticket's place in line, lowest first. `mixed` adds a job's length to its arrival, so a short one passes a long one
+    but only for as long as the long one would run; priority is an hour's head start."""
+    order, came = stackconfig.setting("queue_order"), t["t"] / 6e10
+    at = {"arrival": came, "shortest": t["expected_min"]}.get(order, came + t["expected_min"])
+    return at - HEAD_START_MIN.get(t.get("priority"), 0), t["t"], t["id"]
 
 
 def _tickets(root):
@@ -25,7 +37,7 @@ def _tickets(root):
             out.append(json.loads(f.read_text(encoding="utf-8")))
         except (OSError, ValueError):
             continue
-    return sorted(out, key=lambda t: (t["t"], t["id"]))
+    return sorted(out, key=turn)
 
 
 def _write(root, t):
@@ -33,7 +45,7 @@ def _write(root, t):
     write_atomic(_queue(root) / f"{t['id']}.json", json.dumps(t))
 
 
-def request(job, cls, ram_gb, expected_min, pid, root=slots.ROOT, mem=slots.memory_gb, tid=None):
+def request(job, cls, ram_gb, expected_min, pid, root=slots.ROOT, mem=slots.memory_gb, tid=None, priority=None):
     """Ticket id, or None and why when the job could never get a slot."""
     eff = slots.effective_limits()
     if cls not in eff["limits"]:
@@ -43,7 +55,7 @@ def request(job, cls, ram_gb, expected_min, pid, root=slots.ROOT, mem=slots.memo
     if float(ram_gb) > mem()[0] - eff["os_reserve_gb"]:
         return None, f"{ram_gb} GB is more than this machine can ever reserve"
     t = {"id": tid or uuid.uuid4().hex[:8], "job": job, "cls": cls, "ram_gb": float(ram_gb),
-         "expected_min": float(expected_min), "pid": int(pid)}
+         "expected_min": float(expected_min), "pid": int(pid), "priority": priority or stackconfig.setting("priority")}
     with slots._Mutex(_queue(root)):
         # Windows clocks tick in milliseconds, so back-to-back requests could tie and fall to the random id
         t["t"] = max(time.time_ns(), max((x["t"] for x in _tickets(root)), default=0) + 1)
@@ -52,7 +64,7 @@ def request(job, cls, ram_gb, expected_min, pid, root=slots.ROOT, mem=slots.memo
 
 
 def tick(root=slots.ROOT, mem=slots.memory_gb):
-    """Grant slots in request order; a job short of RAM holds back every later one, a full class only its own."""
+    """Grant slots in turn; a job short of RAM holds back every later one, a full class only its own."""
     granted, full = [], set()
     with slots._Mutex(_queue(root)):
         with slots._Mutex(root):    # clear dead holders, then adopt grants a dead tick made but never recorded
@@ -91,7 +103,7 @@ def tick(root=slots.ROOT, mem=slots.memory_gb):
                     t["cls"] == "heavy" and (root / "heavy").exists()):
                 granted += _backfill(root, mem, t, full)
                 break
-            full.add(t["cls"])  # an older ticket of this class waits, so a slot freed mid-pass stays its
+            full.add(t["cls"])  # an earlier ticket of this class waits, so a slot freed mid-pass stays its
     return granted
 
 
@@ -114,13 +126,15 @@ def fits_at(t, root, mem):
 
 
 def _backfill(root, mem, head, full):
-    """Grant later tickets expected to end before the RAM-starved head could start (EASY backfill)."""
-    if time.time_ns() - head["t"] > BACKFILL_STOP_MIN * 60e9 or not (shadow := fits_at(head, root, mem)):
+    """Grant later tickets that end before the RAM-starved head could start (EASY backfill). While programs outside the
+    queue hold what the head needs, holding others back frees nothing for it, so whatever fits may run."""
+    shadow, waited = fits_at(head, root, mem), (time.time_ns() - head["t"]) / 6e10
+    if shadow and waited > max(BACKFILL_STOP_MIN, head["expected_min"] if stackconfig.setting("queue_order") == "mixed" else 0):
         return []
-    granted = []
-    for t in _tickets(root):
-        if (t["t"] <= head["t"] or t.get("sid") or t["cls"] in full or slots.pid_alive(t["pid"]) is False
-                or datetime.now() + timedelta(minutes=t["expected_min"]) > shadow):
+    granted, line = [], _tickets(root)
+    for t in line[[x["id"] for x in line].index(head["id"]) + 1:]:
+        if (t.get("sid") or t["cls"] in full or slots.pid_alive(t["pid"]) is False
+                or shadow and datetime.now() + timedelta(minutes=t["expected_min"]) > shadow):
             continue
         sid = slots.acquire(t["job"], t["cls"], t["ram_gb"], t["expected_min"], t["pid"], root=root, mem=mem,
                             from_queue=True, sid=t["id"])[0]
