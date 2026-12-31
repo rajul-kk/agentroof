@@ -43,7 +43,25 @@ DEFAULTS = {
     "autonomy": "",                                           # optional preset label: "", supervised, balanced, autonomous
     "resources": {},                                          # optional slots/RAM limits: os_reserve_gb, margin_gb, medium_min_free_gb, limits
     "loop": {},                                               # owner's loop: {preset?, step: value}; empty: the full loop
+    "settings": {},                                           # what the owner switched, by the names in SETTINGS
+    "projects": {},                                           # the same for one project: {"<folder>": {<name>: value, "loop": {...}}}
 }
+SETTINGS = {    # name: (the values it takes, its default first; what it does)
+    "lessons": ((True, False), "Ask how past mistakes were avoided before a large task is done"),
+    "second_look": ((True, False), "Another agent checks those answers"),
+    "own_folder": ((True, False), "A second agent in the same folder gets a folder of its own"),
+    "queue": ((True, False), "Send heavy commands to the queue when memory is short"),
+    "rooms": ((True, False), "Stop a server that would clash with another folder's"),
+    "nudges": ((True, False), "Send an agent back to work while it holds a task"),
+    "priority": (("normal", "high", "low"), "Whose jobs go first in the queue"),
+    "queue_order": (("mixed", "arrival", "shortest"), "How the queue orders jobs"),
+    "small_code": ((False, True), "Smallest complete change, and no leftovers"),
+    "short_comments": ((False, True), "One-line docstrings, and comments only for a why"),
+    "task_names": ((False, True), "Task names and descriptions must say what the task does"),
+    "no_ai_credit": ((False, True), "No mention of AI in commits, pull requests or files"),
+    "private_workflow": ((False, True), "Commits and pull requests don't mention these tools or notes"),
+}
+MACHINE_ONLY = ("queue_order",)    # one queue serves every project
 EXT, EVIDENCE, RESEARCH = "orchestration-ext", "evidence-ext", "devloop-research"
 LOOP_STEPS = {"lints": True, "speed": True, "review": "panel", "triage": True, "untangle": True, "learn": True, "docs": True,
               "last_review": True, "tests": True}
@@ -77,6 +95,40 @@ def load(path=None):
 
 
 CFG = load()
+
+
+def of_project(folder=None, cfg=None):
+    """The config as the project `folder` (default: the current one) is in sees it: its own loop and settings over the machine's."""
+    cfg = CFG if cfg is None else cfg
+    if not cfg["projects"]:
+        return cfg
+    here = main_folder(folder or os.getcwd())
+    own = {os.path.normcase(Path(k).resolve()): v for k, v in cfg["projects"].items()}
+    mine = next((own[k] for d in (here, *here.parents) if (k := os.path.normcase(d)) in own), {})
+    return {**cfg, "loop": mine.get("loop", cfg["loop"]),
+            "settings": {**cfg["settings"], **{k: v for k, v in mine.items() if k not in ("loop", *MACHINE_ONLY)}}}
+
+
+def setting(name, folder=None, cfg=None):
+    """One setting's value for a project; a value it can't take counts as the default."""
+    values = SETTINGS[name][0]
+    said = of_project(folder, cfg)["settings"].get(name)
+    return next((v for v in values if v is said or isinstance(v, str) and v == said), values[0])
+
+
+def settings_problem(cfg):
+    """What is wrong with the config's `settings` and `projects`, or None."""
+    for where, d in {"settings": cfg.get("settings", {}), **{f"projects.{k}": v for k, v in cfg.get("projects", {}).items()}}.items():
+        if not isinstance(d, dict):
+            return f"{where}: expected an object, got {d!r}"
+        for k, v in d.items():
+            if k == "loop" and where != "settings":
+                _loop_steps({"loop": v})
+            elif k not in SETTINGS or (where != "settings" and k in MACHINE_ONLY):
+                return f"{where}.{k}: no such setting here; there are: {', '.join(SETTINGS)}"
+            elif not any(v is x or isinstance(x, str) and v == x for x in SETTINGS[k][0]):
+                return f"{where}.{k}: expected {' or '.join(map(json.dumps, SETTINGS[k][0]))}, got {v!r}"
+    return None
 
 
 def fill(text, cfg):
