@@ -9,7 +9,7 @@ here. The skills say "LOCAL" where they need one; the agent reads this file once
 |---|---|
 | `<tools>` | the tools folder (this repo's `tools/`) |
 | config | `~/.devstack.json` |
-| memory | the shared memory folder (INDEX.md, `code-lints.md` + topic files, `architecture-lints.md`) |
+| memory | the shared memory folder (INDEX.md, one lint list per project in `lints/`) |
 | commit queue | (module `commit-queue`) the folder with `queue.py`, `timer.py`, `plan.json` |
 | job tables | (module `jobs`) where measured peak RAM and run times are kept |
 | harnesses | e.g. Claude `~/.claude`, Codex `~/.codex` |
