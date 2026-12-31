@@ -29,7 +29,7 @@ TOOLS = {name: name for name in ("bench", "flags", "agents", "handoffs", "servic
 EXT_TOOLS = ("inbox", "ps", "usage", "releases")  # the orchestration-ext extension; releases is machine-wide
 TOOLS.update(skills="skillcheck", sessions="resume", events="eventlog", queue="dispatch", mcp="mcp_server")
 TASK_VERBS = {"next", "blocked", "check", "claims", "plan", "claim", "renew", "release", "done", "drop", "start",
-              "ambitions", "ambition", "retire", "serve", "goals", "add", "share", "send", "land", "approve", "met", "link"}
+              "ambitions", "ambition", "retire", "serve", "goals", "add", "share", "send", "land", "approve", "met", "link", "verify"}
 
 
 def main(argv):
