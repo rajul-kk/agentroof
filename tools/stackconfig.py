@@ -53,7 +53,7 @@ SETTINGS = {    # name: (the values it takes, its default first; what it does)
     "queue": ((True, False), "Send heavy commands to the queue when memory is short"),
     "rooms": ((True, False), "Stop a server that would clash with another folder's"),
     "nudges": ((True, False), "Send an agent back to work while it holds a task"),
-    "priority": (("normal", "high", "low"), "Whose jobs go first in the queue"),
+    "priority": (("normal", "high", "low"), "When a project's jobs get their turn in the queue"),
     "queue_order": (("mixed", "arrival", "shortest"), "How the queue orders jobs"),
     "small_code": ((False, True), "Smallest complete change, and no leftovers"),
     "short_comments": ((False, True), "One-line docstrings, and comments only for a why"),
@@ -100,20 +100,27 @@ CFG = load()
 def of_project(folder=None, cfg=None):
     """The config as the project `folder` (default: the current one) is in sees it: its own loop and settings over the machine's."""
     cfg = CFG if cfg is None else cfg
-    if not cfg["projects"]:
+    if not cfg.get("projects"):
         return cfg
     here = main_folder(folder or os.getcwd())
     own = {os.path.normcase(Path(k).resolve()): v for k, v in cfg["projects"].items()}
     mine = next((own[k] for d in (here, *here.parents) if (k := os.path.normcase(d)) in own), {})
     return {**cfg, "loop": mine.get("loop", cfg["loop"]),
-            "settings": {**cfg["settings"], **{k: v for k, v in mine.items() if k not in ("loop", *MACHINE_ONLY)}}}
+            "settings": {**cfg.get("settings", {}), **{k: v for k, v in mine.items() if k not in ("loop", *MACHINE_ONLY)}}}
 
 
 def setting(name, folder=None, cfg=None):
     """One setting's value for a project; a value it can't take counts as the default."""
     values = SETTINGS[name][0]
-    said = of_project(folder, cfg)["settings"].get(name)
+    said = of_project(folder, cfg).get("settings", {}).get(name)
     return next((v for v in values if v is said or isinstance(v, str) and v == said), values[0])
+
+
+def optional_rules(root, folder=None, cfg=None):
+    """{setting: its text} for the owner's optional rules (OPTIONAL.md), each with whether it is on for this project."""
+    f = Path(root) / "OPTIONAL.md"
+    parts = f.read_text(encoding="utf-8").split("\n## ")[1:] if f.is_file() else []
+    return {name: (setting(name, folder, cfg), text.strip()) for name, _, text in (p.partition("\n") for p in parts)}
 
 
 def settings_problem(cfg):
