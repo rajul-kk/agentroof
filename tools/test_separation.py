@@ -33,6 +33,13 @@ def test_files_get_a_role_a_description_and_what_is_worth_a_look(repo):
     assert rows["test_a.py"]["notes"] == []
 
 
+def test_a_file_git_ignores_is_left_out(repo):
+    (repo / ".gitignore").write_text("runs/\n", encoding="utf-8")
+    (repo / "runs").mkdir()
+    (repo / "runs" / "copy.py").write_text("import a\n", encoding="utf-8")
+    assert "runs/copy.py" not in [r["file"] for r in separation.files(repo)]
+
+
 def test_an_edit_that_closes_a_loop_is_reported_and_others_are_not(repo):
     (repo / "base.py").write_text("import json\nimport a\n", encoding="utf-8")
     assert separation.load_loop(repo / "base.py", "import a\n") == ["base.py", "a.py", "base.py"]

@@ -505,7 +505,7 @@ def test_a_projects_lessons_checks_and_gaps_reach_the_page(graph, monkeypatch, t
     import lessons
     monkeypatch.setattr(lessons.memlint, "SHARED", tmp_path / "memory")
     monkeypatch.chdir(graph.parent)
-    lint = lessons.add(graph.parent, "speed", "Stream a large export", "Building the whole export in memory timed out.")
+    lint = lessons.add(graph.parent, "speed", "Stream a large export", "Building `rows = list(query)` in memory timed out.")
     taskgraph.add(graph, "stream-order-export", "stream the order export for large files")
     taskgraph.main([str(graph), "verify", "stream-order-export", "exit 1"])
     taskgraph.main([str(graph), "claim", "stream-order-export", "a"])
@@ -517,7 +517,7 @@ def test_a_projects_lessons_checks_and_gaps_reach_the_page(graph, monkeypatch, t
     monkeypatch.setattr(state, "listed", lambda p: graph.parent)
     learn.finding(lessons.name_of(graph.parent), "should", "in memory again", lint, known={lint})
     seen = state.notes("x")["lessons"]
-    assert [(e["id"], e["category"], e["again"]) for e in seen["lints"]] == [(lint, "speed", True)] and seen["again"] == [1, 0]
+    assert [(e["id"], e["category"], e["again"]) for e in seen["lints"]] == [(lint, "speed", True)] and seen["again"] == [{"found": 1, "known": 1}, {"found": 0, "known": 0}]
     subprocess.run(["git", "init", "-q", str(graph.parent)], check=True)
     assert "licence" in [g["id"] for g in state.ready("x", "product")["gaps"]]
     with pytest.raises(ValueError, match="kind is"):

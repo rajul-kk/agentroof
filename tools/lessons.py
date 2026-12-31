@@ -23,16 +23,17 @@ CATEGORIES = {"architecture": "how the parts and their data fit together", "bugs
 COMMON, ASKED, COMPLEX = "common", 3, 4    # lints asked per task; code files changed that make a task complex
 CODE = {".py", ".js", ".jsx", ".ts", ".tsx", ".sh", ".ps1", ".rs", ".go", ".c", ".cc", ".cpp", ".h", ".hpp", ".java", ".rb", ".cs", ".swift",
         ".kt", ".tcl", ".v", ".sv", ".sql"}
-HEAD = re.compile(r"^(Folder|Imports):[ \t]*(.*)$", re.MULTILINE)
+CONCRETE = re.compile(r"`[^`\n]*[\w)\]][(/._=:\[ -][^`\n]*`")    # code, not a single quoted word
+HEAD = re.compile(r"^(Folder|Imports|Also):[ \t]*(.*)$", re.MULTILINE)
 
 
 def lists(shared=None):
-    """{project: {path, folder, imports}} for every lint list there is."""
+    """{project: {path, folder, imports, also}} for every lint list there is; `also` are other names it goes by in the learning log."""
     out = {}
     for f in sorted((Path(shared or memlint.SHARED) / "lints").glob("*.md")):
         head = dict(HEAD.findall(f.read_text(encoding="utf-8").split("\n## ")[0]))
         out[f.stem] = {"path": f, "folder": head.get("Folder", "").strip(),
-                       "imports": [n for n in re.split(r"[,\s]+", head.get("Imports", "")) if n]}
+                       **{k.lower(): [n for n in re.split(r"[,\s]+", head.get(k, "")) if n] for k in ("Imports", "Also")}}
     return out
 
 
@@ -79,23 +80,29 @@ def missed_here(name, folder, days=60):
 
 
 def view(folder):
-    """What the dashboard shows of a project's lints, and how often reviews found one broken again, now and before."""
+    """What the dashboard shows of a project's lints, and how many of its review findings were a known mistake, now and before."""
     import learn
     name, here, now = name_of(folder), Path(folder), learn.now()
     missed = missed_here(name, here)
-    old = learn.repeats(learn.records())
-    month = [(now - timedelta(days=d)).isoformat() for d in (30, 60)]
-    refs = project_refs(name, here)
+    refs, recs = project_refs(name, here), learn.records()
+    found = {r["id"]: r["t"] for r in recs if r["kind"] == "incident" and r["id"] in refs and r.get("source") == "review"}
+    old = {r["ref"] for r in learn.repeats(recs)}
+    cuts = [(now - timedelta(days=d)).isoformat() for d in (0, 14, 28)]
     return {"lints": [{**{k: e[k] for k in ("id", "title", "body", "category", "project", "how")}, "again": e["id"] in missed} for e in entries(folder)],
             "imports": lists().get(name, {}).get("imports", []),
-            "again": [sum(r["ref"] in refs and r["t"] >= month[0] for r in old), sum(r["ref"] in refs and month[1] <= r["t"] < month[0] for r in old)]}
+            "again": [{"found": len(ids), "known": len(old & ids)} for hi, lo in zip(cuts, cuts[1:])
+                      for ids in [{i for i, t in found.items() if lo < t <= hi}]]}
 
 
 def project_refs(name, folder):
-    """The incidents recorded for a project, under its list's name, its folder's name or its path."""
+    """The incidents recorded for a project: under a name it goes by, or the path of any folder that reads its list."""
     import learn
-    here = {name, folder.name.lower(), folder.as_posix().lower()}
-    return {r["id"] for r in learn.records() if r.get("kind") == "incident" and str(r.get("repo", "")).replace("\\", "/").lower() in here}
+    here = {name, folder.name.lower(), *lists().get(name, {}).get("also", [])}
+    of = {}
+    for r in learn.records():
+        if r.get("kind") == "incident" and r.get("repo"):
+            of.setdefault(str(r["repo"]), set()).add(r["id"])
+    return {i for repo, ids in of.items() if (name_of(repo) if Path(repo).is_absolute() else repo.lower()) in here for i in ids}
 
 
 def head_text(name, folder):
@@ -124,6 +131,8 @@ def add(folder, category, title, body, shared=None):
         raise SystemExit(f"{n} words: give the rule, why, and an example, in at most {memlint.MAX_WORDS}")
     if bad := memlint.pattern_problem(body):
         raise SystemExit(bad)
+    if not CONCRETE.search(body):
+        raise SystemExit("too general to act on: name the code it is about in backticks (a call, setting, command or file, best as `bad` and `good`)")
     words = memlint.title_words(title)
     for e in entries(folder, shared):
         both = memlint.title_words(e["title"])

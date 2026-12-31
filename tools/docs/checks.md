@@ -38,12 +38,12 @@ every step, for the exact content reviewed. After an edit the path needs a new o
 
 Each project has its own list, `<memory folder>/lints/<project>.md`, beside `common.md`, which every project reads. The head of a list names
 its `Folder:` and what it `Imports:`; the lints stand under `## <category>`: architecture, bugs, memory, speed, machine, research or upkeep.
-All worktrees of a repo use the list of its main folder. A folder with no list of its own reads only the common one.
+`Also:` lists other names it goes by in the learning log, so its findings are counted together. All worktrees of a repo use the list of its main folder. A folder with no list of its own reads only the common one.
 
 | Command | Does |
 |---|---|
 | `lessons.py list [category]`, `for <files>` | what this project reads; what fits these files best |
-| `add <category> "<rule>" "<why>"` | adds to this project's list, with the next free id |
+| `add <category> "<rule>" "<why>"` | adds to this project's list, with the next free id. Refused when it names no code in backticks (a call, setting, command or file): an agent can't act on a general saying |
 | `import <project>`, `unimport` | also read a similar project's list. It is read in place, not copied, and its own imports don't come along |
 | `promote <id>` | moves a lint to the common list, once a second project has hit it |
 

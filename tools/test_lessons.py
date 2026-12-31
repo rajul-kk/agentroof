@@ -40,7 +40,7 @@ def test_a_worktree_and_a_repo_inside_a_project_use_the_projects_list(shop, tmp_
     for where in (shop, tmp_path / "side", shop / "inner"):
         assert stackconfig.same(stackconfig.project_folder(where), shop) and lessons.name_of(where) == "web-shop"
         assert stackconfig.same(tg.project_tasks(where), shop / "tasks.json")
-    lessons.add(shop, "speed", "Read the export in pages", "One query for all orders took the page down at 80,000 rows.")
+    lessons.add(shop, "speed", "Read the export in pages", "One `orders.all()` took the page down at 80,000 rows.")
     monkeypatch.chdir(tmp_path)
     moved = shop.rename(tmp_path / "store")
     path = lessons.lists()["web-shop"]["path"]
@@ -49,14 +49,14 @@ def test_a_worktree_and_a_repo_inside_a_project_use_the_projects_list(shop, tmp_
 
 
 def test_add_import_and_promote(shop, tmp_path):
-    i = lessons.add(shop, "bugs", "Round money once", "Rounding each line and the sum again lost a cent per order.")
+    i = lessons.add(shop, "bugs", "Round money once", "Rounding with `round(line, 2)` and the sum again lost a cent per order.")
     assert i == "L2" and [e["id"] for e in lessons.entries(shop)] == ["L2", "L1"] and lessons.entries(shop)[0]["category"] == "bugs"
     with pytest.raises(SystemExit, match="L2 in web-shop says nearly the same"):
-        lessons.add(shop, "bugs", "Round money only once", "Rounding each line and the sum again lost a cent.")
+        lessons.add(shop, "bugs", "Round money only once", "Rounding with `round(line, 2)` and the sum lost a cent.")
     with pytest.raises(SystemExit, match="category must be"):
         lessons.add(shop, "misc", "Something else entirely", "It has five words here.")
     assert "L2" not in [e["id"] for e in lessons.entries(tmp_path / "phone")]
-    lessons.add(tmp_path / "phone", "machine", "Close the emulator", "A second emulator took the port of the first one.")
+    lessons.add(tmp_path / "phone", "machine", "Close the emulator", "A second `emulator -port 5554` took the port of the first one.")
     lessons.set_import(shop, "phone")
     assert [e["id"] for e in lessons.entries(shop)] == ["L2", "L1", "L3"]
     with pytest.raises(SystemExit, match="no other project"):
@@ -78,13 +78,31 @@ def test_a_lint_can_carry_its_own_check(shop):
         lessons.add(shop, "bugs", "Another rule here", "It has a check. **Pattern:** `*.py` `abc`; bad `x`; good `y`")
 
 
+def test_a_new_lint_names_the_code_it_is_about(shop):
+    for vague in ("Always think about data quality before you use it.", "Settings such as `limit` should be handled with care."):
+        with pytest.raises(SystemExit, match="too general to act on"):
+            lessons.add(shop, "architecture", "Handle data with care", vague)
+
+
+def test_findings_count_under_every_name_a_project_goes_by(shop):
+    i = lessons.add(shop, "speed", "Page the order query", "One `orders.all()` took the page down at 80,000 rows.")
+    path = lessons.lists()["web-shop"]["path"]
+    path.write_text(path.read_text(encoding="utf-8").replace("Imports:", "Imports:\nAlso: shop, web"), encoding="utf-8")
+    for repo in ("shop", (shop / "src").as_posix()):
+        learn.finding(repo, "should", "read all orders", i, known={i})
+    learn.finding("shop", "should", "something new", "new")
+    learn.finding("phone", "should", "read all orders", i, known={i})
+    seen = lessons.view(shop)
+    assert seen["again"] == [{"found": 3, "known": 2}, {"found": 0, "known": 0}] and seen["lints"][0]["again"]
+
+
 def claim(shop):
     tg.main([str(shop / "tasks.json"), "claim", "stream-order-export", "a"])
     return tg.load(shop / "tasks.json")["stream-order-export"]
 
 
 def test_a_complex_task_answers_the_lints_it_was_shown(shop, capsys):
-    i = lessons.add(shop, "speed", "Stream a large export", "Building the whole order export in memory timed out.")
+    i = lessons.add(shop, "speed", "Stream a large export", "Building `rows = list(orders)` for the export in memory timed out.")
     assert list(claim(shop)["asked"]) == [i] and "Stream a large export" in capsys.readouterr().out
     done = [str(shop / "tasks.json"), "done", "stream-order-export", "a"]
     for n in range(4):
@@ -100,7 +118,7 @@ def test_a_complex_task_answers_the_lints_it_was_shown(shop, capsys):
 
 
 def test_a_small_task_is_not_asked(shop):
-    lessons.add(shop, "speed", "Stream a large export", "Building the whole order export in memory timed out.")
+    lessons.add(shop, "speed", "Stream a large export", "Building `rows = list(orders)` for the export in memory timed out.")
     claim(shop)
     (shop / "one.py").write_text("x = 1\n", encoding="utf-8")
     tg.main([str(shop / "tasks.json"), "done", "stream-order-export", "a"])
@@ -122,7 +140,7 @@ def test_only_a_lint_marked_so_blocks_done_and_a_false_alarm_lifts_it(shop):
 
 def test_a_lint_missed_here_ranks_higher_and_similar_tasks_are_shown(shop):
     for title in ("Stream the export rows", "Page the export query"):
-        lessons.add(shop, "speed", title, "The order export timed out on large files.")
+        lessons.add(shop, "speed", title, "The order export timed out in `export.write(rows)` on large files.")
     first, second = (e["id"] for e in lessons.rank(shop, [], "order export timing"))
     learn.finding("web-shop", "should", "built it in memory again", second, known={second})
     assert lessons.rank(shop, [], "order export timing")[0]["id"] == second != first

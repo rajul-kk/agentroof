@@ -172,7 +172,7 @@ def main(argv):
     if cmd in ("-h", "--help"):
         raise SystemExit(__doc__)
     if cmd == "finding":
-        print(finding(argv[1], argv[2], argv[3], argv[4] if len(argv) > 4 else None))
+        print(finding(Path(argv[1]).resolve().as_posix() if Path(argv[1]).is_dir() else argv[1], argv[2], argv[3], argv[4] if len(argv) > 4 else None))
     elif cmd == "decide":
         lint = argv[3:4] if argv[2:3] != ["none"] else []
         if len(argv) != 4 + len(lint):
