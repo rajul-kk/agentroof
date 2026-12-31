@@ -36,7 +36,7 @@ SCHED = Path(os.environ.get("COMMIT_SCHEDULE", CFG["commit_schedule"]))
 
 def tasks_section(path):
     if not path:
-        return {"error": 'not set up: set "tasks" in ~/.devstack.json or pass --tasks'}
+        return {"error": 'none here yet: tell your agent "use devloop" and a goal in a project, or run this in one'}
     doc = taskgraph.load_doc(path)
     t = doc["tasks"]
     problems = taskgraph.problems(doc)

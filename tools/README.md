@@ -1,7 +1,7 @@
 # Tools
 
 Small stdlib scripts behind the dev loop. Each file's docstring holds its one-line purpose and usage; the page named under
-each heading holds the behaviour.
+each heading holds the behaviour. The [guide](docs/guide.md) says how the whole suite is used and set up.
 
 ## Tasks
 

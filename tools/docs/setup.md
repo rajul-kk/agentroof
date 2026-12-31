@@ -8,10 +8,15 @@ Links every `core/*` skill and each configured module into each harness skills f
 adds the seven hooks to each account's `settings.json`, run by the interpreter that ran the installer (an account
 with the `devloop@dev-loop` plugin enabled gets none, and loses any it had, since the plugin brings them). A module left
 out of `--modules` (`all`, `none` or a list) has its links removed. A folder in the way, or a file it rewrites, is
-backed up first. With no config file, `--apply` writes `~/.devstack.json` with the defaults (and `--modules`), copies
+backed up first. With no config file, `--apply` writes `~/.devstack.json` with the defaults (and `--modules`), lists in it every `~/.claude*` folder that
+holds `projects` and `settings.json` as an account, copies
 `LOCAL.example.md` to `LOCAL.md` if missing. The starter lints in `lints/` are copied into `memory_dir` when it has
 no `INDEX.md` yet. Each run is recorded in `~/.devstack/install-<time>.json` for `--rollback`, which leaves any
 file changed since the install as it is; running it twice changes nothing.
+It exits 1 while a skill is missing or not linked; `untangle-codebase`, someone else's skill, is only mentioned.
+
+`suite.py` is the installed package's `devloop`: `setup` downloads the suite and runs `install.py` with the core and `jobs` on a first
+install, with the config's add-ons later, and with every add-on but a `commit-queue` that has no scheduler for `--all`.
 
 ## pack.py and hook.sh
 

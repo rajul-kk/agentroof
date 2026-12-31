@@ -38,6 +38,10 @@ T3's own database, read-only; anything unexpected there gives none) and `alerts`
 notifications while it is open. The page remembers the ids it has shown in `localStorage`, so it alerts only on new
 ones, and shows none while `quiet` is set.
 
+A running task is in review when it has a pull request (`prs`), an open `review` handoff names it, or it is a goal's final check. The Code tab's buttons copy a prompt for an agent (in a chat they send it); they change nothing themselves.
+
+Projects come from the task lists named in the event log, recent sessions, `orchestration` and the folders in `names`.
+
 Task files are read on every request. Finding projects and reading machine facts is slower, so that part is kept for 30
 seconds and then renewed in the background; past two minutes a request waits for a new copy. `dashboard_views.py` turns the records into plain data,
 `dashboard_state.py` keeps the snapshot fresh and `dashboard.py` serves it. The page and icon live in
@@ -45,5 +49,6 @@ seconds and then renewed in the background; past two minutes a request waits for
 
 `mcp_server.py` speaks MCP over stdio. Its tool `devloop_dashboard` returns a summary of a few lines for the model and
 points to the resource `ui://devloop/dashboard`, the same page, for clients that support MCP Apps. Inside a frame the page
-takes its data, theme and refreshes from the host, and leaves out the notes tabs, trails and alerts. It has no token, so
+takes its data, theme and refreshes from the host, and leaves out the notes tabs, trails and alerts. Once a tool file is newer than the server's
+start, each request is answered by a new process, since a chat keeps its first server for as long as it lives. It has no token, so
 an answer typed there goes to the thread as a message instead of to the records.

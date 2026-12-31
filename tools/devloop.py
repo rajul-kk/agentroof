@@ -29,13 +29,14 @@ TOOLS = {name: name for name in ("bench", "flags", "agents", "handoffs", "servic
 EXT_TOOLS = ("inbox", "ps", "usage", "releases")  # the orchestration-ext extension; releases is machine-wide
 TOOLS.update(skills="skillcheck", sessions="resume", events="eventlog", queue="dispatch", mcp="mcp_server")
 TASK_VERBS = {"next", "blocked", "check", "claims", "plan", "claim", "renew", "release", "done", "drop", "start",
-              "ambitions", "ambition", "retire", "serve", "goals", "add", "share", "send", "land", "approve", "met"}
+              "ambitions", "ambition", "retire", "serve", "goals", "add", "share", "send", "land", "approve", "met", "link"}
 
 
 def main(argv):
     cmd, args = (argv[0], argv[1:]) if argv else ("status", [])
     if cmd == "status":
-        importlib.import_module("loop").main(["status", *args])
+        near = [] if any(a.startswith("--tasks") for a in args) else taskgraph.project_tasks(os.getcwd(), default=False)
+        importlib.import_module("loop").main(["status", *(["--tasks", str(near)] if near else []), *args])
     elif cmd in ("pause", "unpause", "away", "back"):
         flags.main(["set" if cmd in ("pause", "away") else "clear", "away" if cmd in ("away", "back") else "pause", *args])
     elif cmd == "tick":

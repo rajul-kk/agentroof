@@ -8,7 +8,7 @@ build/
 *.bak-*
 *.tmp
 *.lock
-# third-party skill, installed separately (see README)
+# third-party skill, installed separately (see tools/docs/guide.md)
 core/untangle-codebase/
 # job logs written by launch.py and with_slot.sh runs
 tools/gates/

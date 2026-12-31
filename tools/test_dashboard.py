@@ -6,7 +6,7 @@ import threading
 import urllib.error
 import urllib.request
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import ambitions
 import dashboard
@@ -21,6 +21,7 @@ import onboard
 import pytest
 import resume
 import stackconfig
+import taskgraph
 
 
 @pytest.fixture
@@ -463,3 +464,46 @@ def test_t3_threads_reads_session_titles_and_tolerates_no_database(tmp_path):
     con.commit()
     con.close()
     assert dashboard_views.t3_threads(tmp_path) == {"env": "env1", "threads": {"abcdef12": {"id": "t1", "title": "Live"}}}
+
+
+def test_a_task_shows_its_review_its_pull_request_and_the_time_it_took(graph):
+    taskgraph.edit_doc(graph, taskgraph.link, "c", "https://github.com/acme/shop/pull/7")
+    start = datetime(2026, 1, 1, 9, tzinfo=timezone.utc)
+    taskgraph.claim(graph, "d", "x:1", at=start)
+    taskgraph.finish(graph, "d", "done", "x:1", at=start + timedelta(minutes=90))
+    tasks = dashboard_views.project_view(graph.parent)["tasks"]
+    assert tasks["c"]["review"] and tasks["c"]["prs"] == ["https://github.com/acme/shop/pull/7"]
+    assert tasks["d"]["minutes"] == 90 and not tasks["d"]["review"] and tasks["a"]["minutes"] == 0
+    for bad in ("javascript:alert(1)", "https://x.org/ y"):
+        with pytest.raises(SystemExit):
+            taskgraph.edit_doc(graph, taskgraph.link, "c", bad)
+
+
+def test_a_task_sent_for_review_is_in_review_only_in_its_own_project(graph, monkeypatch):
+    sent = {"state": "sent", "kind": "review", "task": "c", "graph": graph.resolve().as_posix()}
+    monkeypatch.setattr(dashboard_views.handoffs, "load", lambda: {"r": sent})
+    assert dashboard_views.project_view(graph.parent)["tasks"]["c"]["review"]
+    sent["graph"] = "/another/tasks.json"
+    assert not dashboard_views.project_view(graph.parent)["tasks"]["c"]["review"]
+
+
+def test_a_time_total_leaves_out_the_hours_after_a_claim_ran_out():
+    held = {"minutes": 10, "claim": {"at": "2026-01-01T09:00:00+00:00", "until": "2026-01-01T10:00:00+00:00"}}
+    assert taskgraph.minutes(held, datetime(2026, 1, 1, 15, tzinfo=timezone.utc)) == 70
+    assert taskgraph.minutes({"claim": {"until": "2026-01-01T10:00:00+00:00"}}, datetime(2026, 1, 1, tzinfo=timezone.utc)) == 0
+
+
+def test_a_named_folder_is_listed_without_any_session_in_it(graph, tmp_path, monkeypatch):
+    quiet = tmp_path / "quiet"
+    quiet.mkdir()
+    monkeypatch.setitem(stackconfig.CFG, "names", {quiet.as_posix(): "quiet"})
+    found = dashboard_state.detection.detect(cfg=stackconfig.CFG, include_processes=False)["projects"]
+    assert quiet.resolve().as_posix() in [p["path"] for p in found]
+
+
+def test_mcp_server_hands_requests_to_a_new_process_after_an_update(monkeypatch):
+    ping, out = b'{"id": 1, "method": "ping"}\n', []
+    monkeypatch.setattr(mcp_server, "newest", lambda: 0)
+    assert list(mcp_server.fresh([ping], out.append, 0)) == [ping] and out == []
+    monkeypatch.setattr(mcp_server, "newest", lambda: 1)
+    assert list(mcp_server.fresh([ping, b"\n"], out.append, 0)) == [] and out == [{"jsonrpc": "2.0", "id": 1, "result": {}}]
