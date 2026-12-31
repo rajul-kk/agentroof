@@ -16,6 +16,7 @@ no PR can be opened or updated: say so and stop.
    dependants), never a hand push; without one, push the way LOCAL says.
 3. Once the branch is on the remote, create the PR with the **pr-create** tool, then **pr-link** it with the full URL as
    the next call (LOCAL's Tools table names both for this harness; a create tool that links skips pr-link).
+   Then `taskgraph.py <tasks.json> link <id> <url>`, so the dashboard shows it on the task.
 4. Title and body: conventional, say what the change does and how it was checked (tests, records, with paths). No
    AI attribution, no "Generated with" line. Never write a bare `@name` except a real login meant to be notified.
 
