@@ -201,6 +201,13 @@ def lints_plan(cfg, root):
             for f in sorted((root / "lints").glob("*.md"))]
 
 
+def every_account(cfg, home):
+    """`cfg` for a first install, with each Claude account folder in `home` (`.claude`, `.claude-work`, ...) in its lists."""
+    dirs = [d for d in sorted(home.glob(".claude*")) if d.name == ".claude" or (d / "projects").is_dir() and (d / "settings.json").is_file()]
+    more = {"account_dirs": dirs, "harness_skill_dirs": [d / "skills" for d in dirs], "instruction_files": [d / "CLAUDE.md" for d in dirs]}
+    return {**cfg, **{k: list(dict.fromkeys([*cfg[k], *map(str, v)])) for k, v in more.items()}}
+
+
 def setup_steps(steps, cfg, cfg_file, root):
     """The config and LOCAL.md steps as ordinary recorded writes, so rollback undoes them too."""
     out = []
@@ -283,6 +290,8 @@ def main(argv=None):
         return 0
     cfg_file = stackconfig.config_path()
     cfg = stackconfig.load()
+    if not cfg_file.exists():
+        cfg = every_account(cfg, stackconfig.HOME)
     root = Path(cfg["skills_dir"])
     modules = cfg["modules"]
     if a.modules:
@@ -313,8 +322,10 @@ def main(argv=None):
         record = STATE / f"install-{stamp}.json"
         record.write_text(json.dumps({"time": stamp, "steps": done}, indent=1) + "\n", encoding="utf-8")
         print("record:", record)
-    left = skillcheck.check(modules=modules)
+    left = skillcheck.check(harnesses=cfg["harness_skill_dirs"], modules=modules)
     print("\n".join(left) or "skills ok")
+    for name in sorted(set(skillcheck.OPTIONAL) - set(skillcheck.available(root))):
+        print(f"optional: {name} is not installed; the loop works without it ({skillcheck.OPTIONAL[name]})")
     return 1 if left else 0
 
 

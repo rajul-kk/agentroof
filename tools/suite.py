@@ -1,6 +1,6 @@
 """The installed package's `devloop` command: fetches and sets up the whole suite, then runs its tools from any folder.
 
-CLI: devloop setup            download the suite and preview what it would link and change
+CLI: devloop setup            download the suite and preview what it would link and change (--all: with every add-on)
      devloop setup --apply    make those changes (undo: devloop setup --rollback <record>)
      devloop <command> ...    any command of tools/devloop.py, such as status, plan, claim or dashboard
 """
@@ -12,6 +12,12 @@ from pathlib import Path
 import stackconfig
 
 REPO = "https://github.com/rajul-kk/dev-loop"
+NEXT = """
+Ready. Open one of your projects in your coding agent, in a new chat, and say:
+
+  Use devloop. Goal: <what you want>. Done when: <how you will know>. Limits: <what it may not do>.
+
+See every project at once with `devloop dashboard`."""
 
 
 def base_python():
@@ -31,12 +37,15 @@ def setup(root, cfg, args):
         print(f"downloading {REPO} to {root}", flush=True)
         if subprocess.run(["git", "clone", "-q", REPO, str(root)], check=False).returncode:
             raise SystemExit("the download failed; nothing else was changed")
-    if not any(a.startswith(("--modules", "--rollback")) for a in args):
-        args = ["--modules", ",".join(modules(root, cfg)), *args]
-        print("add-ons:", args[1], flush=True)
+    if "--all" in args:
+        args = ["--modules", ",".join(modules(root, cfg)), *(a for a in args if a != "--all")]
+    elif not stackconfig.config_path().exists() and not any(a.startswith(("--modules", "--rollback")) for a in args):
+        args = ["--modules", "jobs", *args]
     code = run(root / "tools" / "install.py", args)
     if not {"--apply", "--rollback"} & set(args):
         print("nothing is set up yet: run `devloop setup --apply` to make these changes")
+    elif not code and "--apply" in args:
+        print(NEXT)
     return code
 
 

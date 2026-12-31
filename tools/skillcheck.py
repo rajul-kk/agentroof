@@ -9,6 +9,8 @@ from pathlib import Path
 
 from stackconfig import CFG
 
+OPTIONAL = {"untangle-codebase": "https://github.com/caldoai/skills"}    # someone else's skill: the loop has its own rules for that step without it
+
 
 def available(root):
     """{name: folder} of every skill on disk: core/*, modules/* and extensions/*."""
@@ -76,7 +78,7 @@ def check(root=None, harnesses=None, modules=None):
     if router and (router / "SKILL.md").exists():
         text = (router / "SKILL.md").read_text(encoding="utf-8")
         for n in sorted(set(re.findall(r"\|[^|\n]*\|\s*`([\w-]+)`", text))):
-            if n not in on_disk:
+            if n not in on_disk and n not in OPTIONAL:
                 out.append(f"devloop names skill {n!r}, which does not exist")
         named = set(re.findall(r"`([\w-]+)`", text))
         out += [f"{n}: devloop never names it, so no loop step runs it" for n in on_disk
