@@ -70,7 +70,7 @@ code), `rc=launch-error` with the traceback in the log if the launcher itself fa
 `jobq run|status|wait|cancel` is a front for `launch.py`, installable alone (`standalone/job-queue` lists the files it needs;
 `test_jobq.py` runs exactly those). It shares slots, event log and measured peaks with the tools above when both are
 on one machine. `run` queues the command in the current folder, prints the run id (also its ticket and slot id) and
-writes output to `logs/` beside the event log, which nothing deletes. The class comes from the memory: up to 1 GB
+writes output to `logs/` beside the event log, which nothing deletes. `run --wait` stays until the job ends and exits with its code. The class comes from the memory: up to 1 GB
 light, up to 3 GB medium, more heavy, so the class limits (4, 2 and 1 at once) apply. Without `--gb` it reserves the
 measured peak plus 25%, or 3 GB before the first run. A job that can never fit ends at once with `rc=no-slot`.
 
