@@ -47,6 +47,8 @@ Status is `todo`, `running`, `done` or `dropped`; `deps`, `serves` and `uses` ar
   blocks force pushes and deletion, and lets no one bypass it (push the branch before adding the ruleset). `share` and `join` say when GitHub
   shows no such rule. Anyone with admin rights on the repo can still change the ruleset.
 - **The rules** of both are in `shared_tasks.tla`; its header has the command that checks every reachable state.
+- **Pull requests and time:** `link <id> <https address>` adds a pull request to a task (`prs`). Ending a claim adds the minutes it was held, up to its
+  expiry, to `minutes`, so waiting counts as well as working; a claim taken over after it expired adds nothing.
 - **Order and parallelism:** `deps` chain tasks; `uses` lists what a task holds while running (`heavy`,
   `slot:medium`, `reviewer`, `file:<path>`). `plan [aid]` prints waves (wave 1 can start now; running tasks sit in
   wave 1), "free now" (wave-1 tasks that are todo and unclaimed), and tasks in one wave that share a resource and
