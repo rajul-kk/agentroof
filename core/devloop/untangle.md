@@ -11,7 +11,7 @@ that removes hidden and needless links can stand in). In this loop:
   (`docs/untangle-log.md`, untracked); LOCAL records the answers so far. Don't re-ask each iteration.
 - Evidence: the untangle receipt records the code-graph counts for the last commit and for the change (cycles at
   startup, all cycles, hidden, needless and volatile links); a rise in cycles or hidden links is fixed or explained in
-  the report. `python <tools>/codegraph.py <repo> --paths ...` gives the detail; `/ponytail-debt` lists
+  the report. `python <tools>/codegraph.py <repo> --paths ...` gives the detail; with `small_code` on, `/ponytail-debt` lists
   `shortcut:` comments (each fixed or logged) and `/ponytail-audit` covers a whole-gate pass.
 - **Separation:** `python <tools>/separation.py <repo>` gives each file a role and lists what is worth a look (`--all`: every
   file). Read the notes on the files the change touched; fix, or say in the report why it stays:

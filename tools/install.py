@@ -164,7 +164,7 @@ BEGIN, END = "<!-- devstack:always-on BEGIN (written by install.py from ALWAYS.m
 
 
 def instructions_plan(cfg, root, modules=()):
-    """The always-on rules (ALWAYS.md, plus <m>/ALWAYS.md for each installed module or extension) as a marked block in
+    """The always-on rules (ALWAYS.md, <m>/ALWAYS.md for each installed module, and the optional rules turned on for the machine) as a marked block in
     each harness's global instruction file, so harnesses without our hooks or skills still carry the hard rules;
     text outside the block is kept."""
     src = root / "ALWAYS.md"
@@ -172,7 +172,10 @@ def instructions_plan(cfg, root, modules=()):
         return []
     on_disk = skillcheck.available(root)
     parts = [src] + [p for m in modules if m in on_disk and (p := on_disk[m] / "ALWAYS.md").exists()]
-    body = stackconfig.fill("\n".join(p.read_text(encoding="utf-8").strip() for p in parts),
+    chosen = {**cfg, "settings": cfg.get("settings", {}), "projects": {}}
+    texts = [p.read_text(encoding="utf-8").strip() for p in parts]
+    texts[1:1] = [text for on, text in stackconfig.optional_rules(root, cfg=chosen).values() if on]
+    body = stackconfig.fill("\n".join(texts),
                             {"tools_dir": root, "skills_dir": root} | cfg)
     block = f"{BEGIN}\n{body}\n{END}\n"
     steps = []

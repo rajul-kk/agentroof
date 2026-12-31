@@ -9,9 +9,11 @@ The list of every tool is in [../README.md](../README.md).
 | `hooks.py session` | puts `loop.py status` into the session context |
 | `hooks.py rules [part]` | plugin installs only: puts the always-on rules (`ALWAYS.md`, or `<part>/ALWAYS.md` for an add-on) into the session context, filled in with the configured `tools_dir` and `skills_dir` (`~/.devstack.json` first, else this copy's); notes an add-on that `modules` does not yet name, and a missing `LOCAL.md` |
 | `hooks.py bash-guard` | denies a python/sed/perl/node/cat/tee heredoc whose body holds a backslash sequence that arrives changed (the Bash tool halves every `\\`, even under a quoted delimiter; an unquoted one also lets bash rewrite `\$`, `` \` `` and a line-ending backslash; a lone `\n` or `C:\Users` arrives intact), a hand `git commit`/`push` in a queued repo, and, with `block_hand_pushes`, any hand push, remote change or repo creation |
+| `hooks.py bash-guard`, on a mangled heredoc | also saves the text as written to `scripts/` beside the event log (kept a day) and prints the same command reading that file. Not when bash was meant to fill in `$NAME` |
+| `hooks.py bash-guard`, with the `rooms` setting | refuses a server command `heavy.py` knows (npm scripts are looked up in `package.json`) when the port it wants is taken, and prints the `rooms run` line |
 | `hooks.py bash-guard`, with the `jobs` module on | also refuses a command that `heavy.py` knows as heavy (full test suites, container builds, large compiles) while under 4 GB is free or jobs are waiting, and prints the `jobq run` line to use instead. Otherwise it runs as usual |
 | `hooks.py memory-check` | runs memlint after a write under a memory folder |
-| `hooks.py comment-check` | after an Edit/Write of a code file, tells the agent to trim a docstring over 3 lines under a def or class (Python), a comment narrating history or reviews (dates, "changed from", "per the review"), or comment-only lines over a quarter of 15+ lines (lint L145); then reports what `autolint.py` finds in the lines written, and an import written there that closes a load-time loop (`separation.py`) |
+| `hooks.py comment-check` | after an Edit/Write of a code file: with the `short_comments` rule on, tells the agent to trim a docstring over 3 lines under a def or class (Python), a comment narrating history or reviews (dates, "changed from", "per the review"), or comment-only lines over a quarter of 15+ lines (lint L145); then reports what `autolint.py` finds in the lines written, and an import written there that closes a load-time loop (`separation.py`) |
 | `hooks.py stop` | for a session that claimed or ended a task in the project's `tasks.json` (nearest one above `cwd`, else the config's `tasks`; claims end in the first 8 characters of the session id, `done` records `ended_by`): refuses the stop while it holds a live claim or an agent task is free (todo and ready, or running on an expired claim), naming them, unless the owner has paused everything or this project (a `pause` flag) or the last message has a `Stopping: <reason>` line; at most `stop_nudges` (8) nudges in a row without progress (a claim or `ended_by` change resets the count), kept under a lock in `stop-nudges.json` beside the event log; a session with a background task running (such as `eventlog.py wait`) may stop, since Claude Code wakes it when that task exits; each nudge, wait and reasoned stop is an event-log line |
 | `hooks.py pre-compact` | for the same sessions: writes `handoff-auto-<session8>.md` beside `tasks.json` (held and free tasks, `handoff.md` age, the last three assistant messages from the transcript) and prints text Claude Code adds to the compaction prompt. It does not block: Claude Code compacts anyway once the context is too long. After compaction, `session` points the same session at `handoff.md` and its own snapshot |
 | `hooks.py stuck` | on a failed tool call (`PostToolUseFailure`): counts identical calls (tool and input) per session in `stuck.json` beside the event log; on the 3rd failure, and every 3rd after, tells the agent not to rerun it unchanged; the 3rd opens a `stuck` incident in the learning log |
@@ -43,7 +45,7 @@ its `Folder:` and what it `Imports:`; the lints stand under `## <category>`: arc
 | Command | Does |
 |---|---|
 | `lessons.py list [category]`, `for <files>` | what this project reads; what fits these files best |
-| `add <category> "<rule>" "<why>"` | adds to this project's list, with the next free id. Refused when it names no code in backticks (a call, setting, command or file): an agent can't act on a general saying |
+| `add <category> "<rule>" "<why>"` | adds to this project's list, with the next free id. Refused unless it shows the line that went wrong and the one to write instead (``Wrong: `...`. Right: `...`.``): an agent can't act on a general saying |
 | `import <project>`, `unimport` | also read a similar project's list. It is read in place, not copied, and its own imports don't come along |
 | `promote <id>` | moves a lint to the common list, once a second project has hit it |
 
@@ -53,7 +55,7 @@ How binding a lint is depends on how it is written:
 |---|---|
 | Automatic, with a pattern | ``**Pattern:** `*.py` `<regex>`; bad `...`; good `...` `` is checked on every line an agent writes. It only counts if it matches the bad example and not the good one |
 | Automatic, blocking | a pattern lint that also says `Blocks done` stops `done` while an added line breaks it. `learn.py false <id> "<why>"` lifts it for a day |
-| Asked | shown at `claim` and answered at `done`, on a change of four or more code files (see [tasks.md](tasks.md)) |
+| Asked | shown at `claim`, answered with a line of the change at `done` and checked by another agent, on a change of four or more code files (see [tasks.md](tasks.md)) |
 
 ## memlint.py
 

@@ -614,16 +614,16 @@ function machineView(){
     [...svc,...agents].filter(r=>bad(r.state)).map(r=>h('p.you',{},plain(r.id+': '+r.state))),
     sharingSection(),
     jobsSection(),
-    fold('group','details',false,['Settings, services and sessions'],()=>h('div.cols',{},
-      h('section',{},h('h2',{},'Settings'),kv([
-        m.env_overrides.length?['Set by environment',m.env_overrides.join(', ')]:null,
-        ['Autonomy',data.config.autonomy||'defaults'],['Loop',data.config.loop||'full'],['Add-ons',data.config.modules.join(', ')||'none']])),
+    settingsSection(),
+    loopSection(),
+    fold('group','details',false,['Add-ons, services and sessions'],()=>h('div.cols',{},
+      h('section',{},h('h2',{},'Installed'),kv([['Add-ons',data.config.modules.join(', ')||'none'],
+        m.env_overrides.length?['Limits set by environment',m.env_overrides.join(', ')]:null,data.config.autonomy?['Autonomy',data.config.autonomy]:null])),
       svc.length||agents.length?h('section',{},h('h2',{},'Services and agents'),kv([...svc,...agents].map(r=>[r.id,[h('span',{class:bad(r.state)?'you':''},plain(r.state)),r.detail?h('div.where',{title:r.detail},plain(r.detail)):null]]))):null,
       timers.length?h('section',{},h('h2',{},'Commit queues'),kv([...queued.map(([n,t])=>{const [a,b]=t.done.split('/');return [n,(b-a)+' waiting'+(!t.due?'':new Date(t.due)<new Date()?', due now':', next '+when(t.due))];}),
         empty.length?['Empty',empty.join(', ')]:null])):null,
       today.length?h('section',{},h('h2',{},'Sessions today'),kv([...recent.map(s=>[s.sid8,[s.cwd||'unknown folder',h('div.where',{},s.idle_min<2?'active now':'idle '+(s.idle_min<60?s.idle_min+' min':Math.round(s.idle_min/60)+' h'))]]),
         today.length>recent.length?['Idle 2 h or more',plural(today.length-recent.length,'session')]:null])):null)),
-    loopSection(),
     fold('group','upkeep',false,['Lessons and upkeep'],()=>[learningSection(),
     inc.length?fold('group','inc',false,['Open lessons',h('span.dim',{},inc.length)],()=>[h('p.dim',{},'Failures and review findings that still need a check or a written lesson.'),rows('inc',inc.map(x=>h('div.row',{},h('span',{},x.text),h('span.where',{},x.source))))]):null,
     upkeep.length?fold('group','notes',false,['Notes and skills to tidy',h('span.dim',{},upkeep.length)],()=>rows('notes',upkeep.map(x=>h('div.row',{},h('span.full',{},x))))):null]),
@@ -633,6 +633,33 @@ function machineView(){
 
 const STEPS={lints:'Read the lessons that fit before starting',speed:'Check nothing with a benchmark got slower',triage:'A triage agent sorts the findings first',untangle:'Untangle the code that was touched',learn:'Turn each mistake into a lesson',docs:'Update the docs the change made stale',last_review:'Review the fixes once more',tests:'Run lint and tests before the commit'};
 const PRESETS={full:'Everything','no-triage':'No triage'},REVIEWS={panel:'Two models',self:'One model',off:'Off'};
+const VALUES={normal:'Normal',high:'Sooner',low:'Later',mixed:'Mixed: short jobs pass, long ones still get their turn',arrival:'First come, first served',shortest:'Shortest first'};
+function settingsSection(){
+  if(EMBED||!TOKEN)return null;
+  const f=data.settings_form,at=ui.setAt||'',every={...f.defaults,...f.machine},base=at?every:f.defaults,nm=names();
+  const d=ui.set||{...every,...(at?f.projects[at]:{})},edit=(x,say)=>{ui.set=x&&{...d,...x};ui.setShown=null;ui.setSay=say||'';ui.setBusy=false;render(true);};
+  const keys=Object.keys(f.values).filter(k=>!(at&&f.machine_only.includes(k))),yes=k=>f.values[k][0]===true,no=k=>f.values[k][0]===false,own=k=>at&&d[k]!==base[k]?h('span.dim',{},'only here'):null;
+  const box=k=>h('label.pick',{},h('input',{type:'checkbox',checked:d[k],'data-k':'set:'+k,on:{change:e=>edit({[k]:e.target.checked})}}),h('span',{},f.words[k]),own(k));
+  const pick=k=>h('div.picks',{role:'group','aria-label':f.words[k]},h('span',{},f.words[k]),f.values[k].map(v=>h('button.act',{'aria-pressed':String(v===d[k]),'data-k':'set:'+k+v,on:{click:()=>edit({[k]:v})}},VALUES[v]||v)),own(k));
+  const send=async diff=>{
+    const set=keys.map(k=>k+'='+(d[k]===base[k]?'default':d[k]===true?'on':d[k]===false?'off':d[k]));
+    ui.setBusy=true;render(true);
+    try{
+      const r=await write('/api/settings',{project:at,set,...(diff?{diff}:{})});
+      if(r.applied)await poll(true);
+      if(r.applied||!r.diff)edit(null,r.applied?'Applied. New sessions use it.':'Nothing to change.');else{ui.setShown=r;ui.setBusy=false;render(true);}
+    }catch(e){edit({},'Not applied: '+e.message);}
+    const go=document.querySelector('[data-k="set:go"]');if(go)go.focus({preventScroll:true});
+  };
+  const changed=Object.keys(f.machine).length+Object.keys(f.projects).filter(k=>Object.keys(f.projects[k]).length).length,shown=ui.setShown;
+  return fold('group','settings',false,['Settings',h('span.dim',{},changed?plural(changed,'change')+' from the defaults':'defaults')],()=>[
+    h('fieldset',{disabled:ui.setBusy},
+    h('label.picks',{},h('span',{},'For'),h('select',{'data-k':'set:at',on:{change:e=>{ui.setAt=e.target.value;edit(null);}}},h('option',{value:'',selected:!at},'every project'),data.projects.map(p=>h('option',{value:p.path,selected:p.path===at},nm(p))))),
+    h('h3',{},'Checks'),keys.filter(yes).map(box),h('h3',{},'Job queue'),keys.filter(k=>!yes(k)&&!no(k)).map(pick),
+    h('h3',{},'House rules'),h('p.dim',{},'How agents write code and commits. All off until you choose them.'),keys.filter(no).map(box),
+    shown?[h('pre',{},shown.diff),shown.warnings.map(w=>h('p.you',{},w))]:null,
+    h('div.picks',{},h('button.act',{'data-k':'set:go',on:{click:()=>send(shown&&shown.diff)}},shown?'Apply this change':'Preview the change'),h('span.dim',{role:'status'},ui.setSay||'')))]);
+}
 function loopSection(){
   if(EMBED||!TOKEN)return null;
   const f=data.loop_form,d=ui.loop||{preset:f.preset,steps:f.steps},edit=(x,say)=>{ui.loop=x&&{...d,shown:null,...x};ui.loopSay=say||'';ui.loopBusy=false;render(true);};

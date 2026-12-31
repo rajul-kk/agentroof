@@ -178,3 +178,25 @@ def test_onboard_cli_invalid_combos_and_preview_is_read_only(tmp_path, monkeypat
     assert not cfg_path.exists()
     with pytest.raises(SystemExit):
         onboard.main(["enroll-project", str(tmp_path), "--here"])
+
+
+def test_settings_are_shown_changed_and_taken_back_for_the_machine_or_one_project(tmp_path, monkeypatch, capsys):
+    cfg = tmp_path / "cfg.json"
+    cfg.write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("DEVSTACK_CONFIG", str(cfg))
+    shop = tmp_path / "shop"
+    (shop / ".git").mkdir(parents=True)
+    assert onboard.main(["settings"]) == 0 and "short_comments    off" in capsys.readouterr().out
+    onboard.main(["settings", "priority=high", "small_code=on"])
+    assert cfg.read_text(encoding="utf-8") == "{}" and "preview only" in capsys.readouterr().out
+    onboard.main(["settings", "small_code=on", "--apply"])
+    onboard.main(["settings", "small_code=off", "--project", str(shop), "--apply"])
+    onboard.main(["loop", "no-triage", "--project", str(shop), "--apply"])
+    assert json.loads(cfg.read_text(encoding="utf-8")) == {"settings": {"small_code": True},
+                                                           "projects": {shop.as_posix(): {"small_code": False, "loop": {"preset": "no-triage"}}}}
+    assert onboard.main(["settings", "--project", str(shop)]) == 0 and "small_code        off       Smallest complete change, and no leftovers (this project)" in capsys.readouterr().out
+    onboard.main(["settings", "small_code=default", "--project", str(shop), "--apply"])
+    assert "small_code" not in json.loads(cfg.read_text(encoding="utf-8"))["projects"][shop.as_posix()]
+    for bad in (["priority=urgent"], ["colour=red"], ["queue_order=arrival", "--project", str(shop)]):
+        with pytest.raises(SystemExit):
+            onboard.main(["settings", *bad])

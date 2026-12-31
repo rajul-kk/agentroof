@@ -16,7 +16,7 @@ import ready
 import slots
 import stackconfig
 import taskgraph
-from dashboard_views import (alerts, code_health, commits, core_ps_rows, folder_gb, learning_view, loop_form, project_view, repo_of,
+from dashboard_views import (alerts, code_health, commits, core_ps_rows, folder_gb, learning_view, loop_form, project_view, settings_form, repo_of,
                              sharing, t3_threads, timeline)
 
 FRESH_S, STALE_S = 30, 120
@@ -69,6 +69,7 @@ class State:
             "config": {k: det["config"][k] for k in ("autonomy", "loop", "modules", "configured", "path")},
             "sessions": [{k: s[k] for k in ("sid8", "cwd", "idle_min")} for s in det["threads"]["sessions"]],
             "loop_form": loop_form(),
+            "settings_form": settings_form(),
             "errors": errors,
             "health": health,
             "learning": _guarded(errors, "learning", learning_view, None),

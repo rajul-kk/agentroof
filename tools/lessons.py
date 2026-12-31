@@ -2,7 +2,7 @@
 
 CLI: python lessons.py [list [category]]                     this project's list: its own, the common ones and what it imports
                      | for <files...>                        the ones that fit these files best
-                     | add <category> "<rule>" "<why, an example and what enforces it>"
+                     | add <category> "<rule>" "<why>. Wrong: `<code>`. Right: `<code>`."
                      | import <project> | unimport <project> | projects
                      | promote <id>                          a second project hit it: move it to the common list
 """
@@ -24,6 +24,7 @@ COMMON, ASKED, COMPLEX = "common", 3, 4    # lints asked per task; code files ch
 CODE = {".py", ".js", ".jsx", ".ts", ".tsx", ".sh", ".ps1", ".rs", ".go", ".c", ".cc", ".cpp", ".h", ".hpp", ".java", ".rb", ".cs", ".swift",
         ".kt", ".tcl", ".v", ".sv", ".sql"}
 CONCRETE = re.compile(r"`[^`\n]*[\w)\]][(/._=:\[ -][^`\n]*`")    # code, not a single quoted word
+WRONG, RIGHT = (re.compile(rf"\b(?:{w})\b:?\s*`([^`\n]+)`", re.IGNORECASE) for w in ("wrong|bad", "right|good"))
 HEAD = re.compile(r"^(Folder|Imports|Also):[ \t]*(.*)$", re.MULTILINE)
 
 
@@ -123,6 +124,11 @@ def lock(shared=None):
     return FileLock(root / "lists", 10.0)
 
 
+def pair(body):
+    """(wrong code, right code) a lint shows, each "" when it shows none."""
+    return tuple(m.group(1) if (m := rx.search(body)) else "" for rx in (WRONG, RIGHT))
+
+
 def add(folder, category, title, body, shared=None):
     """Write a new lint into this project's list under the next free id; refuses one that is there already."""
     if category not in CATEGORIES:
@@ -131,8 +137,8 @@ def add(folder, category, title, body, shared=None):
         raise SystemExit(f"{n} words: give the rule, why, and an example, in at most {memlint.MAX_WORDS}")
     if bad := memlint.pattern_problem(body):
         raise SystemExit(bad)
-    if not CONCRETE.search(body):
-        raise SystemExit("too general to act on: name the code it is about in backticks (a call, setting, command or file, best as `bad` and `good`)")
+    if not all(pair(body)):
+        raise SystemExit("too general to act on: show the code that went wrong and what to write instead, as Wrong: `open(path)`. Right: `open(path, encoding=\"utf-8\")`.")
     words = memlint.title_words(title)
     for e in entries(folder, shared):
         both = memlint.title_words(e["title"])
@@ -185,10 +191,10 @@ def git(where, *args):
 def ask(doc, tid, project, where):
     """Note on a claimed task which lints it must answer and the commit it starts from; returns them."""
     task = doc["tasks"][tid]
-    if task.get("step") or "asked" in task:
+    if task.get("step") or "asked" in task or not stackconfig.setting("lessons", project):
         return [e for e in entries(project) if e["id"] in task.get("asked", {})]
     files = [Path(project, u[5:]) for u in task.get("uses", []) if u.startswith("file:")]
-    found = rank(project, files, f"{tid.replace('-', ' ')} {task.get('what', '')}")
+    found = [e for e in rank(project, files, f"{tid.replace('-', ' ')} {task.get('what', '')}", 3 * ASKED) if CONCRETE.search(e["body"])][:ASKED]
     task["asked"], task["start"] = {e["id"]: None for e in found}, git(where, "rev-parse", "HEAD").strip()
     return found
 
@@ -214,7 +220,9 @@ def brief(doc, tid, found):
     """What an agent reads when it claims a task."""
     out = ["Mistakes made before that this task may repeat; if it grows to "
            f"{COMPLEX} code files, `done` asks where each is handled (`taskgraph.py <tasks.json> answer {tid} <id> <file:line>`):"] if found else []
-    out += [f"  {e['id']} [{e['category']}, {e['project']}] {e['title']}. {e['body'][:260]}" for e in found]
+    for e in found:
+        wrong, right = pair(e["body"])
+        out.append(f"  {e['id']} {e['title']}." + (f"\n     wrong: `{wrong}`\n     right: `{right}`" if wrong and right else f" {e['body'][:260]}"))
     past = alike(doc["tasks"], tid)
     return "\n".join(out + (["Similar finished tasks:", *(f"  {p}" for p in past)] if past else []))
 
@@ -254,7 +262,15 @@ def not_ready(project, tid, task, where):
     if len(code) >= COMPLEX and left:
         titles = {e["id"]: e["title"] for e in entries(project)}
         out += [f"this task changed {len(code)} code files, so say where each of these is handled:",
-                *(f'  taskgraph.py <tasks.json> answer {tid} {i} "<file:line, or n/a: why>"   {titles.get(i, "")}' for i in left)]
+                *(f'  taskgraph.py <tasks.json> answer {tid} {i} "<file:line, or n/a: why>"   {titles.get(i, "")}'
+                  + (f" (sent back: {task['sent_back'][i]})" if i in task.get("sent_back", {}) else "") for i in left)]
+    elif len(code) >= COMPLEX and stackconfig.setting("second_look", project) and (
+            new := {i: said for i, said in task.get("asked", {}).items() if task.get("looked", {}).get(i) != said}):
+        by_id = {e["id"]: e for e in entries(project)}
+        out += ["another agent, one that wrote none of this, must check these answers against the code:",
+                *(f"  {i} {by_id[i]['title'] if i in by_id else ''}\n     answer: {said}" for i, said in new.items()),
+                f"  it opens each line and says whether the lint holds there and in the rest of the change, in {where}. Then it runs:",
+                f"  taskgraph.py <tasks.json> checked {tid} <its name> " + " ".join(f"{i}=ok" for i in new) + '   (or <lint>="wrong: <why>")']
     return out
 
 
@@ -269,20 +285,62 @@ def blocking(project, path, lines):
     return [(i, msg) for i, msg in autolint.check_edit(path, "\n".join(lines), project) if i in hard] if hard else []
 
 
+def names(code):
+    return set(re.findall(r"[A-Za-z_]\w{2,}", code))
+
+
 def answer(doc, tid, lint, said, where):
-    """Record where a change handles a lint: a line that exists, or why it does not apply."""
-    asked = doc["tasks"].get(tid, {}).get("asked", {})
+    """Record where a change handles a lint: a line this task wrote, or why the lint does not apply to it."""
+    task = doc["tasks"].get(tid, {})
+    asked = task.get("asked", {})
     if lint not in asked:
         raise SystemExit(f"{tid} was not asked about {lint}; it was asked: {', '.join(asked) or 'nothing'}")
+    lines = {f.resolve(): [ln.strip() for ln in ls] for f, ls in changed(where, task.get("start")).items()}
+    if not lines:
+        raise SystemExit("this task has changed no file yet; answer once the code is written")
+    body = next((e["body"] for v in lists().values() for e in read(v["path"]) if e["id"] == lint), "")
+    wrong, right = pair(body)
     if m := re.match(r"n/a:\s*(.+)", said, re.IGNORECASE | re.DOTALL):
-        if len(m.group(1).split()) < 5:
-            raise SystemExit("say in a sentence why it does not apply")
-    else:
-        m = re.match(r"(.+?):(\d+)\b", said)
-        f = Path(where, m.group(1)) if m else None
-        if not f or not f.is_file() or not 1 <= int(m.group(2)) <= len(f.read_text(encoding="utf-8", errors="replace").splitlines()):
-            raise SystemExit("give a line that exists, such as src/app.py:42 (then any words), or `n/a: <why>`")
-    asked[lint] = said
+        calls = [c for c in re.findall(r"\w+(?=\()", wrong) if len(c) > 2]
+        hit = next((f"{f.name}: `{ln[:100]}`" for f, ls in lines.items() for ln in ls for c in calls if re.search(rf"\b{c}\(", ln)), None)
+        if hit:
+            raise SystemExit(f"it does apply: this lint is about `{wrong}`, and this task wrote {hit}. Give that line and say why it is right")
+        if len(m.group(1).split()) < 5 or not any(f.name in said for f in lines):
+            raise SystemExit("say in a sentence why it does not apply, naming a file you changed: `n/a: export.py opens no file as text`")
+        asked[lint] = said
+        return
+    m = re.match(r"(.+?):(\d+)\b[\s,:-]*(.*)", said, re.DOTALL)
+    f = Path(where, m.group(1)).resolve() if m else None
+    text = f.read_text(encoding="utf-8", errors="replace").splitlines() if f and f.is_file() else []
+    if not m or not 1 <= int(m.group(2)) <= len(text):
+        raise SystemExit("give a line that exists, such as src/app.py:42 (then any words), or `n/a: <why>`")
+    line = text[int(m.group(2)) - 1].strip()
+    if line not in lines.get(f, []) or not re.match(r"[^#/*]*\w", line):
+        raise SystemExit(f"{m.group(1)}:{m.group(2)} is not code this task wrote (`{line[:100]}`): give the line that handles it")
+    if not names(line) & names(right or " ".join(re.findall(r"`([^`\n]+)`", body))) and len(m.group(3).split()) < 5:
+        raise SystemExit(f"`{line[:100]}` shares nothing with " + (f"the right way, `{right}`" if right else "the code in this lint") +
+                         ": give the line that does it, or add a sentence that says how this one does")
+    asked[lint] = f"{m.group(1)}:{m.group(2)} `{line[:120]}` {m.group(3)}".strip()
+
+
+def look(doc, tid, agent, marks):
+    """Another agent's word on each answer: `<lint>=ok`, or `<lint>=wrong: <why>`, which asks the question again."""
+    task = doc["tasks"].get(tid, {})
+    asked = task.get("asked", {})
+    if agent == (task.get("claim") or {}).get("agent"):
+        raise SystemExit(f"{agent} holds {tid}: an agent that wrote none of it checks the answers")
+    for mark in marks:
+        i, _, word = mark.partition("=")
+        if not asked.get(i):
+            raise SystemExit(f"{tid} has no answer for {i or mark}")
+        if word == "ok":
+            task.setdefault("looked", {})[i] = asked[i]
+            task.get("sent_back", {}).pop(i, None)
+        elif (m := re.match(r"wrong:\s*(.+)", word, re.DOTALL)) and len(m.group(1).split()) >= 3:
+            task.setdefault("sent_back", {})[i] = f"{m.group(1)} [{agent}]"
+            asked[i] = None
+        else:
+            raise SystemExit(f"{mark}: say {i}=ok or {i}=\"wrong: <why>\"")
 
 
 def main(argv):

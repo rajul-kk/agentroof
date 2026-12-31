@@ -48,7 +48,7 @@ def record(step, repo, paths, skip=None, log=None, why=None):
 
 def missing(repo, blobs, log=None, now=None):
     """{path: [steps without a receipt]} for a commit's {path: hash}; a removal (None) or an off step needs none."""
-    loop = stackconfig.loop_steps()
+    loop = stackconfig.loop_steps(stackconfig.of_project(repo))
     needed = [s for s, on in (("review", loop["review"] != "off"), ("untangle", loop["untangle"])) if on]
     repo = str(Path(repo).resolve())
     since = ((now or datetime.now()) - timedelta(days=WINDOW_DAYS)).isoformat(timespec="seconds")

@@ -25,7 +25,7 @@ Gate ids and the folder format to copy (skill `gate`), if you run gated experime
 ## Owner rules
 
 - Pushing: allowed through the scheduler / paused / by hand.
-- Attribution words to grep before committing (e.g. your assistants' names).
+- With `no_ai_credit` on: the words to grep for before committing (e.g. your assistants' names).
 - Tool or licence restrictions, where outputs must live, anything else binding.
 
 ## Agents (`orchestration`)

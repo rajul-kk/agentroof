@@ -68,6 +68,7 @@ def test_the_edit_hook_reports_only_lines_the_edit_wrote_and_logs_the_hit(tmp_pa
 
 
 def test_a_crash_in_autolint_keeps_the_comment_findings(monkeypatch, capsys):
+    monkeypatch.setitem(stackconfig.CFG, "settings", {"short_comments": True})
     monkeypatch.setattr(autolint, "check_edit", lambda *a: 1 / 0)
     out = hooks.comment_check({"tool_input": {"file_path": "b.py", "new_string": "y = 2  # was fixed 8 Nov"}})
     assert "Trim now" in out["hookSpecificOutput"]["additionalContext"]

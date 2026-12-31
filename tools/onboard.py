@@ -36,7 +36,7 @@ PRESETS = {
     "balanced": {"stop_nudges": 4, "resume_idle_min": 30, "resume_max_per_day": 4},
     "autonomous": {"stop_nudges": 8, "resume_idle_min": 15, "resume_max_per_day": 12},
 }
-OMIT_IF_DEFAULT = {"autonomy": "", "resources": {}, "loop": {}}
+OMIT_IF_DEFAULT = {"autonomy": "", "resources": {}, "loop": {}, "settings": {}, "projects": {}}
 
 
 def _norm(path):
@@ -90,6 +90,8 @@ def validate_config_obj(raw):
         raise ValueError(f"autonomy: expected '', {', '.join(PRESETS)}; got {raw['autonomy']!r}")
     if "loop" in raw:
         stackconfig.loop_steps(raw, strict=True)
+    if bad := stackconfig.settings_problem(raw):
+        raise ValueError(bad)
     if "resources" in raw:
         slots.validate_resources(raw["resources"])
     if "budgets" in raw:
@@ -131,7 +133,44 @@ def preset_patch(name, raw_cfg, force=False):
     return out, preserved, warnings
 
 
-def loop_patch(raw_cfg, preset, sets=()):
+def project_key(raw_cfg, folder):
+    """How the config spells this project's folder: as it is there already, else its main checkout's full path."""
+    home = stackconfig.project_folder(folder)
+    return next((k for k in raw_cfg.get("projects", {}) if stackconfig.same(k, home)), home.as_posix())
+
+
+def settings_patch(raw_cfg, sets, project=None):
+    """Config with `name=value` settings changed, for the machine or one project; `default` takes a setting out again."""
+    projects = dict(raw_cfg.get("projects", {}))
+    key = project_key(raw_cfg, project) if project else None
+    mine = dict(projects.get(key, {}) if project else raw_cfg.get("settings", {}))
+    for s in sets:
+        k, eq, v = s.partition("=")
+        if not eq or k not in stackconfig.SETTINGS:
+            raise ValueError(f"expected name=value; got {s!r}. Settings: {', '.join(stackconfig.SETTINGS)}")
+        if v == "default":
+            mine.pop(k, None)
+        else:
+            mine[k] = {"on": True, "true": True, "off": False, "false": False}.get(v.lower(), v)
+    out = {**raw_cfg, "projects": {**{k: v for k, v in projects.items() if k != key}, **({key: mine} if mine else {})}} if project else {**raw_cfg, "settings": mine}
+    if bad := stackconfig.settings_problem(out):
+        raise ValueError(bad)
+    return out
+
+
+def settings_text(cfg, project=None):
+    """Every setting with its value here and where that comes from."""
+    here = cfg["projects"].get(project_key(cfg, project), {}) if project else {}
+    out = [f"Settings for {project_key(cfg, project) if project else 'every project on this computer'}:"]
+    for name, (values, what) in stackconfig.SETTINGS.items():
+        now = stackconfig.setting(name, project, cfg if project else {**cfg, "projects": {}})
+        said = {True: "on", False: "off"}.get(now, now)
+        source = "this project" if name in here else "every project" if name in cfg["settings"] else "default"
+        out.append(f"  {name:17} {said:9} {what} ({source}{'; or ' + ', '.join(v for v in values if v != now) if isinstance(now, str) else ''})")
+    return "\n".join([*out, "Change one: agentroof settings <name>=<on|off|value|default> [--project .] [--apply]"])
+
+
+def loop_patch(raw_cfg, preset, sets=(), project=None):
     """Config with `loop` set to `preset` plus `step=value` changes (on/off, or a review mode), checked before use."""
     new = {} if preset == "full" else {"preset": preset}
     for s in sets:
@@ -139,8 +178,11 @@ def loop_patch(raw_cfg, preset, sets=()):
         if not eq or k == "preset":
             raise ValueError(f"--set expects step=value for a step, not the preset; got {s!r}")
         new[k] = v if k == "review" else {"on": True, "true": True, "off": False, "false": False}.get(v.lower(), v)
-    out = {**raw_cfg, "loop": new}
-    stackconfig.loop_steps(out, strict=True)
+    stackconfig.loop_steps({"loop": new}, strict=True)
+    if not project:
+        return {**raw_cfg, "loop": new}
+    key, projects = project_key(raw_cfg, project), raw_cfg.get("projects", {})
+    out = {**raw_cfg, "projects": {**projects, key: {**projects.get(key, {}), "loop": new}}}
     return out
 
 
@@ -355,6 +397,14 @@ def main(argv=None):
     p.add_argument("--apply", action="store_true")
     p.add_argument("--json", action="store_true")
 
+    p.add_argument("--project", metavar="FOLDER")
+
+    p = sub.add_parser("settings")
+    p.add_argument("sets", nargs="*", metavar="NAME=VALUE")
+    p.add_argument("--project", metavar="FOLDER")
+    p.add_argument("--apply", action="store_true")
+    p.add_argument("--json", action="store_true")
+
     p = sub.add_parser("enroll-agent")
     p.add_argument("name")
     p.add_argument("--roles", required=True)
@@ -403,7 +453,15 @@ def main(argv=None):
             new_raw, _, warnings = preset_patch(a.name, raw, force=a.force_preset)
             return _preview_or_apply(cfg_file, raw, new_raw, warnings, apply=a.apply, as_json=a.json)
         if a.cmd == "loop":
-            return _preview_or_apply(cfg_file, raw, loop_patch(raw, a.preset, a.set), [], apply=a.apply, as_json=a.json)
+            return _preview_or_apply(cfg_file, raw, loop_patch(raw, a.preset, a.set, a.project), [], apply=a.apply, as_json=a.json)
+        if a.cmd == "settings":
+            if not a.sets:
+                print(settings_text(_merged_cfg(raw), a.project))
+                return 0
+            code = _preview_or_apply(cfg_file, raw, settings_patch(raw, a.sets, a.project), [], apply=a.apply, as_json=a.json)
+            if a.apply and not a.project and {s.split("=")[0] for s in a.sets} & set(stackconfig.optional_rules(stackconfig.CFG["skills_dir"])):
+                print("run `agentroof setup --apply` too, so agents without the session hook read the new rules")
+            return code
         if a.cmd == "enroll-agent":
             roles = [r.strip() for r in a.roles.split(",") if r.strip()]
             new_raw = enroll_agent_patch(raw, a.name, roles, a.channel)

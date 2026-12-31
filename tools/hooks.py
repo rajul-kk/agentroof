@@ -65,6 +65,35 @@ def heredoc_with_backslash(cmd):
     return None
 
 
+def by_file(cmd):
+    """`cmd` with every heredoc body that would arrive changed saved to a file it reads instead; None when bash was meant to fill in the body."""
+    import hashlib
+    import time
+    folder, out, at = Path(CFG["events_log"]).parent / "scripts", "", 0
+    for m in HEREDOC.finditer(cmd):
+        end = re.compile(rf"^[ \t]*{re.escape(m.group(3))}[ \t]*$", re.MULTILINE).search(cmd, m.end())
+        first = cmd.find("\n", m.end())
+        if m.start() < at or not end or first < 0:
+            continue
+        body = cmd[first + 1:end.start()]
+        if not CHANGED[bool(m.group(2))].search(body):
+            continue
+        if not m.group(2) and re.search(r"(?<!\\)[$`]", body):
+            return None
+        mark = re.search(r"<<-?\s*(['\"]?)\w+\1$", m.group(0))
+        body = re.sub(r"^\t+", "", body, flags=re.MULTILINE) if mark.group(0).startswith("<<-") else body
+        body = body if m.group(2) else re.sub(r"\\([\\$`])", r"\1", body.replace("\\\n", ""))
+        folder.mkdir(parents=True, exist_ok=True)
+        for old in folder.iterdir():
+            if time.time() - old.stat().st_mtime > 86400:
+                old.unlink(missing_ok=True)
+        f = folder / f"{hashlib.sha1(body.encode()).hexdigest()[:10]}.txt"
+        f.write_text(body, encoding="utf-8", newline="\n")
+        out += cmd[at:m.start() + mark.start()] + f'< "{f.as_posix()}"' + cmd[m.end():first]
+        at = end.end()
+    return out + cmd[at:]
+
+
 def step_into(folder, path):
     """The folder `cd path` leads to from `folder`; a path with a shell variable is returned as it is."""
     path = os.path.expanduser(path.replace('"', "").replace("'", ""))
@@ -99,8 +128,9 @@ def bash_guard(event, repos=None):
         learn.hit("L15", event.get("cwd") or "")
         return deny(f"Blocked by the L15 hook: a heredoc fed to {tool} holds a backslash sequence that arrives changed "
                     "(`\\\\` is halved; with an unquoted delimiter also `\\$`, `\\`` and a line-ending `\\`). A lone "
-                    "backslash such as `\\n` or `C:\\Users` is fine. Write the text with the Write/Edit tool and run "
-                    "the file instead.")
+                    "backslash such as `\\n` or `C:\\Users` is fine. " +
+                    (f"The text is saved as you wrote it; run this instead:\n{ready}" if (ready := by_file(cmd)) else
+                     "Write the text with the Write/Edit tool and run the file instead."))
     if CFG["block_hand_pushes"] and HAND_PUSH.search(cmd):
         return deny("Blocked by the push hook: pushes and remotes are the schedulers' job, never by hand (the "
                     "commit-queue skill). Queue the commit with queue.py instead.")
@@ -111,18 +141,31 @@ def bash_guard(event, repos=None):
     if repo:
         return deny(f"Blocked by the commit-queue hook: {repo} is committed and pushed only through "
                     f"{SCHED / 'queue.py'}, which the timer paces. Queue the commit instead.")
-    return no_room(cmd)
+    return no_room(cmd, event.get("cwd")) or no_port(cmd, event.get("cwd"))
 
 
-def no_room(cmd):
+def no_room(cmd, cwd=None):
     """Refuses a heavy command while memory is short or other jobs wait, and says how to queue it."""
     import heavy
-    if "jobs" not in CFG["modules"] or not heavy.is_heavy(cmd):
+    if "jobs" not in CFG["modules"] or not heavy.is_heavy(cmd) or not stackconfig.setting("queue", cwd):
         return None
     import dispatch
     import slots
     jobq = f'"{Path(sys.executable).as_posix()}" "{(HERE / "jobq.py").as_posix()}"'
     why = heavy.advice(cmd, slots.memory_gb()[1], len(dispatch.waiting(slots.ROOT)), jobq)
+    return deny(why) if why else None
+
+
+def no_port(cmd, cwd=None):
+    """Refuses a server whose port is taken, and says how to start it in its folder's own room."""
+    import heavy
+    for path in CD.findall(cmd):
+        cwd = step_into(cwd or "", path)
+    cwd = cwd or "."
+    if not heavy.server_ports(cmd, cwd) or not stackconfig.setting("rooms", cwd):
+        return None
+    import rooms
+    why = heavy.own_port(cmd, rooms.free, f'"{Path(sys.executable).as_posix()}" "{(HERE / "rooms.py").as_posix()}"', cwd)
     return deny(why) if why else None
 
 
@@ -182,7 +225,7 @@ def comment_check(event):
     import autolint
     import learn
     out = []
-    if found := comment_problems(path, text):
+    if stackconfig.setting("short_comments", Path(path).parent) and (found := comment_problems(path, text)):
         learn.hit("L145", path)
         out.append(f"comment-check on {path} (devloop step 2: a one-line docstring, plus usage for scripts; a comment "
                    "only where the code can't say why; no history or review narration). Trim now:\n- " +
@@ -226,12 +269,26 @@ def session(event):
             (f"\n{len(known)} lints apply to this project (`lessons.py list`); claiming a task shows the ones it may repeat. "
              "Architecture lints, for any design (full text: `lessons.py list architecture`, then `lessons.py for <files>`):\n" +
              "\n".join(arch) if arch else ""))
+    text += here_rules(event.get("cwd"))
     path, sid8, left = graph_session(event) if event.get("source") == "compact" else (None, "", None)
     if left is not None:
         import taskgraph
         text += (f"\n\nJust compacted: read {path.parent / 'handoff.md'} ({age(path.parent / 'handoff.md')}) and "
                  f"your snapshot {taskgraph.snapshot_path(path, sid8)} before acting, then rewrite handoff.md if it is stale.")
     return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}
+
+
+def here_rules(cwd):
+    """The optional rules on or off for this project where the instruction file says otherwise."""
+    root = CFG["skills_dir"]
+    known = " ".join(Path(f).read_text(encoding="utf-8") for f in CFG["instruction_files"][:1] if Path(f).is_file())
+    add, drop = [], []
+    for on, text in stackconfig.optional_rules(root, cwd).values():
+        title = text.split("**")[1]
+        if on != (f"- **{title}**" in known):
+            (add if on else drop).append(stackconfig.fill(text, CFG) if on else title)
+    return ("\n\nThe owner's rules for this project too:\n" + "\n".join(add) if add else "") + (
+        f"\n\nThe owner turned these rules off for this project: {', '.join(drop)}." if drop else "")
 
 
 def graph_session(event, path=None):
@@ -254,7 +311,7 @@ def stop(event, path=None):
     import flags
     cap = CFG["stop_nudges"]
     path, sid8, left = graph_session(event, path)
-    if not cap or not left or not (left[0] or left[1]):
+    if not cap or not left or not (left[0] or left[1]) or not stackconfig.setting("nudges", event.get("cwd")):
         return None
     if m := STOP_REASON.search(event.get("last_assistant_message") or ""):
         eventlog.emit("stop-guard", "stopped", session=sid8, reason=m.group(1)[:300])
@@ -366,6 +423,10 @@ def rules(event, part="."):
     elif not (root / "LOCAL.md").exists():
         text += ("\n\nNo LOCAL.md beside core/: take this machine's values from LOCAL.example.md's defaults and "
                  "~/.devstack.json (a plugin update replaces this folder, so a LOCAL.md kept here would be lost).")
+    return context(text)
+
+
+def context(text):
     return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text.strip()}} if text else None
 
 

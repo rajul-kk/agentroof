@@ -37,6 +37,8 @@ def test_setup_previews_then_applies_and_the_command_then_runs_the_suite(tmp_pat
     code, out = devloop("status")
     assert code == 1 and "devloop setup" in out, out
 
+    code, out = devloop("setup", "--tools-only")
+    assert code == 0 and "The commands work now" in out and not settings.exists() and not config.exists(), out
     code, out = devloop("setup")
     assert code == 0 and "nothing is set up yet" in out, out
     assert not settings.exists() and not config.exists() and not (home / ".claude" / "skills").exists()

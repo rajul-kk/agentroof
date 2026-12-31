@@ -425,6 +425,18 @@ def test_config_changed_since_it_was_read_is_not_overwritten(graph):
     assert cfg.read_bytes() == before
 
 
+def test_settings_change_from_the_page_for_one_project(graph, get):
+    cfg, where = stackconfig.config_path(), graph.parent.as_posix()
+    ask = {"project": where, "set": ["priority=high", "small_code=on", "lessons=default"]}
+    shown = json.loads(post(get, "/api/settings", ask)[2])
+    assert '"priority": "high"' in shown["diff"] and not shown["applied"] and "super-secret" not in shown["diff"]
+    assert json.loads(post(get, "/api/settings", {**ask, "diff": shown["diff"]})[2])["applied"]
+    assert json.loads(cfg.read_text(encoding="utf-8"))["projects"] == {where: {"priority": "high", "small_code": True}}
+    assert json.loads(get("/api/snapshot?refresh=1")[2])["settings_form"]["projects"] == {where: {"priority": "high", "small_code": True}}
+    assert post(get, "/api/settings", {"project": "C:/elsewhere", "set": []})[0] == 400
+    assert post(get, "/api/settings", {"project": "", "set": ["priority=now"]})[0] == 400
+
+
 def test_loop_form_offers_the_full_loop_for_an_invalid_setting(graph):
     stackconfig.config_path().write_text('{"loop": {"preset": "no-triage", "docs": "maybe"}}', encoding="utf-8")
     form = dashboard_views.loop_form()
@@ -505,7 +517,7 @@ def test_a_projects_lessons_checks_and_gaps_reach_the_page(graph, monkeypatch, t
     import lessons
     monkeypatch.setattr(lessons.memlint, "SHARED", tmp_path / "memory")
     monkeypatch.chdir(graph.parent)
-    lint = lessons.add(graph.parent, "speed", "Stream a large export", "Building `rows = list(query)` in memory timed out.")
+    lint = lessons.add(graph.parent, "speed", "Stream a large export", "It timed out. Wrong: `rows = list(query)`. Right: `yield from query`.")
     taskgraph.add(graph, "stream-order-export", "stream the order export for large files")
     taskgraph.main([str(graph), "verify", "stream-order-export", "exit 1"])
     taskgraph.main([str(graph), "claim", "stream-order-export", "a"])

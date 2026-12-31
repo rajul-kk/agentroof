@@ -40,7 +40,7 @@ def test_a_worktree_and_a_repo_inside_a_project_use_the_projects_list(shop, tmp_
     for where in (shop, tmp_path / "side", shop / "inner"):
         assert stackconfig.same(stackconfig.project_folder(where), shop) and lessons.name_of(where) == "web-shop"
         assert stackconfig.same(tg.project_tasks(where), shop / "tasks.json")
-    lessons.add(shop, "speed", "Read the export in pages", "One `orders.all()` took the page down at 80,000 rows.")
+    lessons.add(shop, "speed", "Read the export in pages", "It took the page down at 80,000 rows. Wrong: `orders.all()`. Right: `orders.page(n)`.")
     monkeypatch.chdir(tmp_path)
     moved = shop.rename(tmp_path / "store")
     path = lessons.lists()["web-shop"]["path"]
@@ -49,14 +49,14 @@ def test_a_worktree_and_a_repo_inside_a_project_use_the_projects_list(shop, tmp_
 
 
 def test_add_import_and_promote(shop, tmp_path):
-    i = lessons.add(shop, "bugs", "Round money once", "Rounding with `round(line, 2)` and the sum again lost a cent per order.")
+    i = lessons.add(shop, "bugs", "Round money once", "A cent per order was lost. Wrong: `sum(round(x, 2))`. Right: `round(sum(x), 2)`.")
     assert i == "L2" and [e["id"] for e in lessons.entries(shop)] == ["L2", "L1"] and lessons.entries(shop)[0]["category"] == "bugs"
     with pytest.raises(SystemExit, match="L2 in web-shop says nearly the same"):
-        lessons.add(shop, "bugs", "Round money only once", "Rounding with `round(line, 2)` and the sum lost a cent.")
+        lessons.add(shop, "bugs", "Round money only once", "A cent was lost. Wrong: `sum(round(x, 2))`. Right: `round(sum(x), 2)`.")
     with pytest.raises(SystemExit, match="category must be"):
         lessons.add(shop, "misc", "Something else entirely", "It has five words here.")
     assert "L2" not in [e["id"] for e in lessons.entries(tmp_path / "phone")]
-    lessons.add(tmp_path / "phone", "machine", "Close the emulator", "A second `emulator -port 5554` took the port of the first one.")
+    lessons.add(tmp_path / "phone", "machine", "Close the emulator", "A second one took its port. Wrong: `emulator`. Right: `emulator -port 5556`.")
     lessons.set_import(shop, "phone")
     assert [e["id"] for e in lessons.entries(shop)] == ["L2", "L1", "L3"]
     with pytest.raises(SystemExit, match="no other project"):
@@ -85,7 +85,7 @@ def test_a_new_lint_names_the_code_it_is_about(shop):
 
 
 def test_findings_count_under_every_name_a_project_goes_by(shop):
-    i = lessons.add(shop, "speed", "Page the order query", "One `orders.all()` took the page down at 80,000 rows.")
+    i = lessons.add(shop, "speed", "Page the order query", "It took the page down at 80,000 rows. Wrong: `orders.all()`. Right: `orders.page(n)`.")
     path = lessons.lists()["web-shop"]["path"]
     path.write_text(path.read_text(encoding="utf-8").replace("Imports:", "Imports:\nAlso: shop, web"), encoding="utf-8")
     for repo in ("shop", (shop / "src").as_posix()):
@@ -102,23 +102,61 @@ def claim(shop):
 
 
 def test_a_complex_task_answers_the_lints_it_was_shown(shop, capsys):
-    i = lessons.add(shop, "speed", "Stream a large export", "Building `rows = list(orders)` for the export in memory timed out.")
+    i = lessons.add(shop, "speed", "Stream a large export", "The export timed out. Wrong: `rows = list(orders)`. Right: `yield from orders`.")
     assert list(claim(shop)["asked"]) == [i] and "Stream a large export" in capsys.readouterr().out
     done = [str(shop / "tasks.json"), "done", "stream-order-export", "a"]
     for n in range(4):
         (shop / f"part{n}.py").write_text("x = 1\n", encoding="utf-8")
     with pytest.raises(SystemExit, match=f"changed 4 code files(.|\n)*answer stream-order-export {i}"):
         tg.main(done)
-    for bad in ("handled", "part0.py:9", "n/a: no"):
-        with pytest.raises(SystemExit):
-            tg.main([str(shop / "tasks.json"), "answer", "stream-order-export", i, bad])
-    tg.main([str(shop / "tasks.json"), "answer", "stream-order-export", i, "part0.py:1 yields rows"])
+    answer = [str(shop / "tasks.json"), "answer", "stream-order-export", i]
+    (shop / "part1.py").write_text("# yield from orders\nyield from orders\ny = list(rows)\n", encoding="utf-8")
+    (shop / "old.py").write_text("x = 1\n", encoding="utf-8")
+    git(shop, "add", "old.py")
+    for bad, why in (("handled", "a line that exists"), ("part0.py:9", "a line that exists"), ("part0.py:1", "shares nothing with the right way"),
+                     ("part1.py:1 yields rows", "not code this task wrote"), ("tasks.json:1", "not code"), ("n/a: no", "it does apply(.|\n)*part1.py")):
+        with pytest.raises(SystemExit, match=why):
+            tg.main([*answer, bad])
+    tg.main([*answer, "part1.py:2"])
+    assert tg.load(shop / "tasks.json")["stream-order-export"]["asked"][i] == "part1.py:2 `yield from orders`"
+    check = [str(shop / "tasks.json"), "checked", "stream-order-export"]
+    with pytest.raises(SystemExit, match=f"another agent(.|\n)*part1.py:2(.|\n)*checked stream-order-export <its name> {i}=ok"):
+        tg.main(done)
+    with pytest.raises(SystemExit, match="wrote none of it"):
+        tg.main([*check, "a", f"{i}=ok"])
+    tg.main([*check, "b", f"{i}=wrong: line 3 still builds a list"])
+    with pytest.raises(SystemExit, match="sent back: line 3 still builds a list .b."):
+        tg.main(done)
+    tg.main([*answer, "part1.py:2 and the list on line 3 is short"])
+    tg.main([*check, "b", f"{i}=ok"])
     tg.main(done)
     assert tg.load(shop / "tasks.json")["stream-order-export"]["status"] == "done"
 
 
+def test_a_second_agent_gets_a_folder_of_its_own(shop, capsys, monkeypatch):
+    path = str(shop / "tasks.json")
+    for t in ("fix-login-page", "write-price-list"):
+        tg.add(path, t, "a small job for the shop next door")
+    claim(shop)
+    tg.main([path, "claim", "fix-login-page", "a"])
+    assert "folder of its own" not in capsys.readouterr().out      # one agent may hold two tasks in one folder
+    tg.main([path, "claim", "write-price-list", "b"])
+    mine = shop.parent / "web shop-write-price-list"
+    assert mine.as_posix() in capsys.readouterr().out and tg.load(path)["write-price-list"]["claim"]["where"] == mine.as_posix()
+    (shop / "other.py").write_text("x = 1\n", encoding="utf-8")
+    (mine / "prices.py").write_text("y = 1\n", encoding="utf-8")
+    task = tg.load(path)["write-price-list"]
+    assert [f.name for f in lessons.changed(tg.work_folder(task), task["start"])] == ["prices.py"]
+    tg.main([path, "verify", "write-price-list", "git ls-files -o --error-unmatch prices.py"])
+    tg.main([path, "done", "write-price-list", "b"])
+    monkeypatch.setitem(stackconfig.CFG, "settings", {"own_folder": False})
+    tg.add(path, "count-the-stock", "a small job for the shop next door")
+    tg.main([path, "claim", "count-the-stock", "c"])
+    assert "folder of its own" not in capsys.readouterr().out
+
+
 def test_a_small_task_is_not_asked(shop):
-    lessons.add(shop, "speed", "Stream a large export", "Building `rows = list(orders)` for the export in memory timed out.")
+    lessons.add(shop, "speed", "Stream a large export", "The export timed out. Wrong: `rows = list(orders)`. Right: `yield from orders`.")
     claim(shop)
     (shop / "one.py").write_text("x = 1\n", encoding="utf-8")
     tg.main([str(shop / "tasks.json"), "done", "stream-order-export", "a"])
@@ -140,7 +178,7 @@ def test_only_a_lint_marked_so_blocks_done_and_a_false_alarm_lifts_it(shop):
 
 def test_a_lint_missed_here_ranks_higher_and_similar_tasks_are_shown(shop):
     for title in ("Stream the export rows", "Page the export query"):
-        lessons.add(shop, "speed", title, "The order export timed out in `export.write(rows)` on large files.")
+        lessons.add(shop, "speed", title, "The order export timed out on large files. Wrong: `export.write(rows)`. Right: `export.stream(rows)`.")
     first, second = (e["id"] for e in lessons.rank(shop, [], "order export timing"))
     learn.finding("web-shop", "should", "built it in memory again", second, known={second})
     assert lessons.rank(shop, [], "order export timing")[0]["id"] == second != first

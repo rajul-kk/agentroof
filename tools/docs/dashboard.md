@@ -27,6 +27,7 @@ adds a second row.
 | `/manifest.webmanifest`, `/icon.svg` | what a browser needs to install the page as an app |
 | `POST /api/answer` `{project, question, answer}` | the new decision id; `409` once the question is gone, `503` while the task lock is held |
 | `POST /api/quiet` `{on}` | sets or clears the `quiet` flag |
+| `POST /api/settings` `{project, set: ["name=value"]}` | the same for `settings` and `projects`; an empty `project` means every project |
 | `POST /api/loop` `{preset, set: ["step=value"]}` | the change to `loop` as a diff, writing nothing; the same body plus that `diff` writes it with `onboard.apply_config` (backup, rollback record) and logs an `owner` event with `source: dashboard`; `409` when the config no longer gives that diff |
 
 The snapshot also carries each project's stuck tasks, loose ends (`upkeep`) and folder size (`disk_gb`, measured once an hour), `sharing` (memory used by each

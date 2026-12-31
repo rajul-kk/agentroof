@@ -41,6 +41,20 @@ def merged(repo, tip, main):
     return r[0] == git(repo, "rev-parse", f"{main}^{{tree}}").strip()
 
 
+def start(repo, task):
+    """A new worktree beside the project for one task, on the branch task/<task>; the one it has already, if any."""
+    known, branch = trees(repo), f"task/{task}"
+    if have := next((t["worktree"] for t in known if name(t) == branch), None):
+        return Path(have)
+    main = Path(known[0]["worktree"])
+    dest = main.parent / f"{main.name}-{task}"
+    if dest.exists():
+        raise SystemExit(f"{dest} exists already")
+    old = git(repo, "branch", "--list", branch).strip()
+    git(repo, "worktree", "add", "-q", *((str(dest), branch) if old else ("-b", branch, str(dest))))
+    return dest
+
+
 def unsaved(where):
     """(what only this folder holds, the caches in it)."""
     lines = git(where, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignored=traditional").split("\0")

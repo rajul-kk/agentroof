@@ -1,6 +1,7 @@
 """The installed package's `devloop` command: fetches and sets up the whole suite, then runs its tools from any folder.
 
 CLI: devloop setup            download the suite and preview what it would link and change (--all: with every add-on)
+     devloop setup --tools-only    download it and stop there: the commands and the dashboard, nothing added to your agents
      devloop setup --apply    make those changes (undo: devloop setup --rollback <record>)
      devloop <command> ...    any command of tools/devloop.py, such as status, plan, claim or dashboard
 """
@@ -37,6 +38,9 @@ def setup(root, cfg, args):
         print(f"downloading {REPO} to {root}", flush=True)
         if subprocess.run(["git", "clone", "-q", REPO, str(root)], check=False).returncode:
             raise SystemExit("the download failed; nothing else was changed")
+    if "--tools-only" in args:
+        print("The commands work now, such as `agentroof dashboard`. Nothing was added to your agents; `agentroof setup` shows what that would be.")
+        return 0
     if "--all" in args:
         args = ["--modules", ",".join(modules(root, cfg)), *(a for a in args if a != "--all")]
     elif not stackconfig.config_path().exists() and not any(a.startswith(("--modules", "--rollback")) for a in args):

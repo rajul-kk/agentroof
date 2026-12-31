@@ -33,7 +33,10 @@ links, and `stackconfig` takes `skills_dir` from where the tools sit when that f
 tools, harnesses, projects and active threads without mutating files or reading secrets. Presets (`autonomy`:
 `supervised`, `balanced`, `autonomous`) map onto `stop_nudges`, `resume_idle_min` and `resume_max_per_day` while
 preserving custom overrides unless `--force-preset` is given. `loop <full|no-triage> [--set step=value]` sets the
-owner's loop (`loop` key, checked by `stackconfig.loop_steps`). `enroll-agent`, `unenroll-agent`, `enroll-project` and
+owner's loop (`loop` key, checked by `stackconfig.loop_steps`). With `--project <folder>` it holds for that project only. `settings
+[name=value]... [--project <folder>]` lists or changes the switches in `stackconfig.SETTINGS`: checks, queue order and priority, and the house rules, whose
+text is in `OPTIONAL.md`. A project's value wins over the machine's (`settings`, `projects` keys). `install.py` writes the house rules that are on for the machine into the
+instruction files; the session hook adds or lifts those that differ in a project, so tools without that hook only follow the machine's. `enroll-agent`, `unenroll-agent`, `enroll-project` and
 `unenroll-project` validate changes and write only on `--apply` under `<config>.lock`, backing up the
 old file and writing a digest-checked rollback record beside the event log (`onboard rollback <record>` spares edits
 made since apply). Default `autonomy` (`""`), `resources` (`{}`) and `loop` (`{}`) are omitted on write for older-release

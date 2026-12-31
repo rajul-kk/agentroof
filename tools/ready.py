@@ -145,6 +145,37 @@ def gaps(folder, kind):
     return [{"id": check.__name__, "what": what, "ask": ask} for kinds, check, ask in CHECKS if kind in kinds and (what := check(p))]
 
 
+CODE = r"\.(py|[jt]sx?|mjs|cjs|go|rs|rb|java|kt|cs|php|sh|ps1|sql|ya?ml|toml|env[\w.]*|tf|ini|cfg|json)$|(^|/)(Dockerfile|Makefile|\.env[\w.]*)$"
+TIES = {    # what two parts can share without importing each other: how code names it
+    "setting": re.compile(r"(?:environ(?:\.get)?[\[(]\s*|getenv\(\s*|env::var\(\s*|ENV\[\s*)[\"']([A-Z][A-Z0-9_]{2,})|process\.env\.([A-Z][A-Z0-9_]{2,})|import\.meta\.env\.([A-Z][A-Z0-9_]{2,})|\$\{([A-Z][A-Z0-9_]{2,})"),
+    "config key": re.compile(r"\b(?:config|cfg|conf|settings|options)(?:\.get\(\s*|\[\s*)[\"']([\w.-]{3,})[\"']", re.IGNORECASE),
+    "database table": re.compile(r"\b(?:CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|INSERT\s+INTO|DELETE\s+FROM|SELECT\b[^;\"'\n]*?\bFROM|JOIN|ALTER\s+TABLE)\s+[\"'`\[]?([A-Za-z_][\w.]{2,})|__tablename__\s*=\s*[\"'](\w+)|\bUPDATE\s+[\"'`\[]?([A-Za-z_]\w{2,})[\"'`\]]?\s+SET\b"),
+    "data file": re.compile(r"[\"']([\w./\\-]*\w\.(?:db|sqlite3?|csv|tsv|parquet|jsonl?|npz|npy|pkl|h5|lock|ya?ml|toml))[\"']"),
+    "port": re.compile(r"(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d{2,5})|\bport\s*[=:]\s*[\"']?(\d{4,5})\b", re.IGNORECASE),
+    "address": re.compile(r"[\"'](/api/[\w/-]{2,})")}
+COMMON = {"package.json", "tsconfig.json", "pyproject.toml", "path", "home", "user", "node_env", "ci"}
+
+
+def names(p, files):
+    """{(kind, name): first file:line} for what these files share by name rather than by import."""
+    out = {}
+    for f in files:
+        if re.search(CODE, f, re.IGNORECASE) and not re.search(r"(^|/)tests?/|(^|[/_.-])(test|spec|conftest)[_.-]", f):
+            for n, ln in enumerate(p.text(f).splitlines(), 1):
+                for kind, rx in TIES.items():
+                    for m in rx.finditer(ln):
+                        name = next(g for g in m.groups() if g)
+                        name = Path(name.replace("\\", "/")).name if kind == "data file" else name
+                        if name.lower() not in COMMON:
+                            out.setdefault((kind, name), f"{f}:{n}")
+    return out
+
+
+def shared(a, b, say):
+    """One line per kind of thing both sides name, with where each does."""
+    return [some([f"{name} ({a[kind, name]} and {b[kind, name]})" for k, name in sorted(a.keys() & b.keys()) if k == kind], say.format(kind=kind)) for kind in TIES]
+
+
 def split(folder, sub):
     p, sub = Project(folder), Path(sub).as_posix().strip("/")
     inside = [f for f in p.files if f.startswith(sub + "/")]
@@ -156,7 +187,8 @@ def split(folder, sub):
         names = {Path(f).stem for f in used if Path(f).suffix in (".py", ".js", ".ts", ".jsx", ".tsx", ".go", ".rs")} - {"__init__", "index", "main", "conftest"}
         rx = re.compile(rf"\b(import|from|require|use|include)\b.*\b({'|'.join(map(re.escape, sorted(names)))})\b") if names else None
         return [f for f in users if rx and Path(f).suffix in (".py", ".js", ".ts", ".jsx", ".tsx", ".go", ".rs") and any(rx.search(ln) for ln in p.text(f).splitlines())]
-    return [some(ties(inside, outside), f"{sub} seems to use the rest, in"), some(ties(outside, inside), f"The rest seems to use {sub}, in")], (
+    return [some(ties(inside, outside), f"{sub} seems to use the rest, in"), some(ties(outside, inside), f"The rest seems to use {sub}, in"),
+            *shared(names(p, inside), names(p, outside), "Both sides use the same {kind}")], (
         f"Make {sub} a project of its own. First list what it shares with the rest: imports, data files, settings, secrets, CI steps and deployment. "
         "Show me the plan and wait for my yes. Keep its git history (git subtree split), give it its own readme, licence, tests and CI, leave no copy behind, "
         "and finish only when both projects pass their tests from a clean clone.")
@@ -168,7 +200,8 @@ def merge(folder, other):
 
     def terms(p):
         return next((" ".join(p.text(f).split()[:3]) for f in p.has(r"^(licen[cs]e|copying)(\.\w+)?$")), "none")
-    return [some(same, "Both have"), None if terms(a) == terms(b) else f"Licences differ: {terms(a)} and {terms(b)}"], (
+    return [some(same, "Both have"), None if terms(a) == terms(b) else f"Licences differ: {terms(a)} and {terms(b)}",
+            *shared(names(a, a.files), names(b, b.files), "Both use the same {kind}, maybe for different things")], (
         f"Bring {b.root.as_posix()} into {a.root.as_posix()} as a folder of its own. First compare their dependencies, settings, licences, names and CI. "
         "Show me the plan and wait for my yes. Keep both git histories (git subtree add), move one thing at a time with the tests passing after each, "
         "and join duplicate code only once a test covers it. Don't delete the old project.")
@@ -184,7 +217,7 @@ def main(argv=None):
         return 1 if found else 0
     if len(argv) == 2 and argv[0] in ("split", "merge"):
         facts, brief = {"split": split, "merge": merge}[argv[0]](".", argv[1])
-        print("\n".join([f for f in facts if f] or ["Found no ties by name; there may still be others."]) + f"\n\nAsk an agent:\n{brief}")
+        print("\n".join([f for f in facts if f] or ["Found nothing in common by name; there may still be ties."]) + f"\n\nAsk an agent:\n{brief}")
         return 0
     raise SystemExit(__doc__)
 

@@ -2,12 +2,22 @@
 
 ## 0.3.0
 
+- **Your rules stay yours:** how agents write code, comments, task names and commits is now up to you, and off until you choose it. They were on for
+  everybody before.
+- **`agentroof settings`:** switches for the checks, the queue and those house rules, for every project or one. Also on the dashboard.
+- **Queue:** short jobs may pass long ones for a while (`queue_order`), projects can have a priority, and a job that can't fit no longer holds up those that can.
+- **A second agent in the same folder** gets a worktree of its own, so neither counts the other's changes.
+- **Servers:** one whose port is taken is started with `rooms` instead.
+- `ready split` and `ready merge` also find shared settings, tables, data files, ports and addresses.
+- A shell command blocked for its backslashes is saved, ready to run.
+- **Only the tool:** `agentroof setup --tools-only` adds nothing to your agents.
 - **New name:** the project is now `agentroof`. The `devloop` command and "use devloop" still work, and the old address forwards.
 - **Checks per task:** `agentroof verify <task> <command>`: the command must pass before the task counts as done.
 - **Heavy commands** go to the job queue when memory is short or jobs are waiting.
 - **Lessons per project,** in categories, with a common list and imports from similar projects. A lesson can check itself through a pattern,
   block a task, or be asked about when a large change is finished.
-- **Lessons name code:** a new one must show the call, setting, command or file it is about. The page shows which share of review findings was a known mistake.
+- **Lessons show code:** a new one needs the line that went wrong and the line to write instead. After a large change, the agent names the line it
+  wrote that follows each lesson, and another agent checks those answers. The page shows which share of review findings was a known mistake.
 - Fix buttons on the Code tab name the files and ask for the counts before and after.
 - **`rooms`:** each folder and worktree gets its own ports, names, temp and cache folder.
 - **`ready`:** what a product or research project lacks before others can use it, and what a split or a merge would touch.

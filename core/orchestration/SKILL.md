@@ -109,8 +109,8 @@ Ask: <review: findings that would make a run, verdict or written claim wrong, ma
 evidence | triage: label each finding blocker/should/nit with evidence and the smallest fix | work: what to write,
 where, and how it will be checked>.
 Hard limits: read-only unless the paths above say "edit"; edit only the named paths; no git (no commit, push, stage)
-and no commit queue; no containers, VMs or remote compute unless allowed here; never print secrets or tokens; no AI
-or assistant attribution in any file; never run pause, away, tick or services start against the live config (a
+and no commit queue; no containers, VMs or remote compute unless allowed here; never print secrets or tokens;
+<the owner's house rules that are on>; never run pause, away, tick or services start against the live config (a
 scratch DEVSTACK_CONFIG and EVENTLOG if anything runs); <LOCAL's project-specific limits>.
 Reply with: a table (id, file:line, finding, evidence, severity, smallest fix), then anything you could not check.
 Finally run: <the line handoffs send printed>

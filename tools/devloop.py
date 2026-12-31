@@ -10,6 +10,7 @@ CLI: python devloop.py status [--tasks <tasks.json>] [--json]
                      | quality REPO REF PROFILE OUTPUT  (advisory comparison of trusted pytest snapshots: evidence-ext)
                      | hypothesis <new|brief|attack|round|answer|rule|revise|drop|status|check> ...  (devloop-research)
                      | goal "Goal: <what>. Done when: <how we will know>. Limits: <what it may not do or use>"   (in the project's folder)
+                     | settings [name=value]... [--project <folder>] [--apply]   (what the owner switched, for every project or one)
                      | <taskgraph verb> [args]   (plan, next, claim, done, ...; on the tasks.json above the cwd)
                      | <tool> [args]             (tools: agents, handoffs, services, install, skills, sessions, events, learn, slots, queue,
                                                   launch, receipts, brief, lessons, rooms, ready, onboard, detect, dashboard, mcp, safemerge, worktrees, tidy)
@@ -29,7 +30,7 @@ TOOLS = {name: name for name in ("bench", "flags", "agents", "handoffs", "servic
 EXT_TOOLS = ("inbox", "ps", "usage", "releases")  # the orchestration-ext extension; releases is machine-wide
 TOOLS.update(skills="skillcheck", sessions="resume", events="eventlog", queue="dispatch", mcp="mcp_server")
 TASK_VERBS = {"next", "blocked", "check", "claims", "plan", "claim", "renew", "release", "done", "drop", "start",
-              "ambitions", "ambition", "retire", "serve", "goals", "add", "share", "send", "land", "approve", "met", "link", "verify"}
+              "ambitions", "ambition", "retire", "serve", "goals", "add", "share", "send", "land", "approve", "met", "link", "verify", "checked"}
 
 
 def main(argv):
@@ -72,6 +73,8 @@ def main(argv):
         importlib.import_module("lessons").main([cmd, *args])
     elif cmd == "detect":
         return importlib.import_module("onboard").main(["detect", *args])
+    elif cmd == "settings":
+        return importlib.import_module("onboard").main([cmd, *args])
     elif cmd in TOOLS:
         mod = importlib.import_module(TOOLS[cmd])
         return mod.main() if cmd == "skills" else mod.main(args)

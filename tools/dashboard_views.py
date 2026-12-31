@@ -114,7 +114,7 @@ def project_view(path, now=None):
                                   **{k: doc["ambitions"][aid].get(k) for k in ("done_when", "limits", "under")},
                                   "yes": tasks.get(f"{aid}-ok", {}).get("note"), "evidence": tasks.get(f"{aid}-check", {}).get("note")}
                             for aid, a in ambitions.view(doc).items()}
-        out["problems"] = taskgraph.problems(doc)
+        out["problems"] = taskgraph.problems(doc, path / "tasks.json")
         out["stuck"] = taskgraph.waves(tasks)[1]
         out["upkeep"] = upkeep(path, doc, now)
     except Exception as exc:  # noqa: BLE001
@@ -297,6 +297,15 @@ def commits(root, tid, limit=20):
     except (OSError, subprocess.SubprocessError):
         return []
     return found[:limit]
+
+
+def settings_form():
+    """What the settings box offers: each setting's words and values, the machine's choices and each project's own."""
+    cfg = stackconfig.load()
+    values = {k: v for k, (v, _) in stackconfig.SETTINGS.items()}
+    own = {k: {n: v for n, v in p.items() if n in values} for k, p in cfg["projects"].items()}
+    return {"words": {k: what for k, (_, what) in stackconfig.SETTINGS.items()}, "values": values, "machine_only": stackconfig.MACHINE_ONLY,
+            "defaults": {k: v[0] for k, v in values.items()}, "machine": {k: v for k, v in cfg["settings"].items() if k in values}, "projects": own}
 
 
 def loop_form():

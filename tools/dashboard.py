@@ -50,23 +50,23 @@ def set_quiet(on):
         flags.clear("quiet")
 
 
-def set_loop(body):
-    """Preview a loop change or, given back the `diff` it showed, write it; LookupError if the config changed since."""
+def change(body, keys, patch):
+    """Preview a change to the config's `keys` or, given back the `diff` it showed, write it; LookupError if the config changed since."""
     sets = body.get("set")
     if not isinstance(sets, list) or not all(isinstance(s, str) for s in sets):
         raise ValueError("send `set` as a list of step=value strings")
     path = stackconfig.config_path()
     raw = onboard.read_raw_config(path)
-    new = onboard.loop_patch(raw, body.get("preset"), sets)
-    # The rest of the config can hold secrets, so the diff covers only the loop.
-    old, now = (json.dumps({"loop": c.get("loop", {})}, indent=2).splitlines() for c in (raw, new))
+    new = patch(raw, sets)
+    # The rest of the config can hold secrets, so the diff covers only these keys.
+    old, now = (json.dumps({k: c.get(k, {}) for k in keys}, indent=2).splitlines() for c in (raw, new))
     diff = "\n".join(list(difflib.unified_diff(old, now, n=99, lineterm=""))[3:])
     out = {"diff": diff, "warnings": onboard.release_warning(raw, new, stackconfig.load(path)), "applied": False}
     if "diff" in body:
         if not diff or body["diff"] != diff:
             raise LookupError("the config changed since this preview; preview it again")
         rec = onboard.apply_config(path, new, expect=raw)
-        eventlog.emit("owner", "loop", loop=stackconfig.loop_describe(new), source="dashboard", record=rec.as_posix())
+        eventlog.emit("owner", keys[0], change=diff, source="dashboard", record=rec.as_posix())
         out["applied"] = True
     return out
 
@@ -143,7 +143,7 @@ def make_handler(state, token=None):
         def do_POST(self):
             self.server.idle_checks = 0
             path, host = urllib.parse.urlsplit(self.path).path, self.headers.get("Host", "")
-            if path not in ("/api/answer", "/api/quiet", "/api/loop"):
+            if path not in ("/api/answer", "/api/quiet", "/api/loop", "/api/settings"):
                 return self._deny()
             # Any web page can POST to 127.0.0.1; only this server's own page sends its origin and token.
             if (urllib.parse.urlsplit("//" + host).hostname not in HOSTS or self.headers.get("Origin") != f"http://{host}"
@@ -160,7 +160,12 @@ def make_handler(state, token=None):
                 if path == "/api/answer":
                     return self._json(200, state.answer(body.get("project"), body.get("question"), body.get("answer")))
                 if path == "/api/loop":
-                    return self._json(200, set_loop(body))
+                    return self._json(200, change(body, ["loop"], lambda raw, sets: onboard.loop_patch(raw, body.get("preset"), sets)))
+                if path == "/api/settings":
+                    where = body.get("project") or None
+                    if where not in (None, *(p["path"] for p in state.snapshot()["projects"])):
+                        raise ValueError("no such project on this page")
+                    return self._json(200, change(body, ["settings", "projects"], lambda raw, sets: onboard.settings_patch(raw, sets, where)))
                 set_quiet(body.get("on") is True)
                 return self._json(200, {"quiet": body.get("on") is True})
             except LookupError as exc:
