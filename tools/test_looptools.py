@@ -1679,6 +1679,37 @@ def test_launch_runs_under_a_slot_and_records_its_peak(launcher, capsys):
     assert launch.size("alloc", "light", "9") == (9.0, "") and launch.size("new", "medium", "auto")[0] == 3.0
 
 
+def test_every_event_of_a_job_names_the_one_task_its_session_holds(launcher, tmp_path, monkeypatch, capsys):
+    launch, d = launcher
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "aa69a346-2024-40c8")
+    graph, soon = "D:/p/tasks.json", (datetime.now().astimezone() + timedelta(hours=1)).isoformat()
+    argv = [str(d), "j", "light", "0.5", "5", "1", "j.log", sys.executable, "-c", "pass"]
+
+    def claim(tid, event="claimed", agent="claude:aa69a346", until=soon):
+        eventlog.emit("taskgraph", event, task=tid, agent=agent, tasks=graph, until=until)
+    claim("other", agent="claude:bbbbbbbb")
+    claim("old", until="2026-01-01T00:00:00+00:00")
+    assert eventlog.held_task() == {}
+    claim("fit-curve")
+    assert launch.main(["--fg", *argv]) == 0
+    run = capsys.readouterr().out.split()[0]
+    mine = [e for e in eventlog.tail(0) if e.get("run") == run]
+    assert [e["event"] for e in mine] == ["queued", "started", "end"]
+    assert {(e["task"], e["tasks"]) for e in mine} == {("fit-curve", graph)}
+    sent = []
+    monkeypatch.setattr(launch.proc, "spawn", sent.append)
+    launch.main(argv)
+    worker = launch.parse(sent[0][2:])
+    assert (worker.task, worker.tasks, worker.cmd) == ("fit-curve", graph, argv[7:])
+    eventlog.main(["emit", "g3", "done"])
+    assert eventlog.tail(1)[0]["task"] == "fit-curve"
+    claim("second")
+    assert eventlog.held_task() == {}                       # two held: a guess could credit the wrong one
+    claim("second", event="released")
+    claim("fit-curve", agent="claude:bbbbbbbb")             # taken over
+    assert eventlog.held_task() == {}
+
+
 def test_launch_refuses_a_run_whose_files_changed_while_it_queued(launcher, capsys):
     launch, d = launcher
     (d / "stage.py").write_text("v = 1\n", encoding="utf-8")
