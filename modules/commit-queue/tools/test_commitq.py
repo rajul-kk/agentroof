@@ -74,7 +74,7 @@ def test_commits_are_25_to_50_minutes_apart_and_pushed_every_1_to_4(folder):
     assert fake.commits == [f"c{i}" for i in range(10)]
     gaps = [b - a for a, b in zip([0] + fake.pushes, fake.pushes)]
     assert fake.pushes[-1] == 10 and all(1 <= g <= 2 for g in gaps)
-    st = json.loads((folder / "state.json").read_text())
+    st = json.loads((folder / "state.json").read_text(encoding="utf-8"))
     assert st["unpushed"] == 0 and not st["push_pending"]
     ts = fake.times
     assert all(timedelta(minutes=25) <= b - a <= timedelta(minutes=50) for a, b in zip(ts, ts[1:]))
@@ -88,16 +88,16 @@ def test_nothing_happens_in_quiet_hours(folder):
 
 def test_failed_push_is_retried_and_nothing_is_lost(folder):
     fake, task = Fake(push_ok=False), timer.CommitTask(folder)
-    plan = json.loads((folder / "plan.json").read_text()); plan["commits"] = plan["commits"][:1]
+    plan = json.loads((folder / "plan.json").read_text(encoding="utf-8")); plan["commits"] = plan["commits"][:1]
     (folder / "plan.json").write_text(json.dumps(plan))
     t = datetime(2026, 11, 12, 10)
     t = task.run(t, commit=fake.commit, push=fake.push)          # commit c0, push fails
-    assert fake.commits == ["c0"] and json.loads((folder / "state.json").read_text())["unpushed"] == 1
+    assert fake.commits == ["c0"] and json.loads((folder / "state.json").read_text(encoding="utf-8"))["unpushed"] == 1
     t = task.run(t, commit=fake.commit, push=fake.push)          # retried
     assert len(fake.pushes) == 2
     fake.push_ok = True
     task.run(t, commit=fake.commit, push=fake.push)
-    st = json.loads((folder / "state.json").read_text())
+    st = json.loads((folder / "state.json").read_text(encoding="utf-8"))
     assert st["unpushed"] == 0 and fake.commits == ["c0"]
 
 
@@ -123,7 +123,7 @@ def test_watch_fires_once_when_its_check_passes(tmp_path, monkeypatch):
     assert w.run(t) == t + timedelta(seconds=30)
     flag.write_text("")
     assert w.run(t) is None
-    assert "started" in json.loads((tmp_path / "watches.json").read_text())[0]
+    assert "started" in json.loads((tmp_path / "watches.json").read_text(encoding="utf-8"))[0]
     assert [x for x in timer.load_watches() if "started" not in x] == []
     import time
     for _ in range(50):
@@ -134,7 +134,7 @@ def test_watch_fires_once_when_its_check_passes(tmp_path, monkeypatch):
 
 
 def test_push_gap_h_pushes_on_a_2_to_6_hour_clock_outside_quiet_hours(folder):
-    plan = json.loads((folder / "plan.json").read_text())
+    plan = json.loads((folder / "plan.json").read_text(encoding="utf-8"))
     plan["push_gap_h"] = [2, 6]
     plan["commits"] = [{"msg": f"c{i}", "paths": []} for i in range(40)]
     (folder / "plan.json").write_text(json.dumps(plan))
@@ -158,7 +158,7 @@ def test_push_gap_h_pushes_on_a_2_to_6_hour_clock_outside_quiet_hours(folder):
     for a, b in zip(pushed_at, pushed_at[1:]):        # 2-6 h apart, or pushed when quiet hours end
         assert b - a >= timedelta(hours=2)
         assert b - a <= timedelta(hours=6) or b.hour == 9
-    st = json.loads((folder / "state.json").read_text())
+    st = json.loads((folder / "state.json").read_text(encoding="utf-8"))
     assert st["unpushed"] == 0 and not st["push_pending"]
 
 
@@ -171,7 +171,7 @@ def test_without_push_gap_h_a_plan_keeps_count_based_pushes(folder):
 
 
 def clock_plan(folder, n=6, **state):
-    plan = json.loads((folder / "plan.json").read_text())
+    plan = json.loads((folder / "plan.json").read_text(encoding="utf-8"))
     plan["push_gap_h"] = [2, 6]
     plan["commits"] = [{"msg": f"c{i}", "paths": []} for i in range(n)]
     (folder / "plan.json").write_text(json.dumps(plan))
@@ -192,12 +192,12 @@ def test_clock_failed_push_retries_at_commit_pace_and_keeps_every_commit(folder)
         t = nxt
     assert len(fake.commits) == 6 and tries
     assert all(b - a >= timedelta(minutes=25) for a, b in zip(tries, tries[1:]))   # not every minute
-    st = json.loads((folder / "state.json").read_text())
+    st = json.loads((folder / "state.json").read_text(encoding="utf-8"))
     assert st["unpushed"] == 6 and st["push_pending"]
     fake.push_ok = True
     while st["unpushed"]:
         t = task.run(t, commit=fake.commit, push=fake.push)
-        st = json.loads((folder / "state.json").read_text())
+        st = json.loads((folder / "state.json").read_text(encoding="utf-8"))
     assert fake.pushes[-1] == 6
 
 
@@ -206,7 +206,7 @@ def test_clock_start_pushes_commits_left_unpushed_at_once(folder):
     fake, task = Fake(), timer.CommitTask(folder)
     task.run(datetime(2026, 11, 12, 10), commit=fake.commit, push=fake.push)
     assert fake.pushes == [0] and fake.commits == []
-    st = json.loads((folder / "state.json").read_text())
+    st = json.loads((folder / "state.json").read_text(encoding="utf-8"))
     assert st["unpushed"] == 0 and datetime.fromisoformat(st["push_due"]) >= datetime(2026, 11, 12, 12)
 
 
@@ -214,7 +214,7 @@ def test_count_mode_drops_a_stale_clock(folder):
     (folder / "state.json").write_text(json.dumps({"next": 0, "push_due": "2026-01-01T00:00:00"}))
     fake = Fake()
     timer.CommitTask(folder).run(datetime(2026, 11, 12, 10), commit=fake.commit, push=fake.push)
-    assert "push_due" not in json.loads((folder / "state.json").read_text())
+    assert "push_due" not in json.loads((folder / "state.json").read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("bad", [4, [2], [6, 2], [0, 3], ["2", "6"]])
@@ -225,7 +225,7 @@ def test_push_gap_h_must_be_two_ascending_positive_numbers(bad):
 
 
 def test_push_every_sets_how_many_commits_each_push_carries(folder):
-    plan = json.loads((folder / "plan.json").read_text())
+    plan = json.loads((folder / "plan.json").read_text(encoding="utf-8"))
     plan.update(gap_min=[30, 50], push_every=[3, 4], commits=[{"msg": f"c{i}", "paths": []} for i in range(20)])
     (folder / "plan.json").write_text(json.dumps(plan))
     random.seed(2)
