@@ -77,8 +77,7 @@ def send(hid, agent, kind="review", task=None, due_min=45, note="", now=None, gr
             raise SystemExit(f"handoff {hid} already used; use a new id")
         h["attempt"] = uuid.uuid4().hex
         if stackconfig.ext_on(Path(graph).parent if graph else None):
-            import usage
-            usage.add(agent, 1, hid, now, attempt=h["attempt"])
+            stackconfig.extension("request_sent")(agent, 1, hid, now, attempt=h["attempt"])
         doc[hid] = h
     _write(add)
     eventlog.emit(f"handoff-{hid}", "sent", agent=agent, kind=kind, task=task, tasks=h["graph"])

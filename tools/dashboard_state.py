@@ -126,9 +126,8 @@ class State:
             return self._slow[1]
 
     def inbox(self, graphs):
-        if stackconfig.ext_tools() and stackconfig.CFG["orchestration"]:
-            import inbox as ext_inbox
-            return ext_inbox.structured(graphs=graphs)
+        if stackconfig.CFG["orchestration"] and (ext_inbox := stackconfig.extension("inbox")):
+            return ext_inbox(graphs=graphs)
         _, buckets, _ = loop.core_inbox_items(graphs)
         extra = loop.core_blockers(graphs)
         return {"decisions": buckets["decisions"], "blockers": buckets["blockers"] + extra["blockers"], "budgets": [],
@@ -136,9 +135,8 @@ class State:
 
     def ps(self, graphs=None):
         now = datetime.now()
-        if stackconfig.ext_tools() and stackconfig.CFG["orchestration"]:
-            import ps as ext_ps
-            return [dict(zip(("kind", "id", "project", "state", "detail"), r)) for r in ext_ps.rows(now, graphs)]
+        if stackconfig.CFG["orchestration"] and (work := stackconfig.extension("work")):
+            return [dict(zip(("kind", "id", "project", "state", "detail"), r)) for r in work(now, graphs)]
         return core_ps_rows(now)
 
     def snapshot(self, refresh=False):

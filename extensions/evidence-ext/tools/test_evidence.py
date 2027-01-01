@@ -21,7 +21,7 @@ import taskgraph as tg
 @pytest.fixture(autouse=True)
 def _ext_on(tmp_path, monkeypatch):
     monkeypatch.setitem(stackconfig.CFG, 'skills_dir', str(HERE.parents[2]))
-    monkeypatch.setitem(stackconfig.CFG, 'modules', [stackconfig.EVIDENCE])
+    monkeypatch.setitem(stackconfig.CFG, 'modules', ["evidence-ext"])
     monkeypatch.setattr(eventlog, 'LOG', tmp_path / 'events.jsonl')
 
 
