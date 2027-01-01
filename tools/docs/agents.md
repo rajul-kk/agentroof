@@ -58,7 +58,7 @@ command is run to completion, with `every_min` as its time limit. Output goes to
 log. For example:
 
     "services": {
-      "commit-timer": {"start": ["pythonw", "timer.py"], "cwd": "~/.commit_schedule",
+      "commit-timer": {"start": ["pythonw", "<skills>/modules/commit-queue/tools/commitq.py", "run"], "cwd": "~/.commit_schedule",
                        "lock": "timer.lock", "marker": "TIMER_RUNNING"},
       "resume": {"start": ["pythonw", "<tools>/resume.py", "run"], "every_min": 15}}
 

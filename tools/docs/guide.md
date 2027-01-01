@@ -135,7 +135,7 @@ Turn add-ons on or off with `python tools/install.py --modules <comma-list|all|n
 | Module | What it adds | Notes |
 |---|---|---|
 | `jobs` | Shared RAM slots, a heavy-job lock, detached launches with pinned input hashes and measured peak memory (`jobq.py`, `slots.py`, `launch.py`) | Helpful on laptops or shared machines running parallel jobs. |
-| `commit-queue` | Integrates with an external paced commit/push scheduler; git hooks refuse accidental hand commits/pushes in queued repos (`gitguard.py`) | Only needed if you run a commit scheduler. |
+| `commit-queue` | A queue of commits that a timer makes and pushes at a human pace (`commitq.py`); git hooks refuse accidental hand commits/pushes in queued repos (`gitguard.py`) | Only needed if you run a commit scheduler. |
 | `orchestration-ext` | Opt-in per project via `"orchestration"` in `~/.devstack.json`: unified owner inbox (`devloop.py inbox --grouped`), optional notifications with quiet hours, usage budgets, cross-project `ps`, delegated "away" decisions, and staged tool releases with rollback (`releases.py`) | Nothing turns on for a project until you list its absolute folder in `"orchestration"`. |
 | `devloop-research` | A review loop for research: each hypothesis is written down first, attacked by an agent that did not propose it, and answered with evidence, until it survives, is narrowed or is dropped (`devloop.py hypothesis`) | "Survived" means no attack tried broke it, not that it is true. |
 | `evidence-ext` | Tasks that can only be marked done with pinned proof (`acceptance` in `tasks.json`), and `devloop.py quality`, which runs the same tests on a commit and on your working tree and compares them | While it is off, a task that asks for proof can't be marked done. |
@@ -234,7 +234,7 @@ These guards catch honest mistakes, not deliberate bypasses.
 
 ## Not included
 
-- **External commit/push schedulers** (`queue.py`, `timer.py`, `push_schedule.py`) — skip `commit-queue`, or point it at your own scheduler.
+- **A commit timer** (`commitq.py`) — skip `commit-queue`, or point it at your own scheduler.
 - **`untangle-codebase`** ([caldoai/skills](https://github.com/caldoai/skills), MIT) — install separately or swap in your own cleanup skill.
 - **The `ponytail` minimalism rules** ([DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail), MIT) — install separately as a plugin or point `LOCAL.md` at its `SKILL.md`.
 - **Personal memory/decision history** — only the generic starter set in `lints/` is shipped.

@@ -12,6 +12,7 @@ from pathlib import Path
 from stackconfig import CFG
 
 MARK = "devstack gitguard"
+COMMITQ = (Path(CFG["skills_dir"]) / "modules" / "commit-queue" / "tools" / "commitq.py").as_posix()
 
 
 def agent_marker(env, markers=None):
@@ -64,7 +65,7 @@ def decide(hook, env, repo, sched, refs=(), markers=None, branches=None, ancesto
                 root, *(norm(p.resolve()) for p in Path(sched).iterdir() if p.is_dir())):
             return True, "the commit queue's commit"   # the queue's or a folder pacer's own index
         return False, (f"agent shell ({who}): commits here go through the commit queue: "
-                       f"python {Path(sched) / 'queue.py'} <folder> \"<msg>\" <paths...>")
+                       f"python {COMMITQ} add <folder> \"<msg>\" <paths...>")
     if hook == "pre-push":
         sched_pairs = scheduled_branches(repo, branches)
         pairs = {tuple(p) for p in (plan_for(repo, sched) or {}).get("push", [])} | sched_pairs
@@ -73,7 +74,7 @@ def decide(hook, env, repo, sched, refs=(), markers=None, branches=None, ancesto
             if len(parts) < 4:
                 continue
             local, remote = (r.removeprefix("refs/heads/") for r in (parts[0], parts[2]))
-            # push_schedule pushes a chunk as `<sha>:refs/heads/<remote>`: allowed when the sha is on the local branch
+            # a push scheduler pushes a chunk as `<sha>:refs/heads/<remote>`: allowed when the sha is on the local branch
             by_sha = any(r == remote and ancestor(repo, parts[1], lb) for lb, r in sched_pairs)
             if (local, remote) not in pairs and not by_sha:
                 return False, (f"agent shell ({who}): push of {local} -> {remote} is not in this repo's queue plan "

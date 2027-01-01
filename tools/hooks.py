@@ -13,7 +13,7 @@ from stackconfig import CFG
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from gitguard import norm, plans  # noqa: E402
+from gitguard import COMMITQ, norm, plans  # noqa: E402
 SCHED = Path(CFG["commit_schedule"])
 MEMORY_DIRS = (Path(CFG["memory_dir"]).name, r"\memory" + "\\", "/memory/")
 NUDGES = Path(CFG["events_log"]).parent / "stop-nudges.json"
@@ -133,14 +133,14 @@ def bash_guard(event, repos=None):
                      "Write the text with the Write/Edit tool and run the file instead."))
     if CFG["block_hand_pushes"] and HAND_PUSH.search(cmd):
         return deny("Blocked by the push hook: pushes and remotes are the schedulers' job, never by hand (the "
-                    "commit-queue skill). Queue the commit with queue.py instead.")
+                    "commit-queue skill). Queue the commit with commitq.py add instead.")
     if SKIP_HOOKS.search(cmd) or COMMIT_N.search(re.sub(QUOTED + '|"(?s:.*)', "x", cmd)):    # an unclosed quote runs to the end
         return deny("Blocked by the hooks guard: --no-verify (-n) and core.hooksPath skip the git hooks (gitguard.py). "
-                    "Queue the commit with queue.py instead.")
+                    "Queue the commit with commitq.py add instead.")
     repo = queued_repo_commit(cmd, event.get("cwd"), scheduled_repos() if repos is None else repos)
     if repo:
         return deny(f"Blocked by the commit-queue hook: {repo} is committed and pushed only through "
-                    f"{SCHED / 'queue.py'}, which the timer paces. Queue the commit instead.")
+                    f"{COMMITQ} add, which the timer paces. Queue the commit instead.")
     return no_room(cmd, event.get("cwd")) or no_port(cmd, event.get("cwd"))
 
 
