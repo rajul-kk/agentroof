@@ -2284,8 +2284,8 @@ def test_a_task_the_owner_put_off_leaves_the_queue_until_its_date_or_a_new_quest
     import taskgraph as tg
     p = tmp_path / "tasks.json"
     tg.add(p, "pick-pass-mark", "agree the pass mark for the run")
-    tg.edit_doc(p, questions.ask, "pick-pass-mark", "allow", "Accept the pass mark of 75%?", "", "yes: three papers use it")
-    assert loop.tasks_section(p)["student"] == ["pick-pass-mark: (allow) Accept the pass mark of 75%?"]
+    tg.edit_doc(p, questions.ask, "pick-pass-mark", "approve", "Accept the pass mark of 75%?", "", "yes: three papers use it")
+    assert loop.tasks_section(p)["student"] == ["pick-pass-mark: (approve) Accept the pass mark of 75%?"]
     tg.edit_doc(p, questions.later, "pick-pass-mark", "wait for Feb 2999-02-01")
     t = tg.load(p)["pick-pass-mark"]
     assert t["later"] == {"why": "wait for Feb", "until": "2999-02-01"} and tg.ready(tg.load(p)) == []
@@ -2299,7 +2299,7 @@ def test_a_task_the_owner_put_off_leaves_the_queue_until_its_date_or_a_new_quest
     for bad in ("", "2999-02-01"):
         with pytest.raises(SystemExit, match="owner's words"):
             tg.edit_doc(p, questions.later, "pick-pass-mark", bad)
-    tg.edit_doc(p, questions.ask, "pick-pass-mark", "allow", "Accept the pass mark of 70%?", "", "yes: three papers use it")
+    tg.edit_doc(p, questions.ask, "pick-pass-mark", "approve", "Accept the pass mark of 70%?", "", "yes: three papers use it")
     assert tg.ready(tg.load(p)) == ["pick-pass-mark"]
 
 
