@@ -19,11 +19,6 @@ SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", ".pytest_cache", ".
 PLUGIN = "devloop@agentroof"
 
 
-def is_staged(tools_dir):
-    p = Path(tools_dir)
-    return p.name == "bin" and (p.parent / "current.json").exists()
-
-
 def _probe_hooks_mode(acct):
     f = Path(acct) / "settings.json"
     if not f.is_file():
@@ -121,7 +116,6 @@ def detect(cfg=None, cfg_path=None, cwd=None, roots=(), max_depth=2, include_pro
         "available_modules": avail_mods,
         "orchestration": [Path(p).resolve().as_posix() for p in cfg.get("orchestration", [])],
         "ext_installed": stackconfig.EXT in cfg.get("modules", []) and (root / "extensions" / stackconfig.EXT / "tools").is_dir(),
-        "is_staged_release": is_staged(cfg["tools_dir"]),
     }
     try:
         total, free = slots.memory_gb()

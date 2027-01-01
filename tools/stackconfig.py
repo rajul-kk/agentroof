@@ -79,9 +79,7 @@ def load(path=None):
     path = Path(path) if path else config_path()
     cfg = dict(DEFAULTS)
     here = Path(__file__).resolve().parent
-    if here.parent.name == "versions" and (here / "tested.json").is_file():
-        cfg["tools_dir"] = str(here.parent.parent / "bin")
-    elif (here.parent / "core").is_dir():    # a clone or plugin copy of the stack, wherever it sits
+    if (here.parent / "core").is_dir():    # a clone or plugin copy of the stack, wherever it sits
         cfg["skills_dir"] = str(here.parent)
     if path.exists():
         mine = json.loads(path.read_text(encoding="utf-8"))
