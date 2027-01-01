@@ -29,7 +29,7 @@ TOOLS = {name: name for name in ("bench", "flags", "agents", "handoffs", "servic
                                  "receipts", "brief", "onboard", "dashboard", "safemerge", "worktrees", "tidy", "lessons", "rooms", "ready")}
 TOOLS.update(skills="skillcheck", sessions="resume", events="eventlog", queue="slots", mcp="mcp_server")
 TASK_VERBS = {"next", "blocked", "check", "claims", "plan", "claim", "renew", "release", "done", "drop", "start",
-              "ambitions", "ambition", "retire", "serve", "goals", "add", "share", "send", "land", "approve", "met", "link", "verify", "checked", "ask", "decide", "later", "after", "number"}
+              "ambitions", "ambition", "retire", "serve", "goals", "add", "share", "send", "land", "approve", "met", "link", "verify", "checked", "ask", "decide", "later", "after", "number", "note", "page"}
 
 
 def main(argv):
