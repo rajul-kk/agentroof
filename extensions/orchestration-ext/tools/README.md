@@ -1,6 +1,6 @@
 # Orchestration extension tools
 
-On only where the machine installed `orchestration-ext` and the project is listed in `orchestration` in `~/.devstack.json` (`releases.py` needs only the install). Each imports the core tools from `../../../tools`.
+On only where the machine installed `orchestration-ext` and the project is listed in `orchestration` in `~/.devstack.json`. Each imports the core tools from `../../../tools`.
 
 ## ps.py
 
@@ -53,29 +53,3 @@ items that arrive meanwhile are marked delivered, so clearing it sends no backlo
 ids until a successful source read no longer shows them. A damaged cache may repeat alerts. WARN and OVER are
 distinct; a change in usage within a level is not another alert. Items that clear during quiet hours need no delivery. A failed command leaves new items pending;
 look for an `inbox error` event. A crash after delivery but before saving can repeat a digest.
-
-## releases.py
-
-Use a dedicated writable root outside the checkout and state directories. From the **source checkout**, with a
-medium slot for `stage`, run (replace ROOT with an absolute path):
-
-    python tools/devloop.py releases ROOT stage v1
-    python tools/devloop.py releases ROOT activate v1
-    python tools/devloop.py releases ROOT status
-    python ROOT/bin/devloop.py inbox --json
-
-Stage copies the tools' Python, shell and PowerShell files, runs `test_looptools.py` with temporary config and
-logs (pytest and Git required, ten-minute timeout), and publishes a new version only after success. Never reuse a
-version name. `activate` checks the target and any outgoing version against their tested hashes and imports their
-config and entry modules with the current settings. This checks config loading, not the semantics of every setting.
-Keep config keys and state formats compatible until rollback is no longer needed. `release.lock` serializes writers.
-`current.json` switches by atomic replacement. The stable launchers in `ROOT/bin` select one directory under
-`ROOT/versions` per invocation. Retain it while a process may still import its files. Incompatible launcher changes
-require a separate root. Skills, config, logs, queues and ledgers stay outside the versions.
-
-Opt in once with the owner's approval: point `tools_dir` at `ROOT/bin`, preview `python ROOT/bin/install.py`,
-then follow the installation procedure. Use `ROOT/bin/devloop.py tick` for the scheduler and stable paths for
-service commands too. A switch does not rewrite existing scheduler entries or restart processes. For the next
-version repeat stage and activate with `v2`. `python tools/devloop.py releases ROOT rollback` swaps back to the
-previous version after validating that target; it does not require a healthy outgoing version. Run recovery from
-the checkout. A first activation has no rollback target. See [the control-flow audit](architecture.md).
