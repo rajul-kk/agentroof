@@ -61,7 +61,8 @@ def save(path, tasks, ambitions=None, work=None):
         doc["ambitions"] = ambitions
     text, shared = json.dumps(doc, indent=1), doc.get("hub")
     hub.push(path, shared, text, write_atomic, work) if shared else write_atomic(path, text)
-    planpage.refresh(path, doc)
+    with suppress(OSError):    # the plan is saved; a page held open elsewhere is rewritten next time
+        planpage.refresh(path, doc)
 
 
 def name_problem(tid, task):
