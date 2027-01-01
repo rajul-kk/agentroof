@@ -680,7 +680,7 @@ def test_bash_guard(cmd, cwd, blocked, monkeypatch):
     else:
         reason = out["hookSpecificOutput"]["permissionDecisionReason"]
         assert out["hookSpecificOutput"]["permissionDecision"] == "deny" and (
-            "L15" in reason if blocked == "L15" else "queue.py" in reason)
+            "L15" in reason if blocked == "L15" else "commitq.py" in reason)
 
 
 def test_scheduled_repos_read_from_the_queue(tmp_path):
@@ -1176,7 +1176,7 @@ def test_hand_pushes_allowed_unless_configured(monkeypatch):
     monkeypatch.setitem(hooks.CFG, "block_hand_pushes", False)
     assert hooks.bash_guard({"tool_input": {"command": "git push origin main"}, "cwd": "D:/Work/unqueued"}, repos=[]) is None
     out = hooks.bash_guard({"tool_input": {"command": "git push"}, "cwd": "D:/Work/RepoB"}, repos=["d:/work/repob"])
-    assert "queue.py" in out["hookSpecificOutput"]["permissionDecisionReason"]   # a queued repo stays guarded
+    assert "commitq.py" in out["hookSpecificOutput"]["permissionDecisionReason"]   # a queued repo stays guarded
 
 
 def test_break_stale_keeps_fresh_locks_and_breaks_old_ones(tmp_path):
