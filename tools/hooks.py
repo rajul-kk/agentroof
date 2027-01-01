@@ -149,10 +149,9 @@ def no_room(cmd, cwd=None):
     import heavy
     if "jobs" not in CFG["modules"] or not heavy.is_heavy(cmd) or not stackconfig.setting("queue", cwd):
         return None
-    import dispatch
     import slots
     jobq = f'"{Path(sys.executable).as_posix()}" "{(HERE / "jobq.py").as_posix()}"'
-    why = heavy.advice(cmd, slots.memory_gb()[1], len(dispatch.waiting(slots.ROOT)), jobq)
+    why = heavy.advice(cmd, slots.memory_gb()[1], len(slots.waiting(slots.ROOT)), jobq)
     return deny(why) if why else None
 
 
