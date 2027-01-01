@@ -5,7 +5,7 @@ CLI: python devloop.py status [--tasks <tasks.json>] [--json]
                      | away [--here | --scope project:<absolute-folder>] [--for 3d] [reason] | back [--scope ...]   (orchestration-ext)
                      | flags list | set <name> ... | clear <name> ...   (flags.py)
                      | tick                      (start dead daemons, run due periodic services: services.py)
-                     | inbox [--grouped] [--json] | ps [--json] | usage ... | releases ...   (orchestration-ext extension: its SKILL.md)
+                     | inbox [--grouped] [--json] | ps [--json] | usage ...   (orchestration-ext extension: its SKILL.md)
                      | bench <name> [--against REF]  (is the working tree faster than a commit, with nothing worse: bench.py)
                      | quality REPO REF PROFILE OUTPUT  (advisory comparison of trusted pytest snapshots: evidence-ext)
                      | hypothesis <new|brief|attack|round|answer|rule|revise|drop|status|check> ...  (devloop-research)
@@ -74,7 +74,7 @@ def extension_command(cmd, args):
         raise SystemExit(__doc__)
     if not stackconfig.ext_tools(name):
         raise SystemExit(f"{cmd} is in the {name} extension, not installed here (install.py --modules)")
-    if cmd not in has["machine_wide"] and not stackconfig.CFG["orchestration"]:
+    if has.get("per_project") and not stackconfig.CFG["orchestration"]:
         raise SystemExit(f'{cmd}: no project is listed in "orchestration" in ~/.devstack.json')
     return importlib.import_module(has["commands"][cmd]).main(args)
 

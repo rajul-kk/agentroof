@@ -1,13 +1,10 @@
 {
+  "per_project": true,
   "commands": {
     "inbox": "inbox",
     "ps": "ps",
-    "usage": "usage",
-    "releases": "releases"
+    "usage": "usage"
   },
-  "machine_wide": [
-    "releases"
-  ],
   "calls": {
     "inbox": "inbox:structured",
     "work": "ps:rows",
