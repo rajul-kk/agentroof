@@ -79,7 +79,7 @@ Paste this into your agent:
 | Checks | `second_look=off`: no second agent for the lessons |
 | Whose jobs go first | `priority=high --project .` |
 | The queue's order | `queue_order=mixed`, `arrival` or `shortest` |
-| House rules, all off at first | `no_ai_credit=on`, `small_code=on`, `short_comments=on` |
+| House rules, all off at first | `no_ai_credit=on`, `small_code=on`, `short_comments=on`, `reviewed_commits=on` |
 
 Not up for change: one holder per task, no deleting unsaved work, a preview before setup, and no agent approving its own goal.
 
