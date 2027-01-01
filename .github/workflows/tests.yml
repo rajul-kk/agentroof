@@ -17,6 +17,8 @@ jobs:
       - run: python -m pytest -q tools
       - run: python -m pytest -q extensions/evidence-ext/tools
       - run: python -m pytest -q extensions/devloop-research/tools
+      - run: python -m pytest -q extensions/orchestration-ext/tools
+      - run: python -m pytest -q modules/commit-queue/tools
   standalone:
     strategy:
       fail-fast: false
