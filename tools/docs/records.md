@@ -14,7 +14,7 @@ and prints them. A target is a job name (its last event is `end`, `run-end`, `re
 minute, killed or lost to a restart, `wait` itself logs `end rc=lost`) or `task:<id>` (a task-graph
 task marked done or dropped, in any graph). `--since <local ISO time>` ignores earlier events, for a job name reused across
 launches. Run it as a background command and Claude Code wakes the session when it exits. `launch.py` and
-`with_slot.sh` log `end rc=<code>` themselves, so a slot job needs no one watching.
+`with_slot.sh`, which calls it, log `end rc=<code>` themselves, so a slot job needs no one watching.
 
 ## learn.py
 
@@ -26,7 +26,7 @@ One JSON line per record in `learn_log` (default `~/.devstack/learning.jsonl`; n
 | decision | `decide`, or `finding` naming an existing lint | the incident, `lint` (new), `widened`, `missed` (an existing lint should have caught it: a repeat) or `none` with why; a lint id must exist |
 | hit | `hooks.py` when bash-guard denies an L15 heredoc or comment-check flags L145 or an `autolint.py` lint | lint, where |
 | false | `false <Lnn> "<why>"`, when an automatic check flagged correct work | lint, why |
-| timing | `slots.py release` after a run that exited 0 (`with_slot.sh` passes the exit code), or `holders` dropping a job past twice its estimate | job, class, expected and actual minutes |
+| timing | `slots.py release` after a run that exited 0 (`launch.py` passes the exit code), or `holders` dropping a job past twice its estimate | job, class, expected and actual minutes |
 | peak | `launch.py` after every run, failed ones included | job, peak GB, exit code |
 
 `report` (and the status line) gives open incidents and the oldest age, repeats per lint in 30 days (an incident counts once per lint), hook hits in 30

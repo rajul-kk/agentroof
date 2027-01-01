@@ -15,7 +15,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import dispatch  # noqa: E402
 import eventlog  # noqa: E402
 import learn  # noqa: E402
 import proc  # noqa: E402
@@ -31,7 +30,7 @@ def parse(argv):
     ap = argparse.ArgumentParser(prog="launch.py", description=__doc__.splitlines()[0])
     ap.add_argument("--pin", action="append", default=[], help="a file the run reads that cmd doesn't name (repeat)")
     ap.add_argument("--fg", action="store_true", help="run in this process instead of detaching")
-    ap.add_argument("--priority", choices=tuple(dispatch.HEAD_START_MIN), help="over the project's setting")
+    ap.add_argument("--priority", choices=tuple(slots.HEAD_START_MIN), help="over the project's setting")
     ap.add_argument("--task", help="the task this job is for (default: the one task the session holds)")
     ap.add_argument("--tasks", help=argparse.SUPPRESS)
     ap.add_argument("--run", help=argparse.SUPPRESS)
@@ -132,14 +131,14 @@ def work(a, run, pinned):
             eventlog.emit(a.job, "outlived", run=run, rc=str(rc), left=left, **linked(a))
         late["left"] = left
     try:
-        tid, why = dispatch.request(a.job, a.cls, a.gb, a.expected_min, os.getpid(), root=slots.ROOT, mem=slots.memory_gb,
+        tid, why = slots.request(a.job, a.cls, a.gb, a.expected_min, os.getpid(), root=slots.ROOT, mem=slots.memory_gb,
                                     tid=run, priority=a.priority)
         if not tid:
             return end("no-slot", f"no slot: {why}")
-        sid = dispatch.wait(tid, float(a.wait_min), root=slots.ROOT, mem=slots.memory_gb, withdraw=False)
+        sid = slots.wait(tid, float(a.wait_min), root=slots.ROOT, mem=slots.memory_gb, withdraw=False)
         if not sid and not flag.exists():  # keep its place in line and say so, rather than requeue at the back
             eventlog.emit(a.job, "waiting", run=run, ticket=tid, minutes=a.wait_min, **linked(a))
-            sid = dispatch.wait(tid, max(WAIT_CAP_MIN - float(a.wait_min), 0), root=slots.ROOT, mem=slots.memory_gb)
+            sid = slots.wait(tid, max(WAIT_CAP_MIN - float(a.wait_min), 0), root=slots.ROOT, mem=slots.memory_gb)
         if not sid and flag.exists():
             return end("cancelled", "cancelled while it waited")
         if not sid:

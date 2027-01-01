@@ -11,7 +11,6 @@ import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import dispatch  # noqa: E402
 import eventlog  # noqa: E402
 import launch  # noqa: E402
 import proc  # noqa: E402
@@ -27,7 +26,7 @@ def parse(argv):
     r.add_argument("--wait", action="store_true", help="stay until it ends, print the end of its output, return its result")
     r.add_argument("--gb", type=float, help="memory it needs (default: its measured peak, or 3 before the first run)")
     r.add_argument("--min", type=float, default=30, help="minutes you expect it to take (default 30)")
-    r.add_argument("--priority", choices=tuple(dispatch.HEAD_START_MIN), help="an hour's head start, or an hour back (default: the project's setting)")
+    r.add_argument("--priority", choices=tuple(slots.HEAD_START_MIN), help="an hour's head start, or an hour back (default: the project's setting)")
     r.add_argument("--name", help="its peak memory is remembered under this name (default: folder and command)")
     r.add_argument("--task", help="the task it is for (default: the one task the session holds)")
     r.add_argument("--pin", action="append", default=[], help="don't start if this file changes while waiting (repeat)")
@@ -67,7 +66,7 @@ def status():
     print(f"{free:.1f} of {total:.1f} GB memory free")
     for h in slots.holders(slots.ROOT, prune=False):
         print(f"  running  {h['id']}  {h['ram_gb']:4.1f} GB  {h['job']}  since {h['start']}{slots.holder_label(h)}")
-    for t in dispatch.waiting(slots.ROOT):
+    for t in slots.waiting(slots.ROOT):
         print(f"  waiting  {t['id']}  {t['ram_gb']:4.1f} GB  {t['job']}")
     return 0
 
@@ -96,7 +95,7 @@ def cancel(run_id):
     flag = launch.cancel_flag(run_id)
     flag.parent.mkdir(parents=True, exist_ok=True)
     flag.touch()
-    dispatch.withdraw(run_id, slots.ROOT)
+    slots.withdraw(run_id, slots.ROOT)
     done = eventlog.wait([f"run:{run_id}"], CANCEL_WAIT_MIN, poll_s=1).get(f"run:{run_id}")
     flag.unlink(missing_ok=True)
     if not done:

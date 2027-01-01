@@ -10,7 +10,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))  # the core tools
 
 import agents
-import dispatch
 import flags
 import handoffs
 import resume
@@ -79,7 +78,7 @@ def rows(now=None, graphs=None):
                            f"{h['cls']} slot {h['id']}, {h['ram_gb']:g} GB, since {h['start']}, expected {h['expected_min']:g} min")
                           for h in slots.holders(slots.ROOT, prune=False)]),
         ("queue", lambda: [("queued", t["job"], "", "waiting", f"{t['cls']} {t['ram_gb']:g} GB")
-                           for t in dispatch.waiting(slots.ROOT)]),
+                           for t in slots.waiting(slots.ROOT)]),
         ("services", lambda: [("service", n, "", s, "") for n, s in sorted(services.view(now).items())]),
     ]
     out = []

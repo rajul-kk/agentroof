@@ -134,7 +134,7 @@ Turn add-ons on or off with `python tools/install.py --modules <comma-list|all|n
 
 | Module | What it adds | Notes |
 |---|---|---|
-| `jobs` | Shared RAM slots, a heavy-job lock, detached launches with pinned input hashes and measured peak memory (`slots.py`, `dispatch.py`, `launch.py`) | Helpful on laptops or shared machines running parallel jobs. |
+| `jobs` | Shared RAM slots, a heavy-job lock, detached launches with pinned input hashes and measured peak memory (`jobq.py`, `slots.py`, `launch.py`) | Helpful on laptops or shared machines running parallel jobs. |
 | `commit-queue` | Integrates with an external paced commit/push scheduler; git hooks refuse accidental hand commits/pushes in queued repos (`gitguard.py`) | Only needed if you run a commit scheduler. |
 | `orchestration-ext` | Opt-in per project via `"orchestration"` in `~/.devstack.json`: unified owner inbox (`devloop.py inbox --grouped`), optional notifications with quiet hours, usage budgets, cross-project `ps`, delegated "away" decisions, and staged tool releases with rollback (`releases.py`) | Nothing turns on for a project until you list its absolute folder in `"orchestration"`. |
 | `devloop-research` | A review loop for research: each hypothesis is written down first, attacked by an agent that did not propose it, and answered with evidence, until it survives, is narrowed or is dropped (`devloop.py hypothesis`) | "Survived" means no attack tried broke it, not that it is true. |

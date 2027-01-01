@@ -14,10 +14,10 @@ A live or inaccessible PID stays reserved even when overdue. Status views mark s
 Optional config `resources` (`{os_reserve_gb, margin_gb, medium_min_free_gb, limits: {light, medium, heavy}}`) overrides defaults;
 `SLOTS_*` environment variables take precedence over `resources`, and `slots.py status` notes active env overrides.
 
-## dispatch.py
+### The line in front of the slots
 
 Without a queue, slots go to whoever asks first at that moment, so a heavy job that keeps retrying can lose to a
-stream of light ones. `dispatch.py` puts a queue in front: `request <job> <class> <GB> <min> <pid>` files a ticket
+stream of light ones. `slots.py` keeps a queue in front: `request <job> <class> <GB> <min> <pid>` files a ticket
 (`queue/<id>.json` in the slots folder) and prints its id; `wait <ticket> [--timeout-min N]` (default 60) blocks
 until the ticket gets a slot and prints the slot id, which is released with `slots.py release` as before. Each
 waiter's poll (every 30 s) runs the same decision under one lock, so no separate process is needed: tickets are
@@ -35,8 +35,8 @@ missing heavy owner record. Holder and owner records are written atomically;
 a job that could never fit (more than RAM minus `os_reserve_gb`, default 4 GB, or an unknown class) is refused at `request`. Each grant
 logs a `granted` event. `status` and `loop.py status` list the waiting tickets in order (`loop.py` with minutes waited). `slots.py acquire` with a
 pid joins the queue: its first call files a ticket for that job and pid, and each call runs a pass and returns the
-slot once the ticket is granted (otherwise `queued: <position> of <n>`), so a caller polling it, like
-`with_slot.sh`, takes its turn; when the caller exits, its ticket is dropped (and `status` stops listing it at
+slot once the ticket is granted (otherwise `queued: <position> of <n>`), so a caller polling it
+takes its turn; when the caller exits, its ticket is dropped (and `status` stops listing it at
 once). Without a pid it is refused while tickets wait. Requests in the same clock tick keep their arrival order.
 
 **Whose turn it is** is the machine's `queue_order` setting (`agentroof settings queue_order=...`):
@@ -54,7 +54,7 @@ lets one holder in at a time, in no set order. Which task an agent takes next is
 ## launch.py
 
 `launch.py [--pin FILE]... [--fg] <dir> <job> <class> <GB|auto> <expected_min> <wait_min> <log> <cmd...>` takes the
-same arguments as `with_slot.sh`. It prints a run id, logs a `queued` event with it, and starts a detached worker
+arguments above. It prints a run id, logs a `queued` event with it, and starts a detached worker
 that outlives the shell and the agent's tool call (`--fg` runs it in place). The worker files a queue ticket, waits
 up to `wait_min` for its slot, runs the command in `<dir>` with its output in `<log>` (relative to `<dir>`), then
 appends `rc=<code>`, releases the slot and logs `end` with `rc`, `run`, `out` and `peak_gb`. Every outcome ends

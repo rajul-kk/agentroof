@@ -4,7 +4,6 @@ from datetime import datetime, timedelta
 from itertools import product
 from pathlib import Path
 
-import dispatch
 import flags
 import handoffs
 import pytest
@@ -18,7 +17,7 @@ def test_queue_grant_whose_ticket_write_fails_is_not_granted_twice(tmp_path, mon
     def memory():
         return 15.7, 12.0
 
-    ticket, _ = dispatch.request("job", "light", 0.5, 30, os.getpid(), root=tmp_path, mem=memory)
+    ticket, _ = slots.request("job", "light", 0.5, 30, os.getpid(), root=tmp_path, mem=memory)
     write = Path.write_text
 
     def disk_full(path, text, **kwargs):
@@ -31,8 +30,8 @@ def test_queue_grant_whose_ticket_write_fails_is_not_granted_twice(tmp_path, mon
     with monkeypatch.context() as fault:
         fault.setattr(Path, "write_text", disk_full)
         with pytest.raises(OSError, match="disk full"):
-            dispatch.tick(tmp_path, memory)
-    grants = dispatch.tick(tmp_path, memory)
+            slots.tick(tmp_path, memory)
+    grants = slots.tick(tmp_path, memory)
     assert len(grants) == 1
     assert [(ticket, holder["id"]) for holder in slots.holders(tmp_path)] == grants
 

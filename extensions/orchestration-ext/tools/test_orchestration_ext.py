@@ -80,7 +80,7 @@ def test_ps_joins_sessions_agents_handoffs_jobs_and_services_without_writing(gra
     stale.write_text(json.dumps({"id": "s1", "job": "j", "cls": "medium", "ram_gb": 2, "expected_min": 1,
                                  "pid": None, "start": "2026-01-01T00:00:00"}), encoding="utf-8")
     monkeypatch.setattr(services, "view", lambda now=None: 1 / 0)
-    monkeypatch.setattr(ps.dispatch, "waiting", lambda root: [{"job": "next", "cls": "light", "ram_gb": 1.0}])
+    monkeypatch.setattr(ps.slots, "waiting", lambda root: [{"job": "next", "cls": "light", "ram_gb": 1.0}])
     rows = {(r[0], r[1]): r for r in ps.rows()}
     assert rows["queued", "next"][3:] == ("waiting", "light 1 GB")
     assert rows["session", "opus:abcd1234"][2:] == ("proj", "running", "holds a; waits on a-review")

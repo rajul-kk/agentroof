@@ -9,7 +9,6 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-import dispatch
 import pytest
 import resumestate
 import slots
@@ -84,12 +83,12 @@ def test_claim_transitions_match_the_spec_for_every_two_step_script(tmp_path, mo
 
 def test_queue_timeout_racing_a_grant_keeps_the_grant_or_leaves_no_holder(tmp_path, monkeypatch):
     me, high, low = os.getpid(), (lambda: (15.7, 12.0)), (lambda: (15.7, 1.0))
-    granted = dispatch.request("g", "light", 0.5, 30, me, root=tmp_path, mem=high)[0]
-    dispatch.tick(tmp_path, high)
-    assert dispatch.wait(granted, timeout_min=0, root=tmp_path, mem=low)        # granted before the timeout read
-    refused = dispatch.request("r", "light", 0.5, 30, me, root=tmp_path, mem=high)[0]
-    assert dispatch.wait(refused, timeout_min=0, root=tmp_path, mem=low) is None
-    assert [h["job"] for h in slots.holders(tmp_path)] == ["g"] and dispatch.waiting(tmp_path) == []
+    granted = slots.request("g", "light", 0.5, 30, me, root=tmp_path, mem=high)[0]
+    slots.tick(tmp_path, high)
+    assert slots.wait(granted, timeout_min=0, root=tmp_path, mem=low)        # granted before the timeout read
+    refused = slots.request("r", "light", 0.5, 30, me, root=tmp_path, mem=high)[0]
+    assert slots.wait(refused, timeout_min=0, root=tmp_path, mem=low) is None
+    assert [h["job"] for h in slots.holders(tmp_path)] == ["g"] and slots.waiting(tmp_path) == []
 
 
 def test_a_slow_holder_keeps_the_lock_and_a_killed_one_frees_it_leaving_the_graph_whole(tmp_path):

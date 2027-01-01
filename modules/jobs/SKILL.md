@@ -23,16 +23,15 @@ LOCAL holds the machine's size, the detached-launch command, the job tables and 
 - **Unknown peak:** `launch.py` measures each run's peak over its whole process tree and sizes the next run of the
   same job from it (pass `auto` for the GB). For a first run of a big job, run a small slice first and scale its
   measured peak to full size with a superlinear margin. Container jobs: measure with `docker stats`.
-- **Slots:** `python <tools>/slots.py status|acquire <job> <cls> <GB> <min> [pid]|release <id>` (stale when the pid
-  is gone or past twice its time).
+- **The way in** is `python <tools>/jobq.py run [--wait] <command...>`: it picks the class, the memory and the log, and names your
+  task. `jobq.py status` shows what runs and waits. Use `launch.py` (below) to set those yourself, never `slots.py acquire` by hand.
 - **Detached launch** (an agent's clean-up can kill its own shells, and their watchdogs with them):
   `python <tools>/launch.py [--task <id>] [--pin <file>]... <dir> <job> <cls> <GB|auto> <min> <wait_min> <log> <cmd...>`. It prints
   a run id and detaches itself; `--task` shows the owner which task the run is for; the worker waits for the slot, logs, writes `rc=`, releases and logs `end` with the
   run id and peak. `--pin` each file the run reads that the command line doesn't name (a module the script
   imports): a run whose pinned files change while it queues does not start (`rc=changed`), so edit freely and
   relaunch. Stop your own run with `python <tools>/jobq.py cancel <run id>`; a slot-held job started another way, from
-  its leaf up. Then check the slot table. (`with_slot.sh` is the older
-  launcher, with the same arguments and no run id.)
+  its leaf up. Then check the slot table.
 - **Sweeps resume by finished case:** a long sweep saves each case as it finishes and skips finished ones on a restart, through `<tools>/sweep.py` (`case_key`, `code_hash`, `finished`, `save`; tools README). Changing the code reruns every case. A registered run never resumes silently: keep the partial file as an interrupted record and restart, unless the owner says to resume.
 - **After:** shut down the VM or container runtime when nothing needs it.
 - **Scheduler watches** that start heavy work on their own need the owner's explicit yes.

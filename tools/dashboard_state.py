@@ -8,7 +8,6 @@ from pathlib import Path
 
 import cost
 import detection
-import dispatch
 import eventlog
 import flags
 import graphview
@@ -146,7 +145,7 @@ class State:
         slow = self.slow(refresh)
         errors, now = dict(slow["errors"]), datetime.now()
         idle = {s["sid8"]: s["idle_min"] for s in slow["sessions"]}
-        jobs = _guarded(errors, "jobs", lambda: queued_jobs(self.events(), slots.holders(slots.ROOT, prune=False), dispatch.waiting(slots.ROOT)), [])
+        jobs = _guarded(errors, "jobs", lambda: queued_jobs(self.events(), slots.holders(slots.ROOT, prune=False), slots.waiting(slots.ROOT)), [])
         projects = [{**project_view(p, jobs=jobs, idle=idle), "costs": slow["costs"].get(p, {}), "code": self._code.get(p), "disk_gb": self._disk.get(p, (0, None))[1]} for p in slow["project_paths"]]
         graphs = [g for p in projects if (g := Path(p["path"]) / "tasks.json").is_file()]
         ratios = {c: m for c, (_, m) in (slow["learning"] or {}).get("timing", {}).items()}

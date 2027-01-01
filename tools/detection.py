@@ -7,7 +7,6 @@ from datetime import datetime
 from pathlib import Path
 
 import agents
-import dispatch
 import proc
 import resume
 import skillcheck
@@ -143,7 +142,7 @@ def detect(cfg=None, cfg_path=None, cwd=None, roots=(), max_depth=2, include_pro
         errors["disks"] = f"{type(exc).__name__}: {exc}"
     try:
         active_slots = len(slots.holders(slots.ROOT, prune=False))
-        queued_jobs = len(dispatch.waiting(slots.ROOT))
+        queued_jobs = len(slots.waiting(slots.ROOT))
     except Exception as exc:  # noqa: BLE001
         active_slots, queued_jobs = 0, 0
         errors["slots"] = f"{type(exc).__name__}: {exc}"

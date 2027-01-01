@@ -14,4 +14,4 @@ jobq = "jobq:main"
 
 [tool.setuptools]
 package-dir = { "" = "../../tools" }
-py-modules = ["jobq", "launch", "dispatch", "slots", "proc", "eventlog", "resumestate", "learn", "stackconfig", "stalelock"]
+py-modules = ["jobq", "launch", "slots", "proc", "eventlog", "resumestate", "learn", "stackconfig", "stalelock"]

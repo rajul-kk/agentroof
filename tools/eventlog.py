@@ -127,7 +127,7 @@ def wait(targets, timeout_min=720, poll_s=30, log=None, since=None):
 
 
 def has_worker(run):
-    """Whether a live process holds this run's place in the queue or its slot (one file each, by dispatch.py and slots.py)."""
+    """Whether a live process holds this run's place in the queue or its slot (one file each, by slots.py)."""
     for kind in ("queue", "slots"):
         f = Path(os.environ.get("SLOTS_DIR", CFG["slots_dir"]), kind, f"{run}.json")
         try:

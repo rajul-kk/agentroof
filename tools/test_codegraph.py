@@ -15,8 +15,8 @@ def test_script_scan_is_root_invariant():
     flat = codegraph.scan(tools)
     assert not nested["errors"] and not flat["errors"]
     assert {(a.split("/", 1)[1], b.split("/", 1)[1], p, k) for a, b, p, k in nested["edges"]} == set(flat["edges"])
-    assert ("slots.py", "dispatch.py", "deferred", "bare") in flat["edges"]
-    assert ("dispatch.py", "slots.py", "eager", "bare") in flat["edges"]
+    assert ("slots.py", "learn.py", "deferred", "bare") in flat["edges"]
+    assert ("launch.py", "slots.py", "eager", "bare") in flat["edges"]
 
 
 def test_roots_packages_and_partial_scans(tmp_path):
