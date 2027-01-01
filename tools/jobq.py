@@ -29,7 +29,7 @@ def parse(argv):
     r.add_argument("--min", type=float, default=30, help="minutes you expect it to take (default 30)")
     r.add_argument("--priority", choices=tuple(dispatch.HEAD_START_MIN), help="an hour's head start, or an hour back (default: the project's setting)")
     r.add_argument("--name", help="its peak memory is remembered under this name (default: folder and command)")
-    r.add_argument("--task", help="the task it is for, shown beside it on the dashboard")
+    r.add_argument("--task", help="the task it is for (default: the one task the session holds)")
     r.add_argument("--pin", action="append", default=[], help="don't start if this file changes while waiting (repeat)")
     r.add_argument("cmd", nargs=argparse.REMAINDER, help="the program and its arguments")
     sub.add_parser("status", help="what runs and what waits")

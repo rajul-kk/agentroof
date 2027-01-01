@@ -43,7 +43,7 @@ def record(step, repo, paths, skip=None, log=None, why=None):
     extra = {"skip": skip} if skip else {"why": why} if why else {}
     if step == "untangle" and not skip:
         extra["graph"] = graph(repo)
-    return eventlog.emit("receipt", step, log=log or LOG, repo=repo, blobs=blobs, **extra)
+    return eventlog.emit("receipt", step, log=log or LOG, repo=repo, blobs=blobs, **eventlog.held_task(), **extra)
 
 
 def missing(repo, blobs, log=None, now=None):
