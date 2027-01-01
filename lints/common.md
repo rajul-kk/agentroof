@@ -40,7 +40,7 @@
 - **L74 Handle expected exceptional states at their source.** Give every caller the same explicit outcome for a known condition without swallowing unexpected errors. Example: return a distinct no-match result from the lookup helper but propagate storage failures.
 - **L89 Normalize both sides of a join.** Use one canonicalizer and check for collisions because spelling differences can lose matches or conflate records. Example: test real escaped and unescaped keys from both producers and reject ambiguous mappings.
 - **L155 Break timestamp ties in arrival order.** Assign a sequence under the queue lock because clock resolution can make simultaneous requests sort arbitrarily. Example: freeze the clock in a test and verify the first ticket stays first.
-  Enforced by `dispatch.request` in `dispatch.py` (`test_queue_grants_in_request_order`).
+  Enforced by `slots.request` in `slots.py` (`test_queue_grants_in_request_order`).
 - **L162 Validate configuration at every level.** Check containers, keys, item types and ranges before use so nested mistakes fail with a useful location. Example: reject a Boolean in a list of positive numeric limits and name its index.
 - **L176 Recheck decisions under the write lock.** Reread the relevant record and clock after waiting, then save related updates before releasing the lock so another writer cannot invalidate the decision. Example: cancel a pending expiry if the lease was renewed in the meantime.
 - **L178 Recompute verdicts from the underlying evidence.** Verify expected coverage and derive the decision independently so missing outputs or an incorrect summary cannot pass. Example: reject a stated pass when a required control failed in the raw results.
@@ -60,7 +60,7 @@
 - **L11 Set limits from measured peaks.** Measure the whole job at representative load and record the source and margin because one worker's peak can understate concurrent demand. Example: size a reservation from the combined memory of a worker pool during a pilot.
 - **L137 Check the limit the worker will actually receive.** Compare projected peak use with effective runtime and scheduler limits because host capacity may not be available to the job. Example: refuse a batch whose estimated memory exceeds its container allowance.
 - **L154 Account for unconsumed grants and preserve queue order.** Deduct reservations not yet reflected in free capacity and hold later requests in a blocked class so racing workers cannot overbook or jump the queue. Example: defer a second request while the first worker is still allocating its memory.
-  Enforced by `slots.py acquire` and `dispatch.py tick` (`test_queue_counts_new_grants_across_waiters`, `test_queue_keeps_order_within_a_full_class`).
+  Enforced by `acquire` and `tick` in `slots.py` (`test_queue_counts_new_grants_across_waiters`, `test_queue_keeps_order_within_a_full_class`).
 
 ## speed
 
@@ -84,7 +84,7 @@
 - **L15 Keep escape-sensitive text out of nested shell input.** Write the intended bytes directly when a shell or launcher could reinterpret escapes in a here-document. Example: save a regular expression in a fixture instead of embedding it in a shell-generated script.
   Enforced by `hooks.py bash-guard` for recognized here-document escape sequences.
 - **L19 Use the process ID the lock checker can see.** Register the owner in the checker's process namespace or a live reservation can look abandoned. Example: translate a sandbox process ID to its host ID before registering with a host supervisor.
-  Enforced by `with_slot.sh` for shell-to-host ID translation; check manual `slots.py acquire` calls separately.
+  Enforced by `launch.py`, which reads its own process ID; check manual `slots.py acquire` calls separately.
 - **L31 Specify the encoding for text I/O.** Open text streams with an explicit encoding and close them reliably because system defaults and resource limits differ. Example: use `read_text(encoding='utf-8')` for a UTF-8 manifest.
 - **L36 Coordinate through one stable lock path.** Use the same lock across processes for the entire read, check and update; per-process temporary roots allow concurrent writers. Example: lock a shared registry before checking for and appending a new key.
 - **L39 Publish only after all writes succeed.** Wait for the complete batch and check each result so a consumer cannot snapshot stale or mixed versions. Example: enqueue a bundle only after both its data and manifest have been saved successfully.
@@ -100,11 +100,11 @@
 - **L185 An installer converges to the chosen state, and its undo spares what the user changed since.** Remove what is no longer chosen, matched exactly to what the tool made; record a digest of each file written and keep, with a note, any file changed since. Example: dropping an add-on removes its link, while rollback leaves a config file the user filled in.
 - **L41 Stop when resource admission fails.** Check the grant before starting work so an unavailable lock, slot or quota cannot be bypassed. Example: exit without launching a worker when the scheduler returns no reservation ID.
 - **L64 Bound retries and clean up on exhaustion.** Retry transient failures within an attempt or time budget, then withdraw pending claims and report a distinct failure so work cannot hang or strand tickets. Example: poll again after a busy lock but cancel the ticket at the deadline.
-  Enforced by `dispatch.wait` for transient lock contention (`test_wait_polls_on_through_a_busy_queue_lock`).
+  Enforced by `slots.wait` for transient lock contention (`test_wait_polls_on_through_a_busy_queue_lock`).
 - **L86 Measure failed work as well as successes.** Record cost before cleanup on every exit and distinguish warm from cold runs because success-only timings bias future estimates. Example: save elapsed time and cache state for a timed-out partition before removing scratch data.
 - **L117 Check the full checkpoint before skipping work.** Validate data and required metadata together because interruption can leave a plausible but incomplete file. Example: publish a completion marker last and verify both the data digest and metadata on resume.
 - **L139 Prepare the log before a detached launch.** Create its parent directory and check that the log opens so redirection failure cannot look like a running job. Example: abort visibly on an unwritable log destination before starting the worker.
-  Enforced by `with_slot.sh` for log directory creation; check failure reporting separately.
+  Enforced by `launch.py` for log directory creation; check failure reporting separately.
 - **L157 Verify liveness before relaunching.** Look up the original execution by its own ID because a quiet worker may still be waiting or computing. Example: skip an automatic restart when the supervisor still lists that run as active.
   Enforced by `resume.due` (`test_resume_finds_idle_sessions_skips_parked_ones_and_launches_once`).
 
