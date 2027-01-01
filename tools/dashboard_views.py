@@ -14,6 +14,7 @@ import dispatch
 import eventlog
 import handoffs
 import proc
+import questions
 import receipts
 import separation
 import services
@@ -59,11 +60,15 @@ def upkeep(path, doc, now=None):
         out += ambitions.goals_check(tasks, goals.read_text(encoding="utf-8", errors="replace"))
     for aid, a in ambitions.view(doc).items():
         if a["state"] == "needs-hash-out":
-            out.append(f"Ambition {aid} has no open tasks: break it into the next ones, or ask whether it is achieved")
+            out.append(f"Ambition {aid} has no open tasks: break it into the next ones, or close it with `met`")
         elif a["state"] == "goals-done":
-            out.append(f"Every task for ambition {aid} is done: set the next ones, or ask whether it is achieved")
+            out.append(f"Every task for ambition {aid} is done: add the next ones, or close it with `met`")
+    if named := [a for a in doc.get("ambitions", {}) if not re.fullmatch(r"(a|goal)\d+", a)]:
+        out.append(f"Ambitions without a number: {', '.join(named)}. `devloop.py number` gives them one")
     for tid, t in tasks.items():
         claim, status = taskgraph.claim_state(t, now), t.get("status", "todo")
+        if status == "todo" and taskgraph.for_owner(t) and not questions.kind(t):
+            out.append(f"{tid} waits on the owner without saying what for: `ask {tid} <kind> <question>`")
         if claim and claim[0] == "expired" and status in ("todo", "running"):
             out.append(f"{tid}: the claim by {claim[1]} ran out at {claim[2][:16]}: renew it or release it")
         elif status == "running" and not claim:
@@ -106,13 +111,14 @@ def project_view(path, now=None):
             out["tasks"][tid] = {
                 "state": state, "what": t.get("what", ""), "deps": t.get("deps", []), "uses": t.get("uses", []),
                 "serves": t.get("serves", []), "ended_by": t.get("ended_by", ""),
-                "decision": t.get("decision", ""), "later": t.get("later"), "prs": t.get("prs", []), "minutes": t.get("minutes", 0),
+                "decision": t.get("decision", ""), "ask": {**t.get("ask", {}), "kind": questions.kind(t)} if taskgraph.for_owner(t) else None,
+                "answers": t.get("answers", []), "step": t.get("step"), "later": t.get("later"), "prs": t.get("prs", []), "minutes": t.get("minutes", 0),
                 "verify": t.get("verify"), "failed_check": t.get("failed_check"), "asked": t.get("asked", {}),
                 "review": state == "running" and (t.get("step") == "check" or bool(t.get("prs")) or tid in out_for_review),
                 "claim": {"agent": claim[1], "until": claim[2], "live": live, "since": t["claim"].get("at")} if claim else None}
         out["ambitions"] = {aid: {**{k: a[k] for k in ("what", "confidence", "state", "goals")},
                                   **{k: doc["ambitions"][aid].get(k) for k in ("done_when", "limits", "under")},
-                                  "yes": tasks.get(f"{aid}-ok", {}).get("note"), "evidence": tasks.get(f"{aid}-check", {}).get("note")}
+                                  "yes": tasks.get(f"{aid}-ok", {}).get("note"), "evidence": doc["ambitions"][aid].get("evidence") or tasks.get(f"{aid}-check", {}).get("note")}
                             for aid, a in ambitions.view(doc).items()}
         out["problems"] = taskgraph.problems(doc, path / "tasks.json")
         out["stuck"] = taskgraph.waves(tasks)[1]

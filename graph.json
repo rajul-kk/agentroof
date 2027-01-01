@@ -1,7 +1,7 @@
 {
  "modules": {
   "Base": ["tools/stackconfig.py", "tools/stalelock.py", "tools/eventlog.py", "tools/resumestate.py", "tools/proc.py", "tools/heavy.py", "tools/gitguard.py"],
-  "Coordination": ["tools/taskgraph.py", "tools/ambitions.py", "tools/taskboard.py", "tools/hub.py", "tools/handoffs.py", "tools/agents.py", "tools/flags.py", "tools/brief.py", "tools/resume.py", "tools/worktrees.py", "tools/taskcheck.py"],
+  "Coordination": ["tools/taskgraph.py", "tools/ambitions.py", "tools/questions.py", "tools/taskboard.py", "tools/hub.py", "tools/handoffs.py", "tools/agents.py", "tools/flags.py", "tools/brief.py", "tools/resume.py", "tools/worktrees.py", "tools/taskcheck.py"],
   "Jobs": ["tools/slots.py", "tools/dispatch.py", "tools/launch.py", "tools/jobq.py", "tools/services.py", "tools/sweep.py"],
   "Lints": ["tools/memlint.py", "tools/lessons.py", "tools/learn.py", "tools/autolint.py", "tools/claimcheck.py", "tools/skillcheck.py"],
   "Reviews": ["tools/receipts.py", "tools/safemerge.py", "tools/bench.py"],

@@ -53,6 +53,7 @@ SETTINGS = {    # name: (the values it takes, its default first; what it does)
     "queue": ((True, False), "Send heavy commands to the queue when memory is short"),
     "rooms": ((True, False), "Stop a server that would clash with another folder's"),
     "nudges": ((True, False), "Send an agent back to work while it holds a task"),
+    "agent_ambitions": ((False, True), "Agents may add ambitions of their own"),
     "priority": (("normal", "high", "low"), "When a project's jobs get their turn in the queue"),
     "queue_order": (("mixed", "arrival", "shortest"), "How the queue orders jobs"),
     "small_code": ((False, True), "Smallest complete change, and no leftovers"),

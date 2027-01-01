@@ -8,7 +8,7 @@ The list of every tool is in [../README.md](../README.md).
 serves a single-file page bound strictly to `127.0.0.1` (other `Host` names refused, strict CSP, `nosniff`, no
 `innerHTML`, notes and trails only for listed project paths, no secret values or claim tokens). It calls
 `loop.status(..., scan=False)` so reads never write to `learning.jsonl`, and falls back to core-only inbox and `ps` views
-when `orchestration-ext` is off. Its only writes are the three `POST` routes below; each needs `Origin` equal to the page's
+when `orchestration-ext` is off. Its only writes are the `POST` routes below; each needs `Origin` equal to the page's
 own, the `X-Devloop-Token` the server put in that page (new at each start) and a JSON body, so another site's page
 cannot send one. An answer takes the project's task lock, appends a `decisions.md` row (creating the file if needed),
 then removes the matching `Owner: ` line from `handoff.md`. Agent sessions write those files without that lock, so a
@@ -26,6 +26,8 @@ adds a second row.
 | `/api/trail?project=<path>&task=<id>` | the events in the last megabyte of the event log, the `decisions.md` and `context.md` lines and the git commits that name a task |
 | `/manifest.webmanifest`, `/icon.svg` | what a browser needs to install the page as an app |
 | `POST /api/answer` `{project, question, answer}` | the new decision id; `409` once the question is gone, `503` while the task lock is held |
+| `POST /api/decide` `{project, task, answer}` | records the answer to a task that waits on the owner (`decide`; for a goal's plan `approve`, which takes only a yes); `409` once it no longer waits |
+| `POST /api/ambition` `{project, text}` | adds the text as the project's next ambition and returns its id |
 | `POST /api/quiet` `{on}` | sets or clears the `quiet` flag |
 | `POST /api/settings` `{project, set: ["name=value"]}` | the same for `settings` and `projects`; an empty `project` means every project |
 | `POST /api/loop` `{preset, set: ["step=value"]}` | the change to `loop` as a diff, writing nothing; the same body plus that `diff` writes it with `onboard.apply_config` (backup, rollback record) and logs an `owner` event with `source: dashboard`; `409` when the config no longer gives that diff |

@@ -9,7 +9,7 @@ Details: [docs/tasks.md](docs/tasks.md)
 
 | Tool | Job |
 |---|---|
-| `taskgraph.py`, `ambitions.py` | task graph: order, claims, waves; the ambitions and goals its tasks serve |
+| `taskgraph.py`, `ambitions.py`, `questions.py` | task graph: order, claims, waves; the ambitions its tasks serve; what a task asks the owner |
 | `hub.py` | the git side of a task list several computers share (used by `taskgraph.py`) |
 | `brief.py` | a read-only restart brief for one task (`devloop.py brief <tasks.json> <task>`): claim, lease, pause, evidence state, its goals.md section, decisions.md ids, the newest three context.md lines and its handoffs (each labelled current or earlier attempt by send time against the claim's start, with the recipient's end event, searched in the current and rotated event logs, shown apart from the reply and triage state); one JSON line of at most 1,024 bytes: long lines and the pause reason are cut, then the oldest list entries and the largest fields are dropped, each named under `omitted` |
 | `taskboard.py` | the task graph as one command for people and agents without the rest of devloop |

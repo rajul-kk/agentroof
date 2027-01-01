@@ -143,7 +143,7 @@ def make_handler(state, token=None):
         def do_POST(self):
             self.server.idle_checks = 0
             path, host = urllib.parse.urlsplit(self.path).path, self.headers.get("Host", "")
-            if path not in ("/api/answer", "/api/quiet", "/api/loop", "/api/settings"):
+            if path not in ("/api/answer", "/api/quiet", "/api/loop", "/api/settings", "/api/decide", "/api/ambition"):
                 return self._deny()
             # Any web page can POST to 127.0.0.1; only this server's own page sends its origin and token.
             if (urllib.parse.urlsplit("//" + host).hostname not in HOSTS or self.headers.get("Origin") != f"http://{host}"
@@ -159,6 +159,10 @@ def make_handler(state, token=None):
                     raise ValueError("send a JSON object")
                 if path == "/api/answer":
                     return self._json(200, state.answer(body.get("project"), body.get("question"), body.get("answer")))
+                if path == "/api/decide":
+                    return self._json(200, {"decision": state.decide(body.get("project"), body.get("task"), body.get("answer"))})
+                if path == "/api/ambition":
+                    return self._json(200, {"id": state.aim(body.get("project"), body.get("text"))})
                 if path == "/api/loop":
                     return self._json(200, change(body, ["loop"], lambda raw, sets: onboard.loop_patch(raw, body.get("preset"), sets)))
                 if path == "/api/settings":

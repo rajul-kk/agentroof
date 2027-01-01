@@ -4,6 +4,10 @@
 
 - **Your rules stay yours:** how agents write code, comments, task names and commits is now up to you, and off until you choose it. They were on for
   everybody before.
+- **Ambitions and tasks:** an ambition is what you want, in rough words, numbered `a1` upwards in each project. Agents write, order and close the tasks under it
+  (`add --for --after --check`, `met`). They add ambitions only when you ask, or with `agent_ambitions=on`.
+- **Questions to you are sorted:** pick one, yes or no, a cost, going public, look at a result, do it yourself, or tell the agent something. Most carry a
+  recommendation, and you answer on the page with a button or in your own words.
 - **`agentroof settings`:** switches for the checks, the queue and those house rules, for every project or one. Also on the dashboard.
 - **Queue:** short jobs may pass long ones for a while (`queue_order`), projects can have a priority, and a job that can't fit no longer holds up those that can.
 - **A second agent in the same folder** gets a worktree of its own, so neither counts the other's changes.

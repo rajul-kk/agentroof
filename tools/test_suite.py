@@ -58,7 +58,7 @@ def test_setup_previews_then_applies_and_the_command_then_runs_the_suite(tmp_pat
     assert code == 0, out
 
     code, out = devloop("goal", "Goal: say hello. Done when: hello.py prints hello.", cwd=work)
-    assert code == 0 and "use devloop, plan goal1" in out, out
+    assert code == 0 and "use devloop, plan a1" in out, out
     code, out = devloop("status", cwd=work)
     assert "tasks: graph ok" in out and "say hello" in out, out
     code, out = devloop("dashboard", "--once")

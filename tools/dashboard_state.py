@@ -3,7 +3,7 @@ import argparse
 import re
 import threading
 import time
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 
 import detection
@@ -12,6 +12,7 @@ import flags
 import graphview
 import lessons
 import loop
+import questions
 import ready
 import slots
 import stackconfig
@@ -21,7 +22,6 @@ from dashboard_views import (alerts, code_health, commits, core_ps_rows, folder_
 
 FRESH_S, STALE_S = 30, 120
 DISK_S = 3600      # measuring every project's folder reads the disk for some 15 s
-DECISIONS_HEAD = "# Decisions\n\n| id | date | who | decision | why | evidence | supersedes |\n|---|---|---|---|---|---|---|\n"
 
 
 def _guarded(errors, name, fn, default):
@@ -138,7 +138,7 @@ class State:
         ratios = {c: m for c, (_, m) in (slow["learning"] or {}).get("timing", {}).items()}
         claimed = {t["claim"]["agent"].split(":")[-1][:8] for p in projects for t in p["tasks"].values() if t["claim"]}
         t3 = slow["t3"] or {}
-        snap = {**slow, "errors": errors, "projects": projects, "inbox": self.inbox(graphs), "ps": self.ps(graphs),
+        snap = {**slow, "errors": errors, "projects": projects, "inbox": self.inbox(graphs), "kinds": {k: v[0] for k, v in questions.KINDS.items()}, "ps": self.ps(graphs),
                 "timeline": _guarded(errors, "timeline", lambda: timeline(
                     self.events(), slots.holders(slots.ROOT, prune=False), now, ratios), []),
                 "quiet": _guarded(errors, "flags", lambda: flags.get("quiet") is not None, False),
@@ -209,17 +209,31 @@ class State:
             if len(keep) == len(lines):
                 raise LookupError("that question is no longer open")
             old = dec.read_text(encoding="utf-8") if dec.is_file() else ""
-            n = max((int(m) for m in re.findall(r"^\|\s*D(\d+)\s*\|", old, re.MULTILINE)), default=0) + 1
-            q, a = (s.replace("|", "\\|") for s in (" ".join(question.split()), text))
-            row = f'| D{n} | {date.today().isoformat()} | owner, in the dashboard: "{a}" | {q}: {a} | ' \
-                  f'the owner\'s answer to the handoff question | handoff.md | - |\n'
-            rows = old.splitlines(keepends=True)
-            last = max((i for i, ln in enumerate(rows) if ln.startswith("|")), default=None)
-            if last is None:
-                rows.append(("\n" if old.endswith("\n") else "\n\n" if old else "") + DECISIONS_HEAD)
-                last = len(rows) - 1
-            rows[last] += "" if rows[last].endswith("\n") else "\n"
-            taskgraph.write_atomic(dec, "".join(rows[:last + 1] + [row] + rows[last + 1:]))
+            new, n = questions.row(old, re.sub(r"^\(\w+\)\s*", "", question), text, "the owner's answer to the handoff question", "handoff.md")
+            taskgraph.write_atomic(dec, new)
             taskgraph.write_atomic(hand, "".join(keep))
-        eventlog.emit("inbox", "answered", project=root.as_posix(), decision=f"D{n}")
-        return {"decision": f"D{n}"}
+        eventlog.emit("inbox", "answered", project=root.as_posix(), decision=n)
+        return {"decision": n}
+
+    def decide(self, project, tid, words):
+        """Record the owner's answer to a task that waits on them; for a goal's plan the answer can only be yes."""
+        graph, words = self.listed(project) / "tasks.json", " ".join(str(words or "").split())
+        if not words or len(words) > 2000:
+            raise ValueError("send an answer of at most 2000 characters")
+        task = taskgraph.load(graph).get(str(tid))
+        if not task or task.get("status", "todo") != "todo" or not taskgraph.for_owner(task):
+            raise LookupError("that task no longer waits for an answer")
+        if task.get("step") == "ok":
+            if not re.match(r"yes\b", words, re.IGNORECASE):
+                raise ValueError("a plan starts only on a yes; tell your agent what to change")
+            return taskgraph.approve(graph, tid.removesuffix("-ok"), words)
+        return taskgraph.decide(graph, tid, words)
+
+    def aim(self, project, text):
+        """Add what the owner wants from a listed project as its next ambition; returns its id."""
+        if not isinstance(text, str) or not text.strip() or len(text) > 2000:
+            raise ValueError("write what you want, in at most 2000 characters")
+        try:
+            return taskgraph.set_goal(self.listed(project) / "tasks.json", text)
+        except SystemExit as exc:
+            raise ValueError(str(exc)) from None

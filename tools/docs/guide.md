@@ -94,10 +94,10 @@ Each project using `agentroof` keeps a small set of untracked files so sessions 
 |---|---|
 | `tasks.json` | The single source of truth for tasks, their status (`todo`, `running`, `done`, `dropped`), dependencies, shared resources (like a heavy job lock or a reviewer), and who currently holds each task. |
 | `goals.md` | Short-term work (1–2 days): one heading per task tagged `[task: <id>]`, saying what "done" looks like. |
-| `ambitions.md` | Longer-term goals that individual tasks serve, with a current confidence note. |
+| `ambitions.md` | What you want from the project, one numbered heading each (`a1`, `a2`), with a current confidence note. |
 | `context.md` | Short running log of what happened, what launched, what failed, and what finished. |
 | `decisions.md` | Append-only table of choices (who decided, why, evidence, and what a new row replaces) so later sessions do not undo them. A `Standing:` row also covers later work and is shown to every new session. |
-| `handoff.md` | A concise brief for the next session: current goal, open questions for you (lines starting with `Owner: `), running jobs, and the next action. |
+| `handoff.md` | A concise brief for the next session: current goal, open questions for you (lines starting with `Owner: `, such as `Owner: (spend) ...`), running jobs, and the next action. |
 
 To keep machine-specific details out of the shared instructions, your copy of **`LOCAL.md`** (created from `LOCAL.example.md`, gitignored) holds your local paths, repos, test commands, machine limits, and personal rules.
 
@@ -175,7 +175,7 @@ All tools run through `python tools/devloop.py`:
 | `devloop.py detect [--roots DIR ...] [--json]` | Read-only scan of config, machine resources, installed tools, projects, and active sessions. |
 | `devloop.py onboard [status \| preset \| loop \| enroll-agent \| enroll-project \| rollback]` | Preview-first setup and configuration management. |
 | `devloop.py dashboard [--port 8765] [--no-open \| --app \| --once \| --shortcut]` | Start the local web UI (`127.0.0.1`), open it as an app window, print one JSON snapshot, or add a Start menu entry. |
-| `devloop.py goal "Goal: ... Done when: ... Limits: ..."` | Set a goal for the project in this folder; add `Under: <ambition id>` to place it under a long-term ambition. `approve` records your yes to its plan, `met` closes it with the evidence, `ambitions` lists them all. |
+| `devloop.py goal "<what you want>"` | Add an ambition to the project in this folder. With "Done when: ..." and "Limits: ..." it also gets a plan you approve and a final check; add `Under: <ambition id>` to place it under a long-term ambition. `approve` records your yes to its plan, `met` closes it with the evidence, `ambitions` lists them all. |
 | `devloop.py plan \| next \| claim \| renew \| release \| done` | Task-graph operations on the nearest `tasks.json` above the current directory. |
 | `devloop.py hypothesis <new \| brief \| attack \| answer \| rule \| check ...>` | The hypothesis review loop (only where `devloop-research` is installed). |
 | `devloop.py settings [name=value]... [--project <folder>] [--apply]` | What is switched on, for every project or one. |

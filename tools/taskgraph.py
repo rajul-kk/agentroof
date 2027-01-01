@@ -4,17 +4,21 @@ CLI: python taskgraph.py <tasks.json> next | blocked | check | claims | plan [ai
                          | claim <id> <agent> [hours=4] | renew <id> <agent> [hours=4] [attempt]
                          | release <id> <agent> [attempt] | done <id> [agent] [attempt] | drop <id> [agent] [attempt]
                          | start <id>
-                         | ambitions | ambition <aid> <high|medium|low> [what] | retire <aid> <why> | serve <id or gid> <aid>
-                         | goal "Goal: ... Done when: ... Limits: ... Under: <aid>" | approve <gid> <the owner's words>
-                         | met <gid> <agent> <attempt> <what shows it>
-                         | goals <goals.md> | add <id> <what...> | verify <id> <command that must pass before done>
+                         | ambitions | ambition <aid | new> <high|medium|low> [what] [--asked "<the owner's words>"] | number
+                         | retire <aid> <why> | met <aid> <what shows it> | serve <id or gid> <aid>
+                         | goal "<what the owner wants>", or "Goal: ... Done when: ... Limits: ... Under: <aid>" | approve <gid> <the owner's words>
+                         | met <gid> <agent> <attempt> <what shows it>    (one with a "done when")
+                         | goals <goals.md> | add <id> <what...> [--for <aid>] [--after <id,id>] [--check <command>]
+                         | after <id> <id,id> | verify <id> <command that must pass before done>
                          | answer <id> <lint> <file:line | n/a: why> | checked <id> <agent> <lint>=ok <lint>="wrong: why" ...
-                         | ask <id> <the decision the owner must make> | later <id> <the owner's words> [YYYY-MM-DD]
+                         | ask <id> <choose|allow|spend|publish|check|do|tell> <question> [--options "A | B"] [--pick "A: why"]
+                         | decide <id> <the owner's words> | later <id> <the owner's words> [YYYY-MM-DD]
                          | share <url> [branch=main] | join <url> [branch=main] | send
                          | land <id> <agent> <attempt> [worktree=.]
 """
 import importlib.util
 import json
+import os
 import re
 import sys
 import time
@@ -26,8 +30,10 @@ from pathlib import Path
 import ambitions
 import eventlog
 import hub
+import questions
 import stackconfig
 import taskcheck
+from questions import for_owner
 from stackconfig import CFG
 from stalelock import FileLock, write_atomic
 
@@ -405,11 +411,6 @@ def problems(doc, path):
         and (why := name_problem(t, v))]
 
 
-def for_owner(task):
-    """True for a task the owner does: any owner but "agent" ("owner", "student"); no owner means an agent's."""
-    return task.get("owner", "agent") != "agent"
-
-
 def deferred(task, today=None):
     """True while the owner's "later" holds: until its date, or until `ask` when it has none."""
     if task.get("status", "todo") != "todo" or not (put_off := task.get("later")):
@@ -483,8 +484,18 @@ def start_list(path):
         write_atomic(path, '{"tasks": {}}')
 
 
-def add(path, tid, what):
-    """Add a todo task; starts the task list when there is none."""
+def after(doc, tid, ids):
+    """Make a task wait for others: a comma-separated list, all of them in this list."""
+    if tid not in doc["tasks"]:
+        raise SystemExit(f"no task {tid}")
+    deps = doc["tasks"][tid].setdefault("deps", [])
+    deps += [d for d in filter(None, map(str.strip, ids.split(","))) if d not in deps]
+    if bad := [p for p in check(doc["tasks"]) if p.startswith((f"{tid}: unknown", "cycle"))]:
+        raise SystemExit("; ".join(bad))
+
+
+def add(path, tid, what, serves=None, deps=None, command=None):
+    """Add a todo task, with the ambition it serves, the tasks it waits for and its check; starts the task list when there is none."""
     start_list(path)
 
     def change(doc):
@@ -495,39 +506,48 @@ def add(path, tid, what):
                 raise SystemExit(why)
             doc.setdefault("old_names", []).append(tid)    # turning the rule on later leaves it alone
         doc["tasks"][tid] = {"what": what, "deps": [], "status": "todo"}
-    edit_doc(path, change)
+        if deps:
+            after(doc, tid, deps)
+        if serves:
+            ambitions.serve(doc, tid, serves)
+        if command:
+            taskcheck.set_command(doc, tid, command)
+        return not serves and [a for a, v in ambitions.view(doc).items() if v["state"] not in ("met", "retired")]
+    return edit_doc(path, change)
 
 
-def for_decision(path, tid, fn):
-    """Change a todo task that waits on the owner."""
-    def change(doc):
-        t = doc["tasks"].get(tid)
-        if not t or t.get("status", "todo") != "todo":
-            raise SystemExit(f"{tid} is {t['status']}" if t else f"no task {tid}")
-        fn(t)
-    edit_doc(path, change)
+def new_ambition(path, aid, confidence, what, asked):
+    """Add or change an ambition; an agent may add one on the owner's words, or where the owner has switched that on."""
+    agent = any(k.upper().startswith(m.upper()) for k in os.environ for m in CFG["agent_env_markers"])
+    if what and agent and not asked and ambitions.known(load_doc(path), aid) not in load_doc(path).get("ambitions", {}) \
+            and not stackconfig.setting("agent_ambitions", Path(path).resolve().parent):
+        raise SystemExit('ambitions are the owner\'s: add --asked "<their words>" if they asked for this one. Big work of your own is a task: `add <id> <what>`. '
+                         "They can let agents add ambitions with `agentroof settings agent_ambitions=on`")
+    return edit_doc(path, ambitions.set_ambition, aid, confidence, what, asked)
 
 
-def ask(path, tid, decision):
-    """Put a task in front of the owner with the one decision it needs."""
-    if not 4 <= len(decision.split()) <= 30:
-        raise SystemExit("say the decision in one plain sentence of 4 to 30 words")
+def options(words, *names):
+    """(the words before the first `--name`, {name: its words}) for the names given."""
+    said, now = {None: []}, None
+    for w in words:
+        if w in names:
+            now = w
+            said[now] = []
+        else:
+            said[now].append(w)
+    return " ".join(said.pop(None)), {k[2:]: " ".join(v) for k, v in said.items()}
 
-    def change(t):
-        t.pop("later", None)
-        t["decision"] = decision
-        if not for_owner(t):
-            t["owner"] = "owner"
-    for_decision(path, tid, change)
 
-
-def later(path, tid, words):
-    """Record that the owner put a task off, in their words; a date at the end brings it back on that day."""
-    m = re.fullmatch(r"(.*?)\s*(\d{4}-\d\d-\d\d)?", words.strip(), re.S)
-    if not m[1]:
-        raise SystemExit("give the owner's words, then the date if they named one")
-    until = m[2] and datetime.strptime(m[2], "%Y-%m-%d").date().isoformat()
-    for_decision(path, tid, lambda t: t.update(later={"why": m[1], "until": until}))
+def decide(path, tid, words):
+    """Record the owner's answer on the task, and as a row in the project's decisions.md when there is one; returns that row's id."""
+    asked = edit_doc(path, questions.decide, tid, words)
+    eventlog.emit("taskgraph", "decided", task=tid, tasks=Path(path).resolve().as_posix())
+    book, n = Path(path).with_name("decisions.md"), None
+    if book.is_file():
+        with locked(path, pull=False):
+            text, n = questions.row(book.read_text(encoding="utf-8"), asked, words, f"the answer task {tid} waited for", "tasks.json")
+            write_atomic(book, text)
+    return n
 
 
 def share(path, url, branch="main"):
@@ -617,9 +637,17 @@ def main(argv):
         raise SystemExit(__doc__)
     path, cmd = argv[0], argv[1]
     if cmd == "add":
-        return add(path, argv[2], " ".join(argv[3:]))
+        what, said = options(argv[3:], "--for", "--after", "--check")
+        if loose := add(path, argv[2], what, said.get("for"), said.get("after"), said.get("check")):
+            print(f"{argv[2]} serves no ambition; if it should: `serve {argv[2]} <one of {', '.join(loose)}>`")
+        return
     if cmd == "goal":
         gid = set_goal(path, " ".join(argv[2:]))
+        if "done_when" not in load_doc(path)["ambitions"][gid]:
+            print(f"{gid} is set. If you are the owner, open this folder in your agent and say: use devloop, work on {gid}.")
+            print(f"For the agent: a rough aim needs no approval. Break it into tasks (`add <id> <what> --for {gid} --after <id>`), work them, add more as you learn, "
+                  f"and close it with `met {gid} <what shows it>`; ask the owner only what is theirs to decide (`ask`)")
+            return
         print(f"{gid} is set. If you are the owner, open this folder in your agent and say: use devloop, plan {gid}.")
         print(f"For the agent: 1-3 tasks, each with `add <id> <what>` (a name like `measure-page-speed`, then one line) and `serve <id> {gid}`; show the owner the plan; "
               f"on their yes, `approve {gid} \"<their words>\"`")
@@ -646,11 +674,18 @@ def main(argv):
             for t in a["goals"]:
                 print(f"    {t} {tasks[t].get('status', 'todo')}: {tasks[t].get('what', '')}")
     elif cmd == "ambition":
-        edit_doc(path, ambitions.set_ambition, argv[2], argv[3], " ".join(argv[4:]) or None)
+        what, said = options(argv[4:], "--asked")
+        print(new_ambition(path, argv[2], argv[3], what or None, said.get("asked")))
+    elif cmd == "number":
+        print("\n".join(f"{a} is now {b}" for a, b in edit_doc(path, ambitions.number).items()) or "every ambition has a number")
+    elif cmd == "after":
+        edit_doc(path, after, argv[2], ",".join(argv[3:]))
     elif cmd == "retire":
         edit_doc(path, ambitions.retire, argv[2], " ".join(argv[3:]) or "no reason given")
     elif cmd == "approve":
         approve(path, argv[2], " ".join(argv[3:]))
+    elif cmd == "met" and "done_when" not in load_doc(path).get("ambitions", {}).get(argv[2], {}):
+        edit_doc(path, ambitions.reached, argv[2], " ".join(argv[3:]))
     elif cmd == "met":
         finish(path, f"{argv[2]}-check", "done", argv[3], attempt=argv[4], note=" ".join(argv[5:]))
     elif cmd == "verify":
@@ -665,8 +700,13 @@ def main(argv):
         edit_doc(path, link, argv[2], argv[3])
     elif cmd == "serve":
         edit_doc(path, ambitions.serve, argv[2], argv[3])
-    elif cmd in ("ask", "later"):
-        {"ask": ask, "later": later}[cmd](path, argv[2], " ".join(argv[3:]))
+    elif cmd == "ask":
+        what, said = options(argv[4:], "--options", "--pick")
+        edit_doc(path, questions.ask, argv[2], *(argv[3:4] or [""]), what, said.get("options", ""), said.get("pick", ""))
+    elif cmd == "decide":
+        decide(path, argv[2], " ".join(argv[3:]))
+    elif cmd == "later":
+        edit_doc(path, questions.later, argv[2], " ".join(argv[3:]))
     elif cmd == "goals":
         print("\n".join(ambitions.goals_check(load(path), Path(argv[2]).read_text(encoding="utf-8"))) or "goals ok")
     elif cmd == "next":
@@ -696,6 +736,8 @@ def main(argv):
     elif cmd in ("claim", "renew"):
         c = claim(path, argv[2], argv[3], *(argv[4:5] or [LEASE_H]), renew=cmd == "renew", attempt=(argv[5:6] or [None])[0])
         print(f"{argv[2]} claimed by {c['agent']} until {c['until']} attempt={c['attempt']}")
+        for a in [a for t in (*tasks[argv[2]].get("deps", []), argv[2]) for a in tasks.get(t, {}).get("answers", [])] if cmd == "claim" else ():
+            print(f"the owner was asked \"{a['asked']}\" and said on {a['on']}: {a['said']}")
         if cmd == "claim" and has_lessons():
             import lessons
             if said := own_folder(path, argv[2], argv[3]):

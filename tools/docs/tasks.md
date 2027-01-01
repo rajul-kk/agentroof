@@ -40,7 +40,24 @@ Status is `todo`, `running`, `done` or `dropped`; `deps`, `serves` and `uses` ar
   passes, `d2-gate`, `t1` and `x7f3-qzkt` don't. `add` refuses others; for a task written into the file by hand, `check` lists it and `claim`
   refuses it until it is renamed. Tasks that broke the rule when this version first wrote the file are kept in `old_names` and left alone.
   It can tell words from codes, not whether the words are true.
-- **Owner's decisions:** `ask <id> <decision>` hands a todo task to the owner with the one decision it needs, 4 to 30 words (`decision`).
+- **Adding one:** `add <id> <what> [--for <aid>] [--after <id,id>] [--check <command>]` in one step; `after <id> <id,id>` adds an order later. An unknown task or a
+  circle is refused.
+- **Questions to the owner** (`questions.py`): `ask <id> <kind> <question> [--options "A | B"] [--pick "A: why"]` hands a todo task to the owner. The question has 4 to
+  30 words; `choose` needs 2 to 4 options, `spend` a number in the question, and all kinds but `do` and `tell` a recommendation with its reason.
+  `decide <id> <their words>` keeps the answer in `answers`, adds a row to `decisions.md` if the project has one, and hands the task back to agents; a `do` task that
+  was the owner's from the start is done instead. The next `claim` of the task, or of one that waits for it, prints the answer.
+
+  | Kind | The owner |
+  |---|---|
+  | `choose` | picks one |
+  | `allow` | says yes or no to something an agent may not do alone |
+  | `spend` | approves a cost: money, quota or machine time |
+  | `publish` | approves something others will see |
+  | `check` | looks at a result |
+  | `do` | does it themselves |
+  | `tell` | gives a fact or a file |
+
+  A task of the owner's with no kind shows as `not sorted`. An open question in `handoff.md` can name its kind too: `Owner: (spend) ...`.
   `later <id> <their words> [YYYY-MM-DD]` records that they put it off (`later: {why, until}`): it leaves `next`, can't be claimed or
   started, and the status block lists it as `LATER`, the dashboard as "Put off by you". It comes back on its date, or with `ask`.
 - **Shared list:** for agents on several computers. `share <url> [branch]` puts the list in a git repo beside the project's
@@ -66,9 +83,13 @@ Status is `todo`, `running`, `done` or `dropped`; `deps`, `serves` and `uses` ar
   `slot:medium`, `reviewer`, `file:<path>`). `plan [aid]` prints waves (wave 1 can start now; running tasks sit in
   wave 1), "free now" (wave-1 tasks that are todo and unclaimed), and tasks in one wave that share a resource and
   so should run one after another (advisory: nothing enforces it).
-- **A goal from the owner:** `goal "Goal: <what>. Done when: <how we will know>. Limits: <what it may not do or use>. Under: <ambition id>"` stores an
-  ambition `goal<n>` that also has `done_when` and `limits` (limits and `Under` are optional). The first task that `serve`s it adds two more:
-  `goal<n>-ok`, the owner's, which every task of the plan waits on, and `goal<n>-check`, which waits on them all.
+- **Ambitions** are what the owner wants, in rough words; the tasks under them are the agents'. Each has a number, `a1` upwards, per project, and a retired one's
+  number is not used again. `goal "<their words>"` or `ambition new <confidence> <what>` adds one. In an agent's shell the second needs `--asked "<the owner's words>"`, unless
+  the setting `agent_ambitions` is on (off by default). That keeps an honest agent honest; it can't tell who is typing. `met <aid> <what shows it>` closes one whose tasks are all done,
+  and a new task opens it again. `number` renumbers ambitions that have names, and the old name still works in commands.
+- **A goal from the owner** is an ambition with a finish line: `goal "Goal: <what>. Done when: <how we will know>. Limits: <what it may not do or use>. Under: <ambition id>"` stores an
+  ambition that also has `done_when` and `limits` (limits and `Under` are optional). The first task that `serve`s it adds two more:
+  `<gid>-ok`, the owner's, which every task of the plan waits on, and `<gid>-check`, which waits on them all.
   - No task of the plan can be claimed, started or marked done before `approve <gid> <the owner's words>`. One yes covers the goal: a task added later is free at once.
   - The check closes only with `met <gid> <agent> <attempt> <what shows it>`, by the agent that claimed it. Then the goal is `met`.
   - `Under`, or `serve <gid> <aid>` later, puts the goal under a live ambition, which then counts the goal's tasks as its own. Goals don't nest.
@@ -79,5 +100,5 @@ Status is `todo`, `running`, `done` or `dropped`; `deps`, `serves` and `uses` ar
 - **Goal notes:** `goals.md` holds each goal's prose under a heading tagged `[task: <id>]`; `goals` lists headings to pop
   and live tasks with no heading.
 - **Ambitions:** a task serves an ambition through `serves`. State is derived, never stored: retired,
-  needs-hash-out (no live goal), needs-approval (a goal's plan waits for the owner), goals-done (every goal done), in-progress, met (a goal's check is done). Retirement is the one stored state
-  (`retire <aid> <why>`).
+  needs-hash-out (no live goal), needs-approval (a goal's plan waits for the owner), goals-done (every goal done), in-progress, met (a goal's check is done, or `met` was recorded and no task was added since). Only `met` and
+  `retire <aid> <why>` are stored.
