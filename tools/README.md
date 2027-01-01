@@ -20,12 +20,11 @@ Details: [docs/jobs.md](docs/jobs.md)
 
 | Tool | Job |
 |---|---|
-| `slots.py` | job slots with a RAM budget |
-| `dispatch.py` | the queue in front of the slots: who goes next (`queue_order`, `priority`) and who may pass |
+| `slots.py` | job slots with a RAM budget, and the queue in front of them: who goes next (`queue_order`, `priority`) and who may pass |
 | `launch.py` | run a command under a slot, detached, with a run id, pinned input files and its measured peak RAM |
 | `jobq.py` | the queue as one command for people and agents without the rest of devloop |
 | `sweep.py` | resume a sweep by finished case, keyed on the case inputs and the code hash |
-| `with_slot.sh` | the older bash launcher: a slot, a log and an `end` event, with no run id (the caller detaches it) |
+| `with_slot.sh` | `launch.py --fg` under its older name |
 | `proc.py` | starts a program detached (on Windows also outside a session's job object, so ending the session does not stop it) or measured for peak RAM, and finds Git's `bash` on Windows |
 
 ## Agents and sessions
