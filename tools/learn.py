@@ -153,6 +153,7 @@ def report(log=None, days=30, entries=None):
             "repeats": missed, "hits": hits,
             "noisy": sorted(i for i, n in wrong.items() if n >= 2 and 3 * n >= hits[i]),
             "make_check": sorted(lint for lint, n in misses_all.items() if n >= 2 and lint in manual),
+            "idle": len(memlint.idle(entries, recs)),
             "enforced": (len(entries) - len(manual), len(entries)),
             "timing": {c: (len(v), round(median(v), 2)) for c, v in ratios.items()}}
 
@@ -164,6 +165,7 @@ def summary(r):
             f" | enforced {r['enforced'][0]}/{r['enforced'][1]}" +
             (f" | make a check: {', '.join(r['make_check'])}" if r["make_check"] else "") +
             (f" | often wrong, narrow or drop: {', '.join(r['noisy'])}" if r["noisy"] else "") +
+            (f" | never used: {r['idle']} (memlint.py prune)" if r["idle"] else "") +
             "".join(f" | {c} jobs actual/expected x{m} (n={n})" for c, (n, m) in r["timing"].items()))
 
 

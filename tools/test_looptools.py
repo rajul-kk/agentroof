@@ -7,7 +7,7 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -1160,16 +1160,29 @@ def test_lint_ids_retire_and_prune(tmp_path):
     (tmp_path / "architecture-lints.md").write_text("- **A1 Arch.** Text.\n", encoding="utf-8")
     log = tmp_path / "context.md"
     log.write_text("Lints applied: L1, L2, A1.\n", encoding="utf-8")
-    found = memlint.prune(tmp_path, logs=[log])
+    recs = [{"kind": "hit", "lint": "L9"}]
+    found = memlint.prune(tmp_path, logs=[log], recs=recs)
     assert "merge?: L2 and L3 have near-identical titles" in found
     assert any(f.startswith("tag: L2 ") for f in found)                       # names hooks.py, no Enforced by
-    assert [f.split(" (")[0] for f in found if f.startswith("uncited")] == [
-        "uncited: L3 Heredocs in shells break escaping", "uncited: L4 Old rule"]   # L1 is enforced, L2/A1 cited
+    assert [f.split(" (")[0] for f in found if f.startswith("idle")] == [
+        "idle: L3 Heredocs in shells break escaping", "idle: L4 Old rule"]   # L1 is enforced, L2/A1 cited
     assert memlint.retire("L4", "merged into L1", tmp_path).startswith("L4 moved")
     assert "L4" not in (tmp_path / "code-lints-io.md").read_text(encoding="utf-8")
     assert "Retired" in (tmp_path / "lints-retired.md").read_text(encoding="utf-8")
     assert memlint.next_id("L", tmp_path) == "L5"                             # the retired id stays taken
     assert memlint.repeated_ids(tmp_path) == []
+
+
+@pytest.mark.parametrize("body,recs,is_idle", [
+    ("Seen 14 Dec 2026.", [], True),
+    ("Seen 14 Dec 2026, again 30 Dec 2026.", [], False),                                            # too young
+    ("Seen 14 Dec 2026.", [{"kind": "decision", "outcome": "missed", "lint": "L1"}], False),        # a mistake it covers
+    ("Seen 14 Dec 2026.", [{"kind": "hit", "lint": "L1"}], False),
+    ("No day.", [{"kind": "decision", "outcome": "lint", "lint": "L1", "t": "2026-12-30T10:00:00+08:00"}], False),
+])
+def test_a_lesson_is_idle_once_old_and_never_used(body, recs, is_idle):
+    rows = [("L1", "A rule", "manual", "common.md", body)]
+    assert bool(memlint.idle(rows, recs, logs=[], today=date(2027, 1, 1))) is is_idle
 
 
 def test_hand_pushes_allowed_unless_configured(monkeypatch):
