@@ -141,8 +141,8 @@ def project_view(path, now=None, jobs=(), idle=None):
                 "review": state == "running" and (t.get("step") == "check" or bool(t.get("prs")) or tid in out_for_review),
                 "claim": {"agent": claim[1], "until": claim[2], "live": live, "since": t["claim"].get("at")} if claim else None}
         for tid, t in out["tasks"].items():
-            if t["state"] == "running" and not t["review"] and t["claim"] and t["claim"]["live"]:
-                t["doing"], t["job"] = doing(tid, out["tasks"], path, jobs, idle or {})
+            if t["state"] == "running" and not t["review"]:
+                t["doing"], t["job"] = doing(tid, out["tasks"], path, jobs, idle or {}) if t["claim"] and t["claim"]["live"] else ("nobody", "")
         out["ambitions"] = {aid: {**{k: a[k] for k in ("what", "confidence", "state", "goals")},
                                   **{k: doc["ambitions"][aid].get(k) for k in ("done_when", "limits", "under")},
                                   "yes": tasks.get(f"{aid}-ok", {}).get("note"), "evidence": doc["ambitions"][aid].get("evidence") or tasks.get(f"{aid}-check", {}).get("note")}

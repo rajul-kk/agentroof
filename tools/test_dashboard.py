@@ -585,5 +585,7 @@ def test_a_task_in_progress_says_whether_a_job_or_an_agent_moves_it(graph):
     assert doing(running, {"0123abcd": 0}) == [("agent", ""), ("agent", "")]
     running[0]["task"] = "d"
     assert doing(running, {"0123abcd": 0}) == [("agent", ""), ("job", "fit")]
+    taskgraph.edit_doc(graph, lambda doc: doc["tasks"]["c"]["claim"].update(until="2001-01-01T00:00:00+00:00") or doc["tasks"]["c"].update(status="running"))
+    assert doing(running)[0] == ("nobody", "")
     taskgraph.edit_doc(graph, taskgraph.link, "d", "https://github.com/acme/shop/pull/7")
     assert doing(running)[1] == (None, None)    # in review says enough

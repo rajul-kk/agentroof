@@ -190,8 +190,8 @@ const link=p=>'#/p/'+encodeURIComponent(p.path);
 const day=d=>new Date(d+'T00:00').toLocaleDateString([],{day:'numeric',month:'short',year:'numeric'});
 const spent=ts=>{const m=ts.reduce((a,t)=>a+(t.minutes||0)+(t.claim&&t.claim.live&&t.claim.since?Math.max(0,Math.round((Date.now()-new Date(t.claim.since))/6e4)):0),0);return m<1?'':m<60?m+' min':Math.floor(m/60)+' h'+(m%60&&m<6000?' '+m%60+' min':'');};
 const usd=(ts,p)=>{const m=Object.entries(ts).reduce((a,[id,t])=>a+(t.cost||0)+(t.claim&&(p.costs||{})[id]||0),0);return m<.01?'':'about $'+m.toFixed(m<10?2:0);};
-const DOING={job:'Running a job',agent:'Agent working',queued:'Job waiting for memory',quiet:'Agent quiet'};
-const kinds=ts=>Object.entries(DOING).map(([k,v])=>[ts.filter(t=>t.doing===k).length,v.toLowerCase()]).filter(([n])=>n).map(([n,v])=>n+' '+v).join(', ');
+const DOING={job:'Running a job',agent:'Agent working',queued:'Job waiting for memory',quiet:'Agent quiet',nobody:'Nobody on it'};
+const kinds=ts=>Object.entries(DOING).map(([k,v])=>[ts.filter(t=>t.doing===k).length,v.toLowerCase()]).filter(([n])=>n).map(([n,v])=>v+': '+n).join(', ');
 const short=p=>p.name.replace(/^\./,'').replace(/^\d{4}-\d\d-\d\d-(.+?)(-[0-9a-f]{8})?$/,'$1');
 const names=()=>{const c={};for(const p of data.projects)c[short(p)]=(c[short(p)]||0)+1;return p=>c[short(p)]>1?p.path:short(p);};
 const plain=s=>s.replace(/\b([0-9a-f]{8})-[0-9a-f-]{27}\b/g,'$1').replace(/\d{4}-\d\d-\d\dT[\d:]+(?:[+-]\d\d:\d\d|Z)?/g,when);
@@ -238,6 +238,7 @@ function chips(t,side){
 function task(id,t,p,where){
   const w=why(id,t,p);
   const side=t.state==='running'?(t.claim?(t.claim.live?holder(t):'claim expired'):'no claim')
+    :t.state==='done'?usd({[id]:t},p)
     :t.state==='later'?(t.later.until?'until '+day(t.later.until):'no date set'):p.stuck.includes(id)?h('span.you',{},'stuck: needs a new plan'):t.state==='waiting'?'after '+w.deps[0]+(w.deps.length>1?' and '+(w.deps.length-1)+' more':''):t.state==='ready'&&w.held.length?w.held[0]:t.state==='you'?kindOf(t):'';
   const key='t:'+p.path+':'+id,asks=['you','later'].includes(t.state)&&t.decision;
   const does=t.doing?h('span.chip',{title:t.job||''},DOING[t.doing]):null;
