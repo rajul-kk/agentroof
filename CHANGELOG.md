@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0
+## 0.3.0 (2027-01-01)
 
 - **Your rules stay yours:** how agents write code, comments, task names and commits is now up to you, and off until you choose it. They were on for
   everybody before.
