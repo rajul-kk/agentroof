@@ -106,10 +106,12 @@ Want a single part and no setup? Each folder in [standalone](standalone) install
 ```bash
 git clone https://github.com/rajul-kk/agentroof && cd agentroof
 pip install pytest
-python -m pytest -q tools                       # the main tests
-python -m pytest -q extensions/<name>/tools     # each add-on's tests
+python tools/selftest.py                        # every test, away from your own queue and log
 python tools/pack.py                            # after changing a skill, hook or add-on
 ```
+
+The folder `agentroof setup` made is the copy your agents run. Change a git worktree of it, then `safemerge --land <branch> python tools/selftest.py`
+moves that folder to the result only if every test passes. To undo one: `git revert -m 1 <merge>`.
 
 Agents' instructions are in `core/`, `modules/` and `extensions/`; the commands and [their manual](tools/README.md) in `tools/`. Standard library
 only, and a test with each change. [Changelog](CHANGELOG.md).

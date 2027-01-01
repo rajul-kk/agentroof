@@ -136,7 +136,7 @@ Turn add-ons on or off with `python tools/install.py --modules <comma-list|all|n
 |---|---|---|
 | `jobs` | Shared RAM slots, a heavy-job lock, detached launches with pinned input hashes and measured peak memory (`jobq.py`, `slots.py`, `launch.py`) | Helpful on laptops or shared machines running parallel jobs. |
 | `commit-queue` | A queue of commits that a timer makes and pushes at a human pace (`commitq.py`); git hooks refuse accidental hand commits/pushes in queued repos (`gitguard.py`) | Only needed if you run a commit scheduler. |
-| `orchestration-ext` | Opt-in per project via `"orchestration"` in `~/.devstack.json`: unified owner inbox (`devloop.py inbox --grouped`), optional notifications with quiet hours, usage budgets, cross-project `ps`, delegated "away" decisions, and staged tool releases with rollback (`releases.py`) | Nothing turns on for a project until you list its absolute folder in `"orchestration"`. |
+| `orchestration-ext` | Opt-in per project via `"orchestration"` in `~/.devstack.json`: unified owner inbox (`devloop.py inbox --grouped`), optional notifications with quiet hours, usage budgets, cross-project `ps` and delegated "away" decisions | Nothing turns on for a project until you list its absolute folder in `"orchestration"`. |
 | `devloop-research` | A review loop for research: each hypothesis is written down first, attacked by an agent that did not propose it, and answered with evidence, until it survives, is narrowed or is dropped (`devloop.py hypothesis`) | "Survived" means no attack tried broke it, not that it is true. |
 | `evidence-ext` | Tasks that can only be marked done with pinned proof (`acceptance` in `tasks.json`), and `devloop.py quality`, which runs the same tests on a commit and on your working tree and compares them | While it is off, a task that asks for proof can't be marked done. |
 
@@ -188,7 +188,7 @@ All tools run through `python tools/devloop.py`:
 | `devloop.py tidy [status \| trim <file>]` | Notes grown too long and backup clutter. `trim` shortens a note and archives the rest word for word. |
 | `devloop.py pause \| unpause \| flags` | Owner-only standing flags with scope and optional expiry. |
 | `devloop.py agents \| handoffs \| services \| tick \| brief \| receipts \| learn \| slots \| queue \| launch` | Direct access to each core helper tool. |
-| `devloop.py inbox [--grouped] [--json] \| ps \| usage \| away \| back \| releases` | Extension commands (available only where `orchestration-ext` is enabled). |
+| `devloop.py inbox [--grouped] [--json] \| ps \| usage \| away \| back` | Extension commands (available only where `orchestration-ext` is enabled). |
 
 ## What is checked automatically
 
