@@ -563,3 +563,27 @@ def test_mcp_server_hands_requests_to_a_new_process_after_an_update(monkeypatch)
     assert list(mcp_server.fresh([ping], out.append, 0)) == [ping] and out == []
     monkeypatch.setattr(mcp_server, "newest", lambda: 1)
     assert list(mcp_server.fresh([ping, b"\n"], out.append, 0)) == [] and out == [{"jsonrpc": "2.0", "id": 1, "result": {}}]
+
+
+def test_a_task_in_progress_says_whether_a_job_or_an_agent_moves_it(graph):
+    def doing(jobs=(), idle=None):
+        t = dashboard_views.project_view(graph.parent, jobs=jobs, idle=idle)["tasks"]
+        return [(t[k].get("doing"), t[k].get("job")) for k in "cd"]
+    sid = "0123abcd-1111-2222-3333-444455556666"
+    doc = json.loads(graph.read_text(encoding="utf-8"))
+    doc["tasks"]["c"]["claim"]["agent"] = sid
+    graph.write_text(json.dumps(doc), encoding="utf-8")
+    assert doing(idle={"0123abcd": 2}) == [("agent", ""), (None, None)]
+    assert doing(idle={"0123abcd": 45})[0] == doing()[0] == ("quiet", "")
+    events = [{"job": "fit", "event": "queued", "run": "r1", "dir": str(graph.parent / "src"), "agent": sid, "task": None},
+              {"job": "old", "event": "queued", "run": "r0", "dir": str(graph.parent), "agent": sid}]
+    waiting = dashboard_views.queued_jobs(events, [], [{"id": "r1"}])
+    assert doing(waiting)[0] == ("queued", "fit")
+    running = dashboard_views.queued_jobs(events, [{"id": "r1"}], [])
+    assert [j["job"] for j in running] == ["fit"] and doing(running)[0] == ("job", "fit")
+    taskgraph.claim(graph, "d", sid)    # two tasks held: only a job that names its task is anyone's
+    assert doing(running, {"0123abcd": 0}) == [("agent", ""), ("agent", "")]
+    running[0]["task"] = "d"
+    assert doing(running, {"0123abcd": 0}) == [("agent", ""), ("job", "fit")]
+    taskgraph.edit_doc(graph, taskgraph.link, "d", "https://github.com/acme/shop/pull/7")
+    assert doing(running)[1] == (None, None)    # in review says enough

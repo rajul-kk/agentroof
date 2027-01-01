@@ -13,6 +13,9 @@ Status is `todo`, `running`, `done` or `dropped`; `deps`, `serves` and `uses` ar
   `renew` keeps both, and on a task without `acceptance` it also works after expiry. `renew` extends your own; `done`, `drop` and `release` end it (with an agent named, recorded as `ended_by`). An expired claim can be taken over;
   `check` lists it. Reviewers only read and never claim. Writes are atomic under an OS lock on `<file>.lock`; the file stays, so a project repo ignores `*.lock`. Each claim and renew
   is also an event-log line naming the graph, which is how `resume.py` finds every project's graph.
+- **Cost:** when a claim ends, `cost.py` adds to the task's `cost` what its session and that session's helpers used meanwhile, at the API's list prices in $ (the table in
+  `cost.py`): an estimate for comparing tasks, not a bill, and a subscription pays nothing extra. Tasks one session holds at the same moment share it equally. Only
+  Claude Code's transcripts are read. The dashboard adds the running claim's cost so far.
 - **Acceptance evidence:** a task with `acceptance` (set `{}` before claiming) is protected. Claim prints its
   attempt id; `renew TASK AGENT HOURS ID`, `release`, `drop` and `done TASK AGENT ID` need that id. `renew`, `drop`
   and `done` also need a live lease (after expiry, claim again for a new attempt); `release` works after expiry.
