@@ -30,7 +30,7 @@ the one that governs a step before acting, and before reporting done check the w
    reality; the records below win where they disagree. The status block's `loose ends` are unmerged branches and
    uncommitted worktrees. For one that touches my goal, check who holds it (claims, `handoffs list`, a session still
    running, its age). Nobody: read its diff from here and use it before giving that work out again. Somebody, or in doubt: leave it
-   alone and don't start the same work. Never edit or reset another worktree. Then `goals.md`, `ambitions.md`, the `context.md` tail,
+   alone and don't start the same work. Never edit or reset another worktree. Then `plan.md` (or `goals.md` and `ambitions.md`), the `context.md` tail,
    `tasks.json` (`taskgraph.py <tasks.json> next|blocked|check`) and the project files LOCAL names.
 3. Before a todo goal, grep `context.md`, `context-archive.md`, `decisions.md`, the repo and its history (and the
    commit queue, if installed) for its number and keywords; finish what exists instead of redoing it.
@@ -72,10 +72,13 @@ the one that governs a step before acting, and before reporting done check the w
 - `goals.md` (1-2 days of work) and `ambitions.md` (long term), both untracked, kept short. Pop a goal when done,
   failed or impossible (the why goes in the commit or report); add goals only when promising. Empty list: stop and
   ask.
-- **One source each:** `tasks.json` owns status, order and claims; `goals.md` owns the prose, one heading per goal
+- **A project with `plan.md`** keeps no `goals.md` or `ambitions.md`: the prose goes on the task or ambition itself
+  (`devloop.py note <id or aid> "<text>"`), and the page is written from `tasks.json` after every change, so never edit it. Start a new project
+  that way (`devloop.py page`, once it has a task list); move an older one over only on the owner's word.
+- **One source each, without it:** `tasks.json` owns status, order and claims; `goals.md` owns the prose, one heading per goal
   tagged `[task: <id>]`. `taskgraph.py <tasks.json> goals <goals.md>` lists mismatches; fix both in one step.
 - **Task names** say what the task does to someone who has read nothing else: `measure-page-speed`, not `d2-gate` or `t1`; `what` is one plain line of 4-30
-  words, results and detail go in `goals.md` or `context.md`. With the `task_names` rule on, `add` and `claim` refuse a new task without that.
+  words, results and detail go in its `note` (or `goals.md`) or `context.md`. With the `task_names` rule on, `add` and `claim` refuse a new task without that.
 - **Ambitions** live in `tasks.json`, numbered per project, with prose in `ambitions.md`
   under the same id. Every goal names the ambition it serves (`serve <task> <aid>`), or says it is upkeep. An
   ambition with no live goal, or all goals done, shows as `HASH`: break it into the next 1-3 concrete goals (what,
@@ -168,7 +171,7 @@ list to plan tasks from.
 
 | File | Holds | Rule |
 |---|---|---|
-| `tasks.json`, `goals.md`, `ambitions.md` | status and order; goal prose; long-term aims | Goals, above |
+| `tasks.json`, and `plan.md` written from it (older: `goals.md`, `ambitions.md`) | status, order, prose; long-term aims | Goals, above |
 | `context.md` | the log: 3-5 lines per commit, a line per job launch, failure, relaunch or finish (what, where, expected end, next action) | checked against reality before any status report |
 | `context-archive.md` | older log entries | written by `devloop.py tidy trim` (below), not by hand |
 | `decisions.md` | one row per decision: id (D1..), date, who (owner words quoted), decision, why, evidence, supersedes | a row for each owner decision, re-plan, reverted approach or choice a later session could undo by mistake; never edit a row, supersede it. **A rule that also covers later work** gets its own row, `Standing: <the owner's rule>`, also when nothing falls under it yet: never `not needed yet`. The status block shows it to every session until a row supersedes it. Quote it in each brief it touches; the first change under it adds a test that finds every case by itself (all commands, not a list), named under evidence by a superseding `Standing:` row. A change that breaks one is not done, and only the owner lifts one |

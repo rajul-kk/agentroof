@@ -88,6 +88,8 @@ def brief(graph, tid, at=None):
             out[key] = read(prior + (graph.parent / name).read_text(encoding="utf-8"), tid)
         except (OSError, UnicodeDecodeError):
             out["omitted"].append(f"{key} ({name} unreadable)")
+    if task.get("note"):
+        out["goal"] = task["note"]
     try:
         out["handoffs"] = handoff_rows(graph, tid, claim.get("at"))
     except (OSError, ValueError, TypeError, KeyError, AttributeError):

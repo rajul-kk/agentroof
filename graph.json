@@ -1,7 +1,7 @@
 {
  "modules": {
-  "Base": ["tools/stackconfig.py", "tools/stalelock.py", "tools/eventlog.py", "tools/resumestate.py", "tools/proc.py", "tools/heavy.py", "tools/gitguard.py"],
-  "Coordination": ["tools/taskgraph.py", "tools/ambitions.py", "tools/questions.py", "tools/taskboard.py", "tools/hub.py", "tools/handoffs.py", "tools/agents.py", "tools/flags.py", "tools/brief.py", "tools/resume.py", "tools/worktrees.py", "tools/taskcheck.py"],
+  "Base": ["tools/stackconfig.py", "tools/stalelock.py", "tools/eventlog.py", "tools/resumestate.py", "tools/proc.py", "tools/heavy.py", "tools/gitguard.py", "tools/houserules.py"],
+  "Coordination": ["tools/taskgraph.py", "tools/ambitions.py", "tools/planpage.py", "tools/questions.py", "tools/taskboard.py", "tools/hub.py", "tools/handoffs.py", "tools/agents.py", "tools/flags.py", "tools/brief.py", "tools/resume.py", "tools/worktrees.py", "tools/taskcheck.py"],
   "Jobs": ["tools/slots.py", "tools/launch.py", "tools/jobq.py", "tools/services.py", "tools/sweep.py"],
   "Lints": ["tools/memlint.py", "tools/lessons.py", "tools/learn.py", "tools/autolint.py", "tools/claimcheck.py", "tools/skillcheck.py"],
   "Reviews": ["tools/receipts.py", "tools/safemerge.py", "tools/bench.py"],
@@ -9,7 +9,7 @@
   "Status and dashboard": ["tools/loop.py", "tools/dashboard*.py", "tools/mcp_server.py"],
   "Sharing and release": ["tools/rooms.py", "tools/ready.py"],
   "Settings": ["tools/onboard.py", "tools/detection.py"],
-  "Setup": ["tools/install.py", "tools/suite.py", "tools/pack.py", "tools/conftest.py"],
+  "Setup": ["tools/install.py", "tools/suite.py", "tools/pack.py", "tools/conftest.py", "tools/selftest.py"],
   "Hooks": ["tools/hooks.py"],
   "Command": ["tools/devloop.py"],
   "Evidence": ["extensions/evidence-ext/*"],

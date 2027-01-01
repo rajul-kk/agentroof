@@ -8,6 +8,7 @@ CLI: python taskgraph.py <tasks.json> next | blocked | check | claims | plan [ai
                          | retire <aid> <why> | met <aid> <what shows it> | serve <id or gid> <aid>
                          | goal "<what the owner wants>", or "Goal: ... Done when: ... Limits: ... Under: <aid>" | approve <gid> <the owner's words>
                          | met <gid> <agent> <attempt> <what shows it>    (one with a "done when")
+                         | note <id or aid> "<the prose>" | page    (plan.md, a readable page kept in step with this file)
                          | goals <goals.md> | add <id> <what...> [--for <aid>] [--after <id,id>] [--check <command>]
                          | after <id> <id,id> | verify <id> <command that must pass before done>
                          | answer <id> <lint> <file:line | n/a: why> | checked <id> <agent> <lint>=ok <lint>="wrong: why" ...
@@ -30,6 +31,7 @@ from pathlib import Path
 import ambitions
 import eventlog
 import hub
+import planpage
 import questions
 import stackconfig
 import taskcheck
@@ -59,6 +61,8 @@ def save(path, tasks, ambitions=None, work=None):
         doc["ambitions"] = ambitions
     text, shared = json.dumps(doc, indent=1), doc.get("hub")
     hub.push(path, shared, text, write_atomic, work) if shared else write_atomic(path, text)
+    with suppress(OSError):    # the plan is saved; a page held open elsewhere is rewritten next time
+        planpage.refresh(path, doc)
 
 
 def name_problem(tid, task):
@@ -69,7 +73,7 @@ def name_problem(tid, task):
     if len(words) < 2 or len(tid) > 40:
         return f"{tid}: name it with two or more real words, 40 characters at most, such as `measure-page-speed`"
     if not 4 <= (n := len(task.get("what", "").split())) <= 30:
-        return f"{tid}: describe it in one line of 4 to 30 words, not {n}; details go in goals.md"
+        return f"{tid}: describe it in one line of 4 to 30 words, not {n}; details go in its `note`"
     return None
 
 
@@ -720,6 +724,14 @@ def main(argv):
         decide(path, argv[2], " ".join(argv[3:]))
     elif cmd == "later":
         edit_doc(path, questions.later, argv[2], " ".join(argv[3:]))
+    elif cmd == "note":
+        edit_doc(path, planpage.note, argv[2], " ".join(argv[3:]))
+    elif cmd == "page":
+        page = planpage.refresh(path, load_doc(path), start=True)
+        with suppress(ImportError):    # the task board installed alone has no tidy
+            import tidy
+            tidy.hide(page)
+        print(page)
     elif cmd == "goals":
         print("\n".join(ambitions.goals_check(load(path), Path(argv[2]).read_text(encoding="utf-8"))) or "goals ok")
     elif cmd == "next":

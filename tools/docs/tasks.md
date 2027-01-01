@@ -97,7 +97,10 @@ Status is `todo`, `running`, `done` or `dropped`; `deps`, `serves` and `uses` ar
   - `devloop.py goal` works on the list in this folder or above, never the default one. Where there is none it starts one here and
     lists it in `.git/info/exclude`.
   - This records the yes; it can't prove who gave it.
-- **Goal notes:** `goals.md` holds each goal's prose under a heading tagged `[task: <id>]`; `goals` lists headings to pop
+- **Notes and the page:** `note <id or aid> "<text>"` keeps a task's or an ambition's prose in `tasks.json`; empty text removes it. `page`
+  starts `plan.md` beside it: what waits on the owner, each open ambition with its tasks and notes, then the rest. Every later change to
+  `tasks.json` rewrites it, so nobody edits it. A `plan.md` without the page's own first lines is left alone.
+- **Goal notes, the older way:** `goals.md` holds each goal's prose under a heading tagged `[task: <id>]`; `goals` lists headings to pop
   and live tasks with no heading.
 - **Ambitions:** a task serves an ambition through `serves`. State is derived, never stored: retired,
   needs-hash-out (no live goal), needs-approval (a goal's plan waits for the owner), goals-done (every goal done), in-progress, met (a goal's check is done, or `met` was recorded and no task was added since). Only `met` and

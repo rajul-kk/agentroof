@@ -251,7 +251,10 @@ def test_commits_queued_at_the_same_moment_are_all_kept(tmp_path):
     assert sorted(c["msg"] for c in json.loads(plan.read_text(encoding="utf-8"))["commits"]) == [f"m{i}" for i in range(5)]
 
 
-def test_a_new_registration_must_name_the_lints_it_was_checked_against(tmp_path):
+def test_a_new_registration_must_name_the_lints_it_was_checked_against(tmp_path, monkeypatch):
+    (tmp_path / "architecture-lints.md").write_text("- **A5 Ids.** Text.\n", encoding="utf-8")
+    gaps = timer.memlint.registration_gaps
+    monkeypatch.setattr(timer.memlint, "registration_gaps", lambda path: gaps(path, tmp_path))
     repo = tmp_path / "repo"
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     for gate in ("old", "new"):

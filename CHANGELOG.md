@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **One task id everywhere:** jobs, reviews, hand-offs and queued commits carry the task they were for, taken from the one the session holds.
+- **`plan.md`:** `agentroof page` writes a readable plan from `tasks.json` and keeps it in step; `agentroof note <task> "<text>"` adds detail to it.
+- **House rules are checked:** with `no_ai_credit` or `private_workflow` on, a commit or pull request that breaks them is refused. New:
+  `reviewed_commits`, off by default, makes the commit queue refuse code with no review on record.
+- **The commit queue comes with its code:** `modules/commit-queue/tools/commitq.py` queues and lands commits; you no longer write your own.
+- **Lessons that were never used** in 14 days are listed by `memlint.py prune`, to be turned into a check, merged or retired.
+- **Testing a change to agentroof:** `python tools/selftest.py` runs every test, and an edit to the installed copy itself gets a warning.
+- `loop.py status` reads the log once and does its disk work side by side: about 40% faster here.
+- Removed: `releases` (staged copies of the tools; `safemerge --land` with the test run does the job). `dispatch.py` is part of `slots.py`, and
+  `with_slot.sh` uses `launch.py`.
+
 ## 0.3.1 (2027-01-01)
 
 - **What a task cost:** each task, and each ambition, shows the tokens it used at list price, beside the time. Claude Code only; tasks held at once share it.
