@@ -5,13 +5,14 @@ CLI: python memlint.py [--fix]   (exit 1 if anything is found)
 """
 import re
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from stackconfig import CFG
 
 SHARED = Path(CFG["memory_dir"])
 SHINGLE = 14
+IDLE_DAYS = 14    # a younger lint has not had its chance yet
 ENTRY = re.compile(r"^- \*\*([LA]\d+) (.+?)\*\*(.*?)(?=^- \*\*|^#|\Z)", re.MULTILINE | re.DOTALL)
 PARTS, MAX_WORDS = ("Applies when", "Check", "Catches", "Not"), 120
 CHECKED = re.compile(r"^(#+)?[^\w\n]*Lints checked\b[^\w\n]*", re.MULTILINE | re.IGNORECASE)
@@ -216,12 +217,33 @@ def title_words(title):
     return {w for w in re.findall(r"[a-z0-9]+", title.lower()) if w not in STOP and len(w) > 2}
 
 
-def prune(shared=SHARED, logs=None):
-    """Candidates to shorten the active list; an agent or the owner decides each one (merge, retire, tag)."""
-    rows = lint_entries(shared)
+def idle(rows, recs, logs=None, today=None):
+    """[(id, title, file)] of the unenforced lints older than IDLE_DAYS that no log cites and no incident or hit names."""
     counts = cited(CFG["lint_logs"] if logs is None else logs)
-    out = [f"uncited: {i} {t} ({f}); no log cites it and no tool enforces it: merge, retire or keep with a reason"
-           for i, t, how, f, _ in rows if not counts.get(i) and how.startswith("manual")]
+    used = {r.get("lint") for r in recs if r.get("kind") == "hit" or r.get("outcome") in ("missed", "widened")}
+    born = {r["lint"]: datetime.fromisoformat(r["t"]).date() for r in recs if r.get("outcome") == "lint"}
+    cut = (today or datetime.now().astimezone().date()) - timedelta(days=IDLE_DAYS)
+    return [(i, t, f) for i, t, how, f, body in rows if how.startswith("manual") and not counts.get(i) and i not in used
+            and (born.get(i) or written(body) or cut) <= cut]
+
+
+def written(body):
+    """The latest day a lint's text names ("14 Dec 2026"), or None."""
+    days = []
+    for d in re.findall(r"\b\d{1,2} [A-Z][a-z]{2} 20\d\d\b", body):
+        try:
+            days.append(datetime.strptime(d, "%d %b %Y").date())
+        except ValueError:
+            continue
+    return max(days, default=None)
+
+
+def prune(shared=SHARED, logs=None, recs=None):
+    """Candidates to shorten the active list; an agent or the owner decides each one (merge, retire, tag)."""
+    import learn
+    rows = lint_entries(shared)
+    out = [f"idle: {i} {t} ({f}); {IDLE_DAYS} days or more and never used: make it a check, merge or retire it"
+           for i, t, f in idle(rows, learn.records() if recs is None else recs, logs)]
     for n, (i, t, *_rest) in enumerate(rows):
         for j, u, *_more in rows[n + 1:]:
             a, b = title_words(t), title_words(u)
