@@ -310,8 +310,7 @@ def flags_section(a):
 
 def usage_section(a):
     """Budget warnings, from the orchestration extension, for an opted-in project only."""
-    import usage
-    return usage.warnings()
+    return stackconfig.extension("budget_warnings")()
 
 
 def resume_section():
