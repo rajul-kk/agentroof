@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 (2027-01-01)
 
+- **What a task cost:** each task, and each ambition, shows the tokens it used at list price, beside the time. Claude Code only; tasks held at once share it.
+- **What moves a task:** one in progress says whether a job runs, a job waits for memory, an agent works or its agent is quiet. `--task <id>` on a job says which
+  task it is for.
 - Questions to you come in four kinds, not seven: pick one, approve, look at a result, or do it yourself. Approve covers a cost, going public and any other
   yes or no. Questions asked with the old names still work.
 

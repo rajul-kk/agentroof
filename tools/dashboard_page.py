@@ -189,6 +189,9 @@ const flat=(mark,title,where,side)=>h('div.task',{},h('div.sum',{},h('span.mark.
 const link=p=>'#/p/'+encodeURIComponent(p.path);
 const day=d=>new Date(d+'T00:00').toLocaleDateString([],{day:'numeric',month:'short',year:'numeric'});
 const spent=ts=>{const m=ts.reduce((a,t)=>a+(t.minutes||0)+(t.claim&&t.claim.live&&t.claim.since?Math.max(0,Math.round((Date.now()-new Date(t.claim.since))/6e4)):0),0);return m<1?'':m<60?m+' min':Math.floor(m/60)+' h'+(m%60&&m<6000?' '+m%60+' min':'');};
+const usd=(ts,p)=>{const m=Object.entries(ts).reduce((a,[id,t])=>a+(t.cost||0)+(t.claim&&(p.costs||{})[id]||0),0);return m<.01?'':'about $'+m.toFixed(m<10?2:0);};
+const DOING={job:'Running a job',agent:'Agent working',queued:'Job waiting for memory',quiet:'Agent quiet',nobody:'Nobody on it'};
+const kinds=ts=>Object.entries(DOING).map(([k,v])=>[ts.filter(t=>t.doing===k).length,v.toLowerCase()]).filter(([n])=>n).map(([n,v])=>v+': '+n).join(', ');
 const short=p=>p.name.replace(/^\./,'').replace(/^\d{4}-\d\d-\d\d-(.+?)(-[0-9a-f]{8})?$/,'$1');
 const names=()=>{const c={};for(const p of data.projects)c[short(p)]=(c[short(p)]||0)+1;return p=>c[short(p)]>1?p.path:short(p);};
 const plain=s=>s.replace(/\b([0-9a-f]{8})-[0-9a-f-]{27}\b/g,'$1').replace(/\d{4}-\d\d-\d\dT[\d:]+(?:[+-]\d\d:\d\d|Z)?/g,when);
@@ -235,12 +238,14 @@ function chips(t,side){
 function task(id,t,p,where){
   const w=why(id,t,p);
   const side=t.state==='running'?(t.claim?(t.claim.live?holder(t):'claim expired'):'no claim')
+    :t.state==='done'?usd({[id]:t},p)
     :t.state==='later'?(t.later.until?'until '+day(t.later.until):'no date set'):p.stuck.includes(id)?h('span.you',{},'stuck: needs a new plan'):t.state==='waiting'?'after '+w.deps[0]+(w.deps.length>1?' and '+(w.deps.length-1)+' more':''):t.state==='ready'&&w.held.length?w.held[0]:t.state==='you'?kindOf(t):'';
   const key='t:'+p.path+':'+id,asks=['you','later'].includes(t.state)&&t.decision;
-  return fold('task',key,false,[h('span.mark.'+(t.review?'review':t.state)),asks?h('span',{},h('span.ask',{},t.decision),h('span.where',{},(where?where+', ':'')+id)):h('span.line',{title:t.what},h('span.id',{},id),h('span.where',{},where?where+': ':'',t.what)),chips(t,side),asks&&t.state==='later'?h('span.clip',{},'You said: '+t.later.why):null],()=>
+  const does=t.doing?h('span.chip',{title:t.job||''},DOING[t.doing]):null;
+  return fold('task',key,false,[h('span.mark.'+(t.review?'review':t.state)),asks?h('span',{},h('span.ask',{},t.decision),h('span.where',{},(where?where+', ':'')+id)):h('span.line',{title:t.what},h('span.id',{},id),h('span.where',{},where?where+': ':'',t.what)),chips(t,does?[does,h('span.chip',{title:side},side)]:side),asks&&t.state==='later'?h('span.clip',{},'You said: '+t.later.why):null],()=>
     h('div.body',{},asks||!t.what?h('p',{},t.what||'No description.'):null,
       t.state==='you'&&(EMBED||TOKEN)?taskAnswer(id,t,p):null,
-      h('dl',{},[['You answered',t.answers.map(a=>a.asked+' '+a.said+' ('+a.on+')').join('; ')],['You said',t.later&&t.later.why],['Why not moving',t.state!=='done'&&t.state!=='dropped'&&w.text],['After',t.deps.join(', ')],['Uses',t.uses.join(', ')],['Ambition',t.serves.join(', ')],['Time on it',spent([t])],['Pull requests',t.prs.join(', ')],['Must pass',t.verify],['Check failed',t.state!=='done'&&t.failed_check],
+      h('dl',{},[['You answered',t.answers.map(a=>a.asked+' '+a.said+' ('+a.on+')').join('; ')],['You said',t.later&&t.later.why],['Why not moving',t.state!=='done'&&t.state!=='dropped'&&w.text],['After',t.deps.join(', ')],['Uses',t.uses.join(', ')],['Ambition',t.serves.join(', ')],['Time on it',spent([t])],['Tokens at list price',usd({[id]:t},p)],['Job',t.job],['Pull requests',t.prs.join(', ')],['Must pass',t.verify],['Check failed',t.state!=='done'&&t.failed_check],
         ['Past mistakes',Object.entries(t.asked).map(([k,v])=>k+(v?': '+v:'')).join('; ')],
         ['Held by',t.claim&&t.claim.agent+', '+(t.claim.live?'until ':'expired ')+when(t.claim.until)],['Thread',thread(t)],['Ended by',t.ended_by]]
         .filter(r=>r[1]).map(([a,b])=>[h('dt',{},a),h('dd',{},b)])),
@@ -334,14 +339,16 @@ function needs(){
   return out;
 }
 function working(){
-  const nm=names(),out=[];
-  for(const p of data.projects)for(const [id,t] of byState(p).running)out.push(task(id,t,p,nm(p)));
+  const nm=names(),out=[],held=[];
+  for(const p of data.projects)for(const [id,t] of byState(p).running)held.push([p,id,t]);
+  const at=([,,t])=>Object.keys(DOING).indexOf(t.doing);
+  held.sort((a,b)=>at(a)-at(b)).forEach(([p,id,t])=>out.push(task(id,t,p,nm(p))));
   const tasks=out.length;
   for(const r of data.timeline||[])if(r.state==='overdue')out.push(flat('you',h('span.id',{},r.job),'','past its expected end, '+when(r.due)));
   for(const r of data.ps)if(r.kind==='error')out.push(flat('you',h('span.id',{},r.id),r.detail,'error, '+r.state));
   const jobs=(data.timeline||[]).filter(r=>r.state==='running').length,queued=queue().length;
   if(jobs||queued)out.push(flat('running',h('a.link',{href:'#/machine','data-k':'jobs'},[jobs?plural(jobs,'job')+' running':'',queued?queued+' queued':''].filter(Boolean).join(', '))));
-  return {rows:out,tasks};
+  return {rows:out,tasks,kinds:kinds(held.map(x=>x[2]))};
 }
 const queue=()=>data.ps.filter(r=>r.kind==='queued'||r.kind==='handoff');
 function nowView(){
@@ -356,7 +363,7 @@ function nowView(){
   return [
     h('h1',{style:'margin-bottom:16px'},need.length?plural(need.length,'thing needs','things need')+' you':'Nothing needs you right now'),
     ...finder(data.projects,()=>[
-    band('you',need,true),band('review',of('review'),true),band('running',work.rows,true,work.tasks),
+    band('you',need,true),band('review',of('review'),true),band('running',work.rows,true,[work.tasks||'',work.kinds?' ('+work.kinds+')':'']),
     band('ready',of('ready'),!need.length),band('later',of('later'),false),
     h('h2',{},'Projects'),
     data.projects.length?rows('projects',all.filter(live).map(row),8):h('p',{},'No project has a tasks.json yet. Say "use devloop" in a project to create one.'),
@@ -505,7 +512,7 @@ function workView(p){
   const goal=([id,a])=>{
     const mine=of(id),tasks=Object.fromEntries(a.goals.map(t=>[t,p.tasks[t]]));
     return h(up(a)?'div.goal.sub':'div.goal',{},fold('aim','goal:'+p.path+':'+id,mine.length>0,[h('span.clip',{title:a.what},h('span.id',{},id),' ',a.what),
-        h('div.proj',{},h('span.where',{},{'needs-approval':h('b.you',{},'Waiting for your yes'),'needs-hash-out':'No tasks yet'}[a.state]||Object.values(tasks).filter(t=>t.state==='done').length+' of '+plural(a.goals.length,'task')+' done'+(spent(Object.values(tasks))?', '+spent(Object.values(tasks))+' spent':'')),track({tasks},true))],
+        h('div.proj',{},h('span.where',{},{'needs-approval':h('b.you',{},'Waiting for your yes'),'needs-hash-out':'No tasks yet'}[a.state]||Object.values(tasks).filter(t=>t.state==='done').length+' of '+plural(a.goals.length,'task')+' done'+(spent(Object.values(tasks))?', '+spent(Object.values(tasks))+' spent':'')+(usd(tasks,p)?', '+usd(tasks,p)+' of tokens':'')),track({tasks},true))],
       ()=>[h('dl',{},[['Done when',a.done_when],['Limits',a.limits],['Your yes',a.yes]].filter(r=>r[1]).map(([k,v])=>[h('dt',{},k),h('dd',{},v)])),
         a.state==='needs-hash-out'?h('p',{},promptButton('go:'+p.path+id,'Use devloop. Work on ambition '+id+' in '+p.path+': '+a.what,EMBED?'Start in this thread':'Copy start prompt')):null,
         mine.length?rows('goal:'+p.path+':'+id,mine.map(([t,x])=>task(t,x,p))):null]));

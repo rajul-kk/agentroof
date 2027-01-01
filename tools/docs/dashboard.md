@@ -42,6 +42,10 @@ T3's own database, read-only; anything unexpected there gives none) and `alerts`
 notifications while it is open. The page remembers the ids it has shown in `localStorage`, so it alerts only on new
 ones, and shows none while `quiet` is set.
 
+A task in progress is moved by a job (`job`, or `queued` while it waits for memory) when a queued job names it (`--task`), or was started from its project by an
+agent that holds no other task there; by an agent (`agent`) when the holder's transcript changed in the last 10 minutes; else it is `quiet`, or `nobody` when its claim ran out. Tools without
+transcripts count as working while their claim lasts. Costs: [tasks.md](tasks.md).
+
 A running task is in review when it has a pull request (`prs`), an open `review` handoff names it, or it is a goal's final check. A failed check, a failed or late job, a lint missed again, a gap for others and the Code tab each have a button that copies a prompt for an agent (in a chat it sends it). The buttons change nothing themselves.
 
 Projects come from the task lists named in the event log, recent sessions, `orchestration` and the folders in `names`.
