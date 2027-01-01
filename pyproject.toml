@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agentroof"
-version = "0.3.0"
+version = "0.3.1"
 description = "One roof over your coding agents: every project and account on one page, with one task list, job queue and memory"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -21,4 +21,4 @@ devloop = "suite:main"
 
 [tool.setuptools]
 package-dir = { "" = "tools" }
-py-modules = ["jobq", "launch", "dispatch", "slots", "proc", "eventlog", "resumestate", "learn", "stackconfig", "stalelock", "taskboard", "taskgraph", "taskcheck", "ambitions", "questions", "hub", "safemerge", "worktrees", "rooms", "ready", "suite"]
+py-modules = ["jobq", "launch", "dispatch", "slots", "proc", "eventlog", "resumestate", "learn", "stackconfig", "stalelock", "taskboard", "taskgraph", "cost", "taskcheck", "ambitions", "questions", "hub", "safemerge", "worktrees", "rooms", "ready", "suite"]
