@@ -245,7 +245,8 @@ def claim(path, tid, agent, hours=LEASE_H, renew=False, at=None, attempt=None):
             t["claim"]["took_over_from"] = st[1]
         save(path, tasks)
     # resume.py finds every project's graph from these, whatever directory the session runs in
-    eventlog.emit("taskgraph", "renewed" if renew else "claimed", task=tid, agent=agent, tasks=Path(path).resolve().as_posix())
+    eventlog.emit("taskgraph", "renewed" if renew else "claimed", task=tid, agent=agent, tasks=Path(path).resolve().as_posix(),
+                  until=t["claim"]["until"])
     return t["claim"]
 
 
@@ -256,6 +257,16 @@ def minutes(task, at):
         return spent
     held = min(at, datetime.fromisoformat(c["until"])) - datetime.fromisoformat(c["at"])
     return spent + max(0, round(held.total_seconds() / 60))
+
+
+def cost(path, tid, at=None):
+    """$ of tokens under the task's current claim, or nothing; a transcript that can't be read never stops a task from ending."""
+    import cost as tokens
+    try:
+        claim = load(path).get(tid, {}).get("claim")
+        return claim and tokens.spent(Path(path).resolve().as_posix(), tid, claim, at)
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"{tid}: cost not counted: {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
 def link(doc, tid, url):
@@ -328,6 +339,7 @@ def finish(path, tid, status, agent=None, at=None, attempt=None, work=None, note
     verify (README.md). `work` is the commit the shared branch moves to in the same step; `note` what shows a goal is met."""
     passed = passed_check(path, tid, agent) if status == "done" else None
     checked = verified(path, tid, agent, at, attempt) if status == "done" else None
+    usd = cost(path, tid, at)
     with locked(path) as held:
         tasks = load(path)
         if tid not in tasks:
@@ -356,6 +368,8 @@ def finish(path, tid, status, agent=None, at=None, attempt=None, work=None, note
         task["status"] = status
         if spent := minutes(task, ended):
             task["minutes"] = spent
+        if usd and st:
+            task["cost"] = round(task.get("cost", 0) + usd, 2)
         task.pop("claim", None)
         if note:
             task["note"] = note
