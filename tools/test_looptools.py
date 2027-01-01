@@ -693,7 +693,7 @@ def test_scheduled_repos_read_from_the_queue(tmp_path):
 def test_memory_check_only_for_memory_paths(monkeypatch):
     monkeypatch.setattr(memlint, "lint", lambda: ["x differs"])
     assert hooks.memory_check({"tool_input": {"file_path": "D:\\Work\\repo\\a.py"}}) is None
-    out = hooks.memory_check({"tool_input": {"file_path": "C:\\Users\\me\\.claude-shared-memory\\code-lints.md"}})
+    out = hooks.memory_check({"tool_input": {"file_path": f"C:\\Users\\me\\{hooks.MEMORY_DIRS[0]}\\code-lints.md"}})
     assert "x differs" in out["hookSpecificOutput"]["additionalContext"]
     monkeypatch.setattr(memlint, "lint", lambda: [])
     assert hooks.memory_check({"tool_input": {"file_path": "C:/Users/me/.claude/projects/p/memory/a.md"}}) is None
