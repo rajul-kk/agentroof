@@ -321,3 +321,19 @@ def test_add_refuses_what_the_house_rules_forbid(tmp_path, monkeypatch):
     timer.receipts.record("short", ".", ["a.py"], why="one line")
     timer.append(plan, "fix: x", ["a.py"])
     assert len(json.loads(plan.read_text(encoding="utf-8"))["commits"]) == 2
+
+
+def test_a_path_is_queued_as_git_names_it_and_one_outside_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(timer.receipts, "missing", lambda *_: {})
+    repo, plan = tmp_path / "repo", tmp_path / "plan.json"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / "d").mkdir()
+    (repo / "d" / "a.txt").write_text("a", encoding="utf-8")
+    (tmp_path / "out.txt").write_text("a", encoding="utf-8")
+    plan.write_text(json.dumps({"repo": str(repo), "commits": []}), encoding="utf-8")
+    for path in ("./d/a.txt", str(repo / "d" / "a.txt"), "d/../d/a.txt"):
+        timer.add(".", "m", path)
+    assert [list(c["blobs"]) for c in json.loads(plan.read_text(encoding="utf-8"))["commits"]] == [["d/a.txt"]] * 3
+    for path in ("../out.txt", str(tmp_path / "out.txt"), "rm:../out.txt"):
+        with pytest.raises(SystemExit, match="not in"):
+            timer.add(".", "m", path)
