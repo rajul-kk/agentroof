@@ -2,7 +2,6 @@
 import hashlib
 import json
 
-import dispatch
 import launch
 import loop
 import detection
@@ -40,7 +39,7 @@ def test_resources_validation_and_precedence(tmp_path, monkeypatch):
     monkeypatch.setattr(launch.learn, "peak_gb", lambda job: 20.0)
     monkeypatch.setitem(slots.CFG, "resources", {"os_reserve_gb": 4.0, "limits": {"heavy": 0}})
     assert launch.size("big", "heavy", "auto")[0] == 11.7
-    tid, why = dispatch.request("big", "heavy", 1.0, 5, 1, root=tmp_path, mem=lambda: (15.76, 12.0))
+    tid, why = slots.request("big", "heavy", 1.0, 5, 1, root=tmp_path, mem=lambda: (15.76, 12.0))
     assert tid is None and "0 heavy slots" in why
     monkeypatch.setitem(slots.CFG, "resources", {"os_reserve_gb": 16.0})
     assert launch.size("big", "heavy", "auto")[0] == 0.0
