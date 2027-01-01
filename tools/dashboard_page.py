@@ -308,7 +308,7 @@ function answerBox(key,answers,save,prompt){
 const kindOf=t=>(data.kinds||{})[(t.ask||{}).kind]||'Not sorted yet';
 function taskAnswer(id,t,p){
   const a=t.ask||{},same=x=>(a.pick||'').toLowerCase()===x.toLowerCase();
-  const opts=t.step==='ok'?['Yes']:a.options&&a.options.length?a.options:a.kind==='do'?['Done']:!a.kind||a.kind==='tell'?[]:['Yes','No'];
+  const opts=t.step==='ok'?['Yes']:a.options&&a.options.length?a.options:a.kind==='do'?['Done']:!a.kind?[]:['Yes','No'];
   return [a.pick?h('p',{},h('b',{},'Recommended: '+a.pick),a.why?', because '+a.why:''):null,
     answerBox('t:'+p.path+id,opts.map(x=>[x,same(x)]),async x=>{const j=await write('/api/decide',{project:p.path,task:id,answer:x});return 'Saved'+(j.decision?' as '+j.decision+' in decisions.md':'');},
       x=>'Use devloop. My answer to task '+id+' in '+p.path+' ("'+(t.decision||t.what)+'"): '+x+'. Record it with `'+(t.step==='ok'?'approve '+id.replace(/-ok$/,''):'decide '+id)+' "<my words>"` and carry on.')];

@@ -53,14 +53,11 @@ the one that governs a step before acting, and before reporting done check the w
   | Kind | When |
   |---|---|
   | `choose` | they pick between 2 to 4 answers: a pass mark, a licence, a direction |
-  | `allow` | a yes or no to something I may not do alone: deleting their files, changing their setup, widening a limit |
-  | `spend` | money, quota or long machine time; the question holds the number |
-  | `publish` | anything others will see: a release, a pull request, a comment, an email |
+  | `approve` | a yes or no to what I may not do alone: a cost (the question holds the number), anything others will see (a release, a pull request, an email), deleting their files, changing their setup |
   | `check` | they judge a result with their own eyes |
-  | `do` | only they can: sign in, sign, plug in, pay |
-  | `tell` | a fact or file only they have |
+  | `do` | only they can: sign in, sign, plug in, or give a fact or file only they have |
 
-  All but `do` and `tell` need my recommendation. Their answer: `decide <id> "<their words>"`, which hands the task back to me. Only their own words count.
+  All but `do` need my recommendation. Their answer: `decide <id> "<their words>"`, which hands the task back to me. Only their own words count.
 - **A goal with a finish line** ("Goal: ... Done when: ... Limits: ...") gets one approval and a final check:
   1. In the project's folder, `devloop.py goal "<their words>"`. Limits are theirs; never invent or widen one.
      Where it plainly serves a live ambition (`devloop.py ambitions`), add `Under: <aid>` and say so when you show the plan.

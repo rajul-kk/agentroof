@@ -266,11 +266,11 @@ def test_dashboard_answer_records_a_decision_and_clears_the_question(graph, get)
 
 def test_dashboard_answers_a_task_and_takes_a_new_ambition(graph, get):
     project = graph.parent.resolve().as_posix()
-    taskgraph.edit_doc(graph, questions.ask, "d", "spend", "Run it again for 12 dollars?", "", "no: one run settles it")
+    taskgraph.edit_doc(graph, questions.ask, "d", "approve", "Run it again for 12 dollars?", "", "no: one run settles it")
     seen = json.loads(get("/api/snapshot")[2])
     proj = next(p for p in seen["projects"] if "d" in p["tasks"])
-    assert proj["tasks"]["d"]["ask"] == {"kind": "spend", "options": [], "pick": "no", "why": "one run settles it"}
-    assert seen["kinds"]["spend"] == "Approve a cost" and any("a waits on the owner" in x for x in proj["upkeep"])
+    assert proj["tasks"]["d"]["ask"] == {"kind": "approve", "options": [], "pick": "no", "why": "one run settles it"}
+    assert seen["kinds"]["approve"] == "Approve" and any("a waits on the owner" in x for x in proj["upkeep"])
     assert post(get, "/api/decide", {"project": project, "task": "d", "answer": "no"})[0] == 200
     d = taskgraph.load(graph)["d"]
     assert (d["status"], d.get("owner"), d["answers"][0]["said"]) == ("todo", None, "no")

@@ -27,9 +27,9 @@ def run(path, *argv):
     (("choose", "Which", "chart", "do", "we", "use?"), "2 to 4 answers"),
     (("choose", "Which", "chart", "do", "we", "use?", "--options", "Bar | Line"), "recommend"),
     (("choose", "Which", "chart", "do", "we", "use?", "--options", "Bar | Line", "--pick", "Pie: it is very round"), "starting with one of Bar, Line"),
-    (("allow", "May I delete the old runs?", "--pick", "yes"), "recommend"),
-    (("spend", "Pay for the large run?", "--pick", "yes: nothing else settles it"), "as a number"),
-    (("tell", "Name?"), "4 to 30 words"),
+    (("approve", "May I delete the old runs?", "--pick", "yes"), "recommend"),
+    (("approve", "Pay for the large run?", "--pick", "yes: nothing else settles it"), "as a number"),
+    (("do", "Name?"), "4 to 30 words"),
 ])
 def test_a_question_says_what_it_needs_and_what_is_recommended(tasks, argv, why):
     with pytest.raises(SystemExit, match=why):
@@ -121,3 +121,9 @@ def test_named_ambitions_get_the_next_numbers_and_their_old_names_still_work(tas
     assert doc["ambitions"]["goal1"]["under"] == "a8" and doc["tasks"]["a7-wider-sweep"]["serves"] == ["a8"]
     run(tasks, "serve", "pick-a-chart", "speed")
     assert tg.load(tasks)["pick-a-chart"]["serves"] == ["a8"]
+
+
+def test_a_question_asked_with_an_old_kind_still_shows_as_one_of_the_four(tasks):
+    run(tasks, "ask", "pick-a-chart", "publish", "Put the chart on the public page?", "--pick", "yes: the numbers are checked")
+    assert tg.load(tasks)["pick-a-chart"]["ask"]["kind"] == "approve"
+    assert questions.kind({"ask": {"kind": "spend"}}) == "approve" and questions.kind({"ask": {"kind": "tell"}}) == "do" and len(questions.KINDS) == 4

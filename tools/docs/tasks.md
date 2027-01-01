@@ -43,21 +43,18 @@ Status is `todo`, `running`, `done` or `dropped`; `deps`, `serves` and `uses` ar
 - **Adding one:** `add <id> <what> [--for <aid>] [--after <id,id>] [--check <command>]` in one step; `after <id> <id,id>` adds an order later. An unknown task or a
   circle is refused.
 - **Questions to the owner** (`questions.py`): `ask <id> <kind> <question> [--options "A | B"] [--pick "A: why"]` hands a todo task to the owner. The question has 4 to
-  30 words; `choose` needs 2 to 4 options, `spend` a number in the question, and all kinds but `do` and `tell` a recommendation with its reason.
+  30 words; `choose` needs 2 to 4 options, a question about cost a number, and all kinds but `do` a recommendation with its reason.
   `decide <id> <their words>` keeps the answer in `answers`, adds a row to `decisions.md` if the project has one, and hands the task back to agents; a `do` task that
   was the owner's from the start is done instead. The next `claim` of the task, or of one that waits for it, prints the answer.
 
   | Kind | The owner |
   |---|---|
   | `choose` | picks one |
-  | `allow` | says yes or no to something an agent may not do alone |
-  | `spend` | approves a cost: money, quota or machine time |
-  | `publish` | approves something others will see |
+  | `approve` | says yes or no to something an agent may not do alone: a cost, something others will see, a deletion |
   | `check` | looks at a result |
-  | `do` | does it themselves |
-  | `tell` | gives a fact or a file |
+  | `do` | does it themselves, or gives a fact or file only they have |
 
-  A task of the owner's with no kind shows as `not sorted`. An open question in `handoff.md` can name its kind too: `Owner: (spend) ...`.
+  A task of the owner's with no kind shows as `not sorted`. An open question in `handoff.md` can name its kind too: `Owner: (approve) ...`.
   `later <id> <their words> [YYYY-MM-DD]` records that they put it off (`later: {why, until}`): it leaves `next`, can't be claimed or
   started, and the status block lists it as `LATER`, the dashboard as "Put off by you". It comes back on its date, or with `ask`.
 - **Shared list:** for agents on several computers. `share <url> [branch]` puts the list in a git repo beside the project's
