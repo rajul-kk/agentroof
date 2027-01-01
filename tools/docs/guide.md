@@ -93,6 +93,7 @@ Each project using `agentroof` keeps a small set of untracked files so sessions 
 | File | Purpose |
 |---|---|
 | `tasks.json` | The single source of truth for tasks, their status (`todo`, `running`, `done`, `dropped`), dependencies, shared resources (like a heavy job lock or a reviewer), and who currently holds each task. |
+| `plan.md` | The plan as a page to read, written from `tasks.json` after every change (`agentroof page` starts it). It replaces the two files below, which older projects still keep by hand. |
 | `goals.md` | Short-term work (1–2 days): one heading per task tagged `[task: <id>]`, saying what "done" looks like. |
 | `ambitions.md` | What you want from the project, one numbered heading each (`a1`, `a2`), with a current confidence note. |
 | `context.md` | Short running log of what happened, what launched, what failed, and what finished. |
