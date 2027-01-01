@@ -10,7 +10,6 @@ from pathlib import Path
 import agents
 import ambitions
 import codegraph
-import dispatch
 import eventlog
 import handoffs
 import proc
@@ -41,7 +40,7 @@ def core_ps_rows(now):
                            f"{h['cls']} slot {h['id']}, {h['ram_gb']:g} GB")
                           for h in slots.holders(slots.ROOT, prune=False)]),
         ("queue", lambda: [("queued", t["job"], "", "waiting", f"{t['cls']} {t['ram_gb']:g} GB")
-                           for t in dispatch.waiting(slots.ROOT)]),
+                           for t in slots.waiting(slots.ROOT)]),
         ("services", lambda: [("service", n, "", s, "") for n, s in sorted(services.view(now).items())]),
     ]
     for name, fn in sources:
