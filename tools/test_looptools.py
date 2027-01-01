@@ -15,7 +15,6 @@ import questions
 
 sys.path.append(str(Path(__file__).resolve().parent))
 import codegraph  # noqa: E402
-import dispatch  # noqa: E402
 import eventlog  # noqa: E402
 import gitguard  # noqa: E402
 import hooks  # noqa: E402
@@ -216,36 +215,36 @@ def test_a_tick_with_nothing_queued_clears_a_dead_holder(tmp_path):
     dead = dict(id="dead", job="j", cls="medium", ram_gb=1, expected_min=30, pid=999999,
                 start=datetime.now().isoformat(timespec="seconds"))
     (tmp_path / "slots" / "dead.json").write_text(json.dumps(dead))
-    assert dispatch.tick(tmp_path, lambda: (15.7, 12.0)) == []
+    assert slots.tick(tmp_path, lambda: (15.7, 12.0)) == []
     assert not (tmp_path / "slots" / "dead.json").exists()
 
 
 def test_a_grant_whose_tick_died_before_the_ticket_write_is_adopted(tmp_path, monkeypatch):
     monkeypatch.setattr(eventlog, "LOG", tmp_path / "ev.jsonl")
     mem = lambda: (15.7, 12.0)
-    t = dispatch.request("a", "heavy", 1, 30, os.getpid(), root=tmp_path, mem=mem)[0]
-    real = dispatch._write
+    t = slots.request("a", "heavy", 1, 30, os.getpid(), root=tmp_path, mem=mem)[0]
+    real = slots._write
 
     def die(*_a):
         raise SystemExit("tick process killed")      # the slot is written, the ticket is not (P2 admission d1-417)
-    monkeypatch.setattr(dispatch, "_write", die)
+    monkeypatch.setattr(slots, "_write", die)
     with pytest.raises(SystemExit):
-        dispatch.tick(tmp_path, mem)
-    monkeypatch.setattr(dispatch, "_write", real)
-    assert dispatch.wait(t, timeout_min=0, poll_s=0, root=tmp_path, mem=mem) == t
+        slots.tick(tmp_path, mem)
+    monkeypatch.setattr(slots, "_write", real)
+    assert slots.wait(t, timeout_min=0, poll_s=0, root=tmp_path, mem=mem) == t
     assert [h["id"] for h in slots.holders(tmp_path)] == [t]
 
 
 def test_an_adopted_heavy_grant_gets_its_owner_record_so_release_frees_the_lock(tmp_path, monkeypatch):
     monkeypatch.setattr(eventlog, "LOG", tmp_path / "ev.jsonl")
     mem = lambda: (15.7, 12.0)
-    t = dispatch.request("h", "heavy", 1, 30, os.getpid(), root=tmp_path, mem=mem)[0]
+    t = slots.request("h", "heavy", 1, 30, os.getpid(), root=tmp_path, mem=mem)[0]
     with monkeypatch.context() as m, pytest.raises(SystemExit):
         m.setattr(slots, "write_owner", lambda *_a: (_ for _ in ()).throw(SystemExit("killed after the dir")))
-        dispatch.tick(tmp_path, mem)
+        slots.tick(tmp_path, mem)
     assert (tmp_path / "heavy").is_dir() and not (tmp_path / "heavy" / "owner.txt").exists()
     (tmp_path / "heavy" / "owner.txt").write_text("")              # or a crash left it empty
-    assert dispatch.wait(t, timeout_min=0, poll_s=0, root=tmp_path, mem=mem) == t
+    assert slots.wait(t, timeout_min=0, poll_s=0, root=tmp_path, mem=mem) == t
     slots.release(t, root=tmp_path)
     assert not (tmp_path / "heavy").exists()
 
@@ -253,67 +252,67 @@ def test_an_adopted_heavy_grant_gets_its_owner_record_so_release_frees_the_lock(
 def test_adoption_comes_before_admission_order_and_needs_a_valid_matching_holder(tmp_path, monkeypatch):
     monkeypatch.setattr(eventlog, "LOG", tmp_path / "ev.jsonl")
     me, mem = os.getpid(), (lambda: (15.7, 12.0))
-    big = dispatch.request("big", "heavy", 9, 30, me, root=tmp_path, mem=mem)[0]
-    small = dispatch.request("small", "light", 1, 30, me, root=tmp_path, mem=mem)[0]
+    big = slots.request("big", "heavy", 9, 30, me, root=tmp_path, mem=mem)[0]
+    small = slots.request("small", "light", 1, 30, me, root=tmp_path, mem=mem)[0]
     slots.acquire("small", "light", 1, 30, me, root=tmp_path, mem=mem, from_queue=True, sid=small)   # dead tick's grant
     (tmp_path / "slots" / f"{big}.json").write_text("{trunc")        # half a record: never adopted
-    granted = dict(dispatch.tick(tmp_path, lambda: (15.7, 3.0)))   # big is short of RAM and stops the ordered pass
-    assert granted == {small: small} and not dispatch.waiting(tmp_path)[0].get("sid")
+    granted = dict(slots.tick(tmp_path, lambda: (15.7, 3.0)))   # big is short of RAM and stops the ordered pass
+    assert granted == {small: small} and not slots.waiting(tmp_path)[0].get("sid")
 
 
 def test_queue_grants_in_request_order(tmp_path, monkeypatch):
     monkeypatch.setattr(eventlog, "LOG", tmp_path / "ev.jsonl")
     me, low, high = os.getpid(), (lambda: (15.7, 2.0)), (lambda: (15.7, 12.0))
-    a, b, c = (dispatch.request(j, cls, gb, 30, me, root=tmp_path, mem=high)[0]
+    a, b, c = (slots.request(j, cls, gb, 30, me, root=tmp_path, mem=high)[0]
                for j, cls, gb in (("a", "medium", 4), ("b", "light", 0.5), ("c", "medium", 6)))
-    assert dispatch.tick(tmp_path, low) == []                     # nothing fits
+    assert slots.tick(tmp_path, low) == []                     # nothing fits
     direct = ("direct", "light", 0.5, 30, me)                     # a wrapper polling slots.acquire with its pid
     assert slots.acquire(*direct, root=tmp_path, mem=low) == (None, "queued: 4 of 4")
-    d = dispatch.waiting(tmp_path)[-1]["id"]
-    assert [t for t, _ in dispatch.tick(tmp_path, high)] == [a, b]  # c: 12 - 4.5 granted < 6 + 2 margin
-    assert [t["id"] for t in dispatch.waiting(tmp_path)] == [c, d]
-    assert dispatch.wait(a, root=tmp_path, mem=low) and not (tmp_path / "queue" / f"{a}.json").exists()
-    assert dispatch.wait(c, timeout_min=0, root=tmp_path, mem=low) is None
+    d = slots.waiting(tmp_path)[-1]["id"]
+    assert [t for t, _ in slots.tick(tmp_path, high)] == [a, b]  # c: 12 - 4.5 granted < 6 + 2 margin
+    assert [t["id"] for t in slots.waiting(tmp_path)] == [c, d]
+    assert slots.wait(a, root=tmp_path, mem=low) and not (tmp_path / "queue" / f"{a}.json").exists()
+    assert slots.wait(c, timeout_min=0, root=tmp_path, mem=low) is None
     assert slots.acquire("no-pid", "light", 0.5, 30, root=tmp_path, mem=low)[0] is None  # d is still ahead
-    assert slots.acquire(*direct, root=tmp_path, mem=high)[0] and dispatch.waiting(tmp_path) == []
+    assert slots.acquire(*direct, root=tmp_path, mem=high)[0] and slots.waiting(tmp_path) == []
     assert eventlog.state(tmp_path / "ev.jsonl")["a"]["event"] == "granted"
 
 
 def test_wait_can_keep_its_place_past_the_timeout(tmp_path, monkeypatch):
     monkeypatch.setattr(eventlog, "LOG", tmp_path / "ev.jsonl")
     low = lambda: (15.7, 1.0)
-    t = dispatch.request("j", "medium", 4, 30, os.getpid(), root=tmp_path, mem=low)[0]
-    assert dispatch.wait(t, timeout_min=0, poll_s=0, root=tmp_path, mem=low, withdraw=False) is None
-    assert [w["id"] for w in dispatch.waiting(tmp_path)] == [t]
+    t = slots.request("j", "medium", 4, 30, os.getpid(), root=tmp_path, mem=low)[0]
+    assert slots.wait(t, timeout_min=0, poll_s=0, root=tmp_path, mem=low, withdraw=False) is None
+    assert [w["id"] for w in slots.waiting(tmp_path)] == [t]
 
 
 def test_backfill_only_jobs_that_end_before_the_starved_head_fits(tmp_path, monkeypatch):
     monkeypatch.setattr(eventlog, "LOG", tmp_path / "ev.jsonl")
     me, mem = os.getpid(), (lambda: (15.7, 7.0))
     slots.acquire("run", "medium", 4, 60, me, root=tmp_path, mem=lambda: (15.7, 12.0))   # ends in about 60 min
-    head = dispatch.request("head", "medium", 6, 30, me, root=tmp_path, mem=mem)[0]     # fits once "run" ends
-    dispatch.request("long", "light", 1, 90, me, root=tmp_path, mem=mem)
-    short = dispatch.request("short", "light", 1, 40, me, root=tmp_path, mem=mem)[0]
-    assert dispatch.tick(tmp_path, mem) == [(short, short)]                              # long would delay head
+    head = slots.request("head", "medium", 6, 30, me, root=tmp_path, mem=mem)[0]     # fits once "run" ends
+    slots.request("long", "light", 1, 90, me, root=tmp_path, mem=mem)
+    short = slots.request("short", "light", 1, 40, me, root=tmp_path, mem=mem)[0]
+    assert slots.tick(tmp_path, mem) == [(short, short)]                              # long would delay head
     assert eventlog.state(tmp_path / "ev.jsonl")["short"]["backfill"] == head
-    late = dispatch.request("late", "light", 1, 40, me, root=tmp_path, mem=mem)[0]
+    late = slots.request("late", "light", 1, 40, me, root=tmp_path, mem=mem)[0]
     file = tmp_path / "queue" / f"{head}.json"
     asked = json.loads(file.read_text(encoding="utf-8"))
     file.write_text(json.dumps({**asked, "t": asked["t"] - int(31 * 60e9)}), encoding="utf-8")
-    monkeypatch.setattr(dispatch, "BACKFILL_STOP_MIN", 0)                                # head has waited too long
-    assert dispatch.tick(tmp_path, mem) == [] and late in [w["id"] for w in dispatch.waiting(tmp_path)]
-    monkeypatch.setattr(dispatch, "BACKFILL_STOP_MIN", 60)
-    assert dispatch.tick(tmp_path, lambda: (15.7, 1.0)) == []                            # nothing fits
+    monkeypatch.setattr(slots, "BACKFILL_STOP_MIN", 0)                                # head has waited too long
+    assert slots.tick(tmp_path, mem) == [] and late in [w["id"] for w in slots.waiting(tmp_path)]
+    monkeypatch.setattr(slots, "BACKFILL_STOP_MIN", 60)
+    assert slots.tick(tmp_path, lambda: (15.7, 1.0)) == []                            # nothing fits
 
 
 def test_jobs_that_fit_run_while_programs_outside_the_queue_hold_what_the_first_needs(tmp_path):
     me, mem = os.getpid(), (lambda: (15.7, 3.4))
-    big = dispatch.request("big", "medium", 3.6, 540, me, root=tmp_path, mem=mem)[0]
-    small = dispatch.request("small", "light", 0.9, 700, me, root=tmp_path, mem=mem)[0]
+    big = slots.request("big", "medium", 3.6, 540, me, root=tmp_path, mem=mem)[0]
+    small = slots.request("small", "light", 0.9, 700, me, root=tmp_path, mem=mem)[0]
     file = tmp_path / "queue" / f"{big}.json"
     asked = json.loads(file.read_text(encoding="utf-8"))
     file.write_text(json.dumps({**asked, "t": asked["t"] - int(600 * 60e9)}), encoding="utf-8")
-    assert dispatch.tick(tmp_path, mem) == [(small, small)]
+    assert slots.tick(tmp_path, mem) == [(small, small)]
 
 
 @pytest.mark.parametrize("order, line", [("mixed", ["quick", "urgent", "first", "long"]), ("arrival", ["urgent", "first", "long", "quick"]),
@@ -321,9 +320,9 @@ def test_jobs_that_fit_run_while_programs_outside_the_queue_hold_what_the_first_
 def test_whose_turn_it_is(tmp_path, monkeypatch, order, line):
     me, mem = os.getpid(), (lambda: (15.7, 1.0))
     for job, minutes, priority in (("first", 60, None), ("long", 300, None), ("quick", 5, None), ("urgent", 70, "high")):
-        dispatch.request(job, "light", 1, minutes, me, root=tmp_path, mem=mem, priority=priority)
+        slots.request(job, "light", 1, minutes, me, root=tmp_path, mem=mem, priority=priority)
     monkeypatch.setitem(stackconfig.CFG, "settings", {"queue_order": order})
-    got = [t["job"] for t in dispatch.waiting(tmp_path)]
+    got = [t["job"] for t in slots.waiting(tmp_path)]
     assert got == line
 
 
@@ -342,44 +341,44 @@ def test_queue_full_class_drops_dead_and_impossible(tmp_path, monkeypatch):
     monkeypatch.setattr(eventlog, "LOG", tmp_path / "ev.jsonl")
     me, mem = os.getpid(), (lambda: (15.7, 12.0))
     dead = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"], capture_output=True, text=True)
-    first = dispatch.request("h1", "heavy", 2, 30, me, root=tmp_path, mem=mem)[0]
-    gone = dispatch.request("gone", "medium", 1, 30, int(dead.stdout), root=tmp_path, mem=mem)[0]
-    second = dispatch.request("h2", "heavy", 2, 30, me, root=tmp_path, mem=mem)[0]
-    light = dispatch.request("l", "light", 1, 30, me, root=tmp_path, mem=mem)[0]
-    granted = [t for t, _ in dispatch.tick(tmp_path, mem)]
-    assert granted == [first, light] and gone not in [t["id"] for t in dispatch._tickets(tmp_path)]
-    assert [t["id"] for t in dispatch.waiting(tmp_path)] == [second]  # the heavy class is full, not the RAM
-    assert dispatch.request("big", "heavy", 15, 30, me, root=tmp_path, mem=mem)[0] is None
-    assert dispatch.request("x", "huge", 1, 30, me, root=tmp_path, mem=mem)[0] is None
+    first = slots.request("h1", "heavy", 2, 30, me, root=tmp_path, mem=mem)[0]
+    gone = slots.request("gone", "medium", 1, 30, int(dead.stdout), root=tmp_path, mem=mem)[0]
+    second = slots.request("h2", "heavy", 2, 30, me, root=tmp_path, mem=mem)[0]
+    light = slots.request("l", "light", 1, 30, me, root=tmp_path, mem=mem)[0]
+    granted = [t for t, _ in slots.tick(tmp_path, mem)]
+    assert granted == [first, light] and gone not in [t["id"] for t in slots._tickets(tmp_path)]
+    assert [t["id"] for t in slots.waiting(tmp_path)] == [second]  # the heavy class is full, not the RAM
+    assert slots.request("big", "heavy", 15, 30, me, root=tmp_path, mem=mem)[0] is None
+    assert slots.request("x", "huge", 1, 30, me, root=tmp_path, mem=mem)[0] is None
 
 
 def test_queue_counts_new_grants_across_waiters(tmp_path, monkeypatch):
     monkeypatch.setattr(eventlog, "LOG", tmp_path / "ev.jsonl")
     me, mem = os.getpid(), (lambda: (15.7, 7.0))   # the OS figure stays at 7 GB until the jobs allocate
-    a, b = (dispatch.request(j, "medium", 4, 30, me, root=tmp_path, mem=mem)[0] for j in "ab")
-    assert [t for t, _ in dispatch.tick(tmp_path, mem)] == [a]
-    assert dispatch.tick(tmp_path, mem) == []      # b's own waiter: a still counts against the 7 GB
+    a, b = (slots.request(j, "medium", 4, 30, me, root=tmp_path, mem=mem)[0] for j in "ab")
+    assert [t for t, _ in slots.tick(tmp_path, mem)] == [a]
+    assert slots.tick(tmp_path, mem) == []      # b's own waiter: a still counts against the 7 GB
 
 
 def test_wait_polls_on_through_a_busy_queue_lock(tmp_path, monkeypatch):
     monkeypatch.setattr(eventlog, "LOG", tmp_path / "ev.jsonl")
-    mem, real, calls = (lambda: (15.7, 12.0)), dispatch.tick, []
+    mem, real, calls = (lambda: (15.7, 12.0)), slots.tick, []
 
     def lock_left_by_a_killed_waiter_once(*args):
         calls.append(1)
         if len(calls) == 1:
             raise TimeoutError("slots mutex busy for 15 s")
         return real(*args)
-    monkeypatch.setattr(dispatch, "tick", lock_left_by_a_killed_waiter_once)
-    t = dispatch.request("j", "light", 1, 30, os.getpid(), root=tmp_path, mem=mem)[0]
-    assert dispatch.wait(t, timeout_min=1, poll_s=0, root=tmp_path, mem=mem)
+    monkeypatch.setattr(slots, "tick", lock_left_by_a_killed_waiter_once)
+    t = slots.request("j", "light", 1, 30, os.getpid(), root=tmp_path, mem=mem)[0]
+    assert slots.wait(t, timeout_min=1, poll_s=0, root=tmp_path, mem=mem)
 
 
 def test_queue_keeps_order_within_a_full_class(tmp_path, monkeypatch):
     monkeypatch.setattr(eventlog, "LOG", tmp_path / "ev.jsonl")
     me, mem = os.getpid(), (lambda: (15.7, 12.0))
     held = [slots.acquire(f"m{i}", "medium", 1, 30, me, root=tmp_path, mem=mem)[0] for i in range(2)]
-    a, b = (dispatch.request(j, "medium", 1, 30, me, root=tmp_path, mem=mem)[0] for j in "ab")
+    a, b = (slots.request(j, "medium", 1, 30, me, root=tmp_path, mem=mem)[0] for j in "ab")
     real, calls = slots.holders, []
 
     def release_after_class_check(*args, **kw):
@@ -389,8 +388,8 @@ def test_queue_keeps_order_within_a_full_class(tmp_path, monkeypatch):
             slots.release(held.pop(), root=tmp_path)   # a medium job ends before b is examined
         return out
     monkeypatch.setattr(slots, "holders", release_after_class_check)
-    assert dispatch.tick(tmp_path, mem) == [] and [t["id"] for t in dispatch.waiting(tmp_path)] == [a, b]
-    assert [t for t, _ in dispatch.tick(tmp_path, mem)] == [a]
+    assert slots.tick(tmp_path, mem) == [] and [t["id"] for t in slots.waiting(tmp_path)] == [a, b]
+    assert [t for t, _ in slots.tick(tmp_path, mem)] == [a]
 
 
 def test_os_calls_are_fast():
@@ -545,7 +544,7 @@ def test_lock_held_sees_another_holder(tmp_path):
 @pytest.mark.parametrize("argv", [["taskgraph.py", "{tj}", "next"], ["taskgraph.py", "{tj}", "blocked"],
                                   ["taskgraph.py", "{tj}", "check"], ["eventlog.py", "state"],
                                   ["eventlog.py", "emit", "j", "e", "k=v"], ["slots.py", "status"],
-                                  ["dispatch.py", "status"], ["loop.py", "status", "--tasks", "{tj}"], ["loop.py", "status", "--tasks", "{tj}", "--json"],
+                                  ["loop.py", "status", "--tasks", "{tj}"], ["loop.py", "status", "--tasks", "{tj}", "--json"],
                                   ["codegraph.py", "{repo}", "--paths", "pkg"]])
 def test_cli_runs(argv, tmp_path, repo):
     tj = tmp_path / "tasks.json"
@@ -1355,9 +1354,9 @@ def test_wait_ends_a_run_whose_worker_is_gone_but_not_one_still_in_line(tmp_path
     monkeypatch.setenv("SLOTS_DIR", str(tmp_path / "locks"))
     monkeypatch.setattr(eventlog, "LOST_S", 0)
     eventlog.emit("j", "queued", run="here", out="here.log")
-    dispatch.request("j", "light", 1, 30, os.getpid(), root=tmp_path / "locks", mem=lambda: (15.7, 1.0), tid="here")
+    slots.request("j", "light", 1, 30, os.getpid(), root=tmp_path / "locks", mem=lambda: (15.7, 1.0), tid="here")
     assert eventlog.wait(["run:here"], timeout_min=0.005, poll_s=0.05) == {}
-    dispatch.withdraw("here", tmp_path / "locks")                               # as when its worker is killed
+    slots.withdraw("here", tmp_path / "locks")                               # as when its worker is killed
     e = eventlog.wait(["run:here"], timeout_min=1, poll_s=0)["run:here"]
     assert (e["event"], e["rc"], e["out"]) == ("end", "lost", "here.log")
 
@@ -1674,7 +1673,7 @@ def test_launch_runs_under_a_slot_and_records_its_peak(launcher, capsys):
     assert run_events(run) == ["queued", "started", "end"] and end["rc"] == "0"
     assert (d / "out" / "alloc.log").read_text(encoding="utf-8").split() == ["ok", "rc=0"]
     assert 0.25 < end["peak_gb"] < 2 and learn.peak_gb("alloc") == end["peak_gb"]  # the child's 300 MB, not ours
-    assert slots.holders(slots.ROOT) == [] and dispatch.waiting(slots.ROOT) == []
+    assert slots.holders(slots.ROOT) == [] and slots.waiting(slots.ROOT) == []
     assert launch.size("alloc", "light", "0.1")[0] == round(end["peak_gb"] * launch.HEADROOM, 1)  # a low guess is raised
     assert launch.size("alloc", "light", "9") == (9.0, "") and launch.size("new", "medium", "auto")[0] == 3.0
 
@@ -1823,14 +1822,14 @@ def test_launch_ends_loudly_without_a_slot(launcher, monkeypatch):
     a = launch.parse([str(d), "j", "light", "0.5", "5", "0", "j.log", sys.executable, "-c", "pass"])
     assert launch.work(a, "r2", {}) == 1 and eventlog.tail(1)[0]["rc"] == "no-slot"
     assert run_events("r2") == ["waiting", "end"]
-    assert dispatch.waiting(slots.ROOT) == [] and "no slot within 0 min" in (d / "j.log").read_text(encoding="utf-8")
+    assert slots.waiting(slots.ROOT) == [] and "no slot within 0 min" in (d / "j.log").read_text(encoding="utf-8")
 
 
 def test_queue_status_leaves_out_a_dead_launchers_ticket(tmp_path, monkeypatch):
     monkeypatch.setattr(eventlog, "LOG", tmp_path / "ev.jsonl")
     dead = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"], capture_output=True, text=True)
-    dispatch.request("gone", "light", 1, 30, int(dead.stdout), root=tmp_path, mem=lambda: (15.7, 1.0))
-    assert dispatch.waiting(tmp_path) == [] and len(dispatch._tickets(tmp_path)) == 1  # hidden before any tick
+    slots.request("gone", "light", 1, 30, int(dead.stdout), root=tmp_path, mem=lambda: (15.7, 1.0))
+    assert slots.waiting(tmp_path) == [] and len(slots._tickets(tmp_path)) == 1  # hidden before any tick
 
 
 def test_lints_for_ranks_by_rare_shared_words_and_named_files(tmp_path):
