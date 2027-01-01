@@ -8,6 +8,7 @@ import os
 import sys
 import time
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 
 from proc import pid_alive
@@ -37,13 +38,17 @@ def emit(job, event, log=None, **details):
 def tail(n=20, log=None, tail_bytes=1 << 20):
     log = Path(log or LOG)
     try:
-        with open(log, "rb") as fh:
-            fh.seek(0, 2)
-            size = fh.tell()
-            fh.seek(max(0, size - tail_bytes))
-            data = fh.read().decode("utf-8", errors="replace")
+        st = log.stat()
+        return list(_read(log, n, tail_bytes, st.st_size, st.st_mtime_ns))
     except FileNotFoundError:
         return []
+
+
+@lru_cache(maxsize=4)    # one status reads the log 22 times; any append changes the size in the key
+def _read(log, n, tail_bytes, size, _mtime):
+    with open(log, "rb") as fh:
+        fh.seek(max(0, size - tail_bytes))
+        data = fh.read().decode("utf-8", errors="replace")
     lines = data.splitlines()
     if size > tail_bytes:
         lines = lines[1:]                     # the first line may be cut
