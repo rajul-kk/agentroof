@@ -436,9 +436,11 @@ def deferred(task, today=None):
 
 
 def ready(tasks):
-    """Todo tasks whose deps are all done and that the owner has not put off, in file order (as the goals file)."""
-    return [t for t, v in tasks.items() if v.get("status", "todo") == "todo" and not deferred(v)
+    """Todo tasks that can start and are not put off: those that hold up the most others first, then in file order."""
+    _, holds = blocked(tasks)
+    free = [t for t, v in tasks.items() if v.get("status", "todo") == "todo" and not deferred(v)
             and all(tasks.get(d, {}).get("status") == "done" for d in v.get("deps", []))]
+    return sorted(free, key=lambda t: -holds.get(t, 0))
 
 
 def waves(tasks):

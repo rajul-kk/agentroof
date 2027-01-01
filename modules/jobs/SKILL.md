@@ -22,7 +22,7 @@ LOCAL holds the machine's size, the detached-launch command, the job tables and 
   project's job**; message that session or tell the owner.
 - **Unknown peak:** `launch.py` measures each run's peak over its whole process tree and sizes the next run of the
   same job from it (pass `auto` for the GB). For a first run of a big job, run a small slice first and scale its
-  measured peak to full size with a superlinear margin. Container jobs: measure with `docker stats`.
+  measured peak to full size with a superlinear margin, and give `--min` or its own `--name`: a trial's time would let it pass other jobs as a short one. Container jobs: measure with `docker stats`.
 - **The way in** is `python <tools>/jobq.py run [--wait] <command...>`: it picks the class, the memory and the log, and names your
   task. `jobq.py status` shows what runs and waits. Use `launch.py` (below) to set those yourself, never `slots.py acquire` by hand.
 - **Detached launch** (an agent's clean-up can kill its own shells, and their watchdogs with them):
