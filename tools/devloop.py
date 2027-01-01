@@ -28,7 +28,7 @@ import taskgraph  # noqa: E402
 TOOLS = {name: name for name in ("bench", "flags", "agents", "handoffs", "services", "install", "learn", "slots", "launch",
                                  "receipts", "brief", "onboard", "dashboard", "safemerge", "worktrees", "tidy", "lessons", "rooms", "ready")}
 EXT_TOOLS = ("inbox", "ps", "usage", "releases")  # the orchestration-ext extension; releases is machine-wide
-TOOLS.update(skills="skillcheck", sessions="resume", events="eventlog", queue="dispatch", mcp="mcp_server")
+TOOLS.update(skills="skillcheck", sessions="resume", events="eventlog", queue="slots", mcp="mcp_server")
 TASK_VERBS = {"next", "blocked", "check", "claims", "plan", "claim", "renew", "release", "done", "drop", "start",
               "ambitions", "ambition", "retire", "serve", "goals", "add", "share", "send", "land", "approve", "met", "link", "verify", "checked", "ask", "decide", "later", "after", "number"}
 

@@ -16,7 +16,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import agents  # noqa: E402
 import ambitions  # noqa: E402
-import dispatch  # noqa: E402
 import eventlog  # noqa: E402
 import flags  # noqa: E402
 import handoffs  # noqa: E402
@@ -104,7 +103,7 @@ def machine_section(root=slots.ROOT, mem=slots.memory_gb, disk=slots.disks, slee
                 slots=[f"{h['id']} {h['cls']} {h['ram_gb']} GB {h['job']}{slots.holder_label(h)}{asleep_label(h, slept)}"
                        for h in hs],
                 queue=[f"{t['job']} {t['cls']} {t['ram_gb']} GB {(time.time_ns() - t['t']) // 60_000_000_000} min"
-                       for t in dispatch.waiting(root)])
+                       for t in slots.waiting(root)])
 
 
 def timer_section(sched=SCHED):
