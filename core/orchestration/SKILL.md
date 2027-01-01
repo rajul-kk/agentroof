@@ -42,7 +42,7 @@ Read it at session start and at each loop step (`devloop.py status`, also printe
 | Line | Act on it |
 |---|---|
 | PAUSED | as above (AWAY and usage lines: `orchestration-ext`) |
-| tasks: next, running, HASH | claim the next free task; break a hashed ambition into goals (`devloop`) |
+| tasks: next, running, HASH | claim the next free task; give a hashed ambition its next tasks, or close it (`devloop`); an ASK marked `not sorted` needs `ask` with its kind |
 | handoffs | read each reply and record it (below); an EXPIRED one: read the thread, then `mark ... failed` or resend |
 | agents down | they are skipped by `agents for <role>` until the time shown; nothing to do |
 | services | a `down` daemon or a `due` periodic: the next tick handles it; still there after 15 minutes: `tick` by hand, then check its log |
@@ -54,7 +54,8 @@ Read it at session start and at each loop step (`devloop.py status`, also printe
   agents; the session id is the harness's, never a thread id, or the hooks can't see it). Refused: another agent
   holds it; take another task or review it read-only.
 - `renew` a long task; end with `done <id> <agent-id>`, `drop` or `release`. A goal with no task gets one first.
-- **A task that needs the owner:** `ask <id> "<the decision, one plain sentence>"`, with what you recommend. They say "later", "not now" or a date:
+- **A task that needs the owner:** `ask <id> <kind> "<one plain sentence>" --pick "<what you recommend>: <why>"` (kinds: `devloop`, Goals). They answer:
+  `decide <id> "<their words>"`. They say "later", "not now" or a date:
   `later <id> "<their words>" [YYYY-MM-DD]` at once, and don't raise it again before then. Only their own words count, never your own parking.
 - **No `tasks.json` yet:** start it (`taskgraph.py <tasks.json> add <id> <what>`) before giving any work out, also for a new project.
 - **Agents on several computers** need the shared list (`share`, `join`: `tools/docs/tasks.md`). There, keep the attempt id `claim`

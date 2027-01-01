@@ -42,9 +42,27 @@ the one that governs a step before acting, and before reporting done check the w
 
 ## Goals
 
-- **The owner's goal is the main input.** On "Goal: ... Done when: ... Limits: ...", in chat or as a request that amounts to one:
-  1. In the project's folder, `devloop.py goal "<their words>"`. No "done when" given: propose one that a command, a number or a
-     look at the result can settle, and use it once they agree. Limits are theirs; never invent or widen one.
+- **An ambition is what the owner wants, as roughly as they like to say it; the tasks are mine.** `devloop.py goal "<their words>"` gives it the project's next
+  number (`a12`). A rough one needs no plan approved: I break it into tasks, work them, add more as I learn, and close it with
+  `met <aid> "<what shows it>"` once all are done and the result itself shows it. I add an ambition only when they ask for one (`ambition new <confidence> "<what>"
+  --asked "<their words>"`) or where the setting `agent_ambitions` is on. Big work I think of myself is a task, however ambitious.
+- **Tasks are mine to write, order and close, without asking:** `add <id> "<what>" --for <aid> --after <id,id> --check "<command that must pass>"`. Found work,
+  follow-ups and fixes become tasks at once; `done` or `drop` ends them. A task serves an ambition or says it is upkeep.
+- **Ask the owner only for what is theirs,** each as one sorted question on its task: `ask <id> <kind> "<question>" [--options "A | B"] --pick "<answer>: <why>"`.
+
+  | Kind | When |
+  |---|---|
+  | `choose` | they pick between 2 to 4 answers: a pass mark, a licence, a direction |
+  | `allow` | a yes or no to something I may not do alone: deleting their files, changing their setup, widening a limit |
+  | `spend` | money, quota or long machine time; the question holds the number |
+  | `publish` | anything others will see: a release, a pull request, a comment, an email |
+  | `check` | they judge a result with their own eyes |
+  | `do` | only they can: sign in, sign, plug in, pay |
+  | `tell` | a fact or file only they have |
+
+  All but `do` and `tell` need my recommendation. Their answer: `decide <id> "<their words>"`, which hands the task back to me. Only their own words count.
+- **A goal with a finish line** ("Goal: ... Done when: ... Limits: ...") gets one approval and a final check:
+  1. In the project's folder, `devloop.py goal "<their words>"`. Limits are theirs; never invent or widen one.
      Where it plainly serves a live ambition (`devloop.py ambitions`), add `Under: <aid>` and say so when you show the plan.
   2. Plan 1-3 tasks: `add <id> <what>`, `serve <id> <gid>`, `deps` where one needs another, and `verify <id> <command>` where a command can settle it.
   3. Show the goal, "done when", limits and tasks in one short message and ask for one yes. Then `approve <gid> "<their words>"`;
@@ -61,7 +79,7 @@ the one that governs a step before acting, and before reporting done check the w
   tagged `[task: <id>]`. `taskgraph.py <tasks.json> goals <goals.md>` lists mismatches; fix both in one step.
 - **Task names** say what the task does to someone who has read nothing else: `measure-page-speed`, not `d2-gate` or `t1`; `what` is one plain line of 4-30
   words, results and detail go in `goals.md` or `context.md`. With the `task_names` rule on, `add` and `claim` refuse a new task without that.
-- **Ambitions** live in `tasks.json` (`ambition <aid> <high|medium|low> <what>`) with prose in `ambitions.md`
+- **Ambitions** live in `tasks.json`, numbered per project, with prose in `ambitions.md`
   under the same id. Every goal names the ambition it serves (`serve <task> <aid>`), or says it is upkeep. An
   ambition with no live goal, or all goals done, shows as `HASH`: break it into the next 1-3 concrete goals (what,
   where, how we know it's done), or ask the owner whether it is achieved. Hashing out a direction that is the
