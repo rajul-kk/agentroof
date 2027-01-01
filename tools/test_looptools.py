@@ -1204,6 +1204,22 @@ def test_an_edit_to_the_installed_copy_is_called_out_but_a_worktree_or_its_notes
     assert said == {"live/tools/a.py": True, "live/notes.md": False, "tree/tools/a.py": False}
 
 
+@pytest.mark.parametrize("cmd,refused", [
+    ('git commit -m "fix: x" -m "Co-Authored-By: Claude <noreply@anthropic.com>"', "no_ai_credit"),
+    ("git commit -qm \"$(cat <<'EOF'\nfix: x\n\nGenerated with [Claude Code](u)\nEOF\n)\"", "no_ai_credit"),
+    ("gh pr create --title 'Speed' --body 'As planned in goals.md'", "private_workflow"),
+    ("python taskgraph.py tasks.json done x; git commit -m 'fix: faster page'", None),             # only the message counts
+    ("git commit -m 'docs: how to call the Claude API'", None),                                     # a topic, not a credit
+    ("echo 'Co-Authored-By: Claude'", None),
+])
+def test_a_commit_or_pull_request_text_is_held_to_the_house_rules(tmp_path, monkeypatch, cmd, refused):
+    event = {"tool_input": {"command": cmd}, "cwd": str(tmp_path)}
+    assert hooks.bash_guard(event, repos=[]) is None                          # off unless the owner chose them
+    monkeypatch.setitem(stackconfig.CFG, "settings", {"no_ai_credit": True, "private_workflow": True})
+    out = hooks.bash_guard(event, repos=[])
+    assert (refused in out["hookSpecificOutput"]["permissionDecisionReason"]) if refused else out is None
+
+
 def test_hand_pushes_allowed_unless_configured(monkeypatch):
     monkeypatch.setitem(hooks.CFG, "block_hand_pushes", False)
     assert hooks.bash_guard({"tool_input": {"command": "git push origin main"}, "cwd": "D:/Work/unqueued"}, repos=[]) is None

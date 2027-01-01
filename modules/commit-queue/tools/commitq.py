@@ -17,6 +17,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))    # the core tools
 import eventlog  # noqa: E402
+import houserules  # noqa: E402
+import hooks  # noqa: E402
 import memlint  # noqa: E402
 import proc  # noqa: E402
 import receipts  # noqa: E402
@@ -321,6 +323,8 @@ def append(plan_path, msg, paths):
     """Snapshot each path into the repo's object store, and add them to the plan as its next commit."""
     plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
     repo = plan["repo"]
+    if why := houserules.message_problem(msg, repo):
+        raise SystemExit(f"message: {why}")
     blobs = {}
     for p in paths:
         if p.startswith("rm:"):
@@ -334,9 +338,12 @@ def append(plan_path, msg, paths):
         if not full.is_file():
             raise SystemExit(f"not a file: {full}")
         refuse_unlinted(plan, full, p.replace("\\", "/"))
-        mode = "100755" if told(repo, "ls-files", "-s", "--", p).startswith("100755") else "100644"
+        listed = told(repo, "ls-files", "-s", "--", p)
+        if why := houserules.file_problem(p, repo, bool(listed)):
+            raise SystemExit(why)
+        mode = "100755" if listed.startswith("100755") else "100644"
         blobs[p.replace("\\", "/")] = [mode, told(repo, "hash-object", "-w", "--", p)]
-    warn_unreviewed(repo, blobs)
+    check_reviewed(repo, blobs)
     plan["commits"].append({"msg": msg, "blobs": blobs, "queued": datetime.now().isoformat(timespec="seconds"),
                             **eventlog.held_task()})
     write_atomic(plan_path, json.dumps(plan, indent=1))    # a crash mid-write must not truncate the queue
@@ -353,11 +360,14 @@ def refuse_unlinted(plan, full, path):
         raise SystemExit(f"{path}: {'; '.join(gaps)}\nadd a \"Lints checked\" part (gate skill, step 2)")
 
 
-def warn_unreviewed(repo, blobs):
-    """Print the loop steps with no receipt for this content (a warning: the owner may skip a step)."""
+def check_reviewed(repo, blobs):
+    """Print the steps with no receipt for this content; with `reviewed_commits` on, refuse code that lacks one."""
     gaps = receipts.missing(repo, {p: b and b[1] for p, b in blobs.items()})
     for p, steps in gaps.items():
         print(f"WARNING no receipt for {', '.join(steps)}: {p}")
+    if stackconfig.setting("reviewed_commits", repo) and (code := [p for p in gaps if Path(p).suffix in hooks.CODE_EXT]):
+        raise SystemExit(f"not queued: {len(code)} code files have no review on record. Do the steps and record them with receipts.py, "
+                         'or record why not: receipts.py short "<why the change is small>" | skip <step> "<owner\'s words>"')
 
 
 def main(argv):

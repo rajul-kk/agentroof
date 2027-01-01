@@ -13,8 +13,9 @@ No hand commit or push in a queued repo, and never push, add a remote or create 
 
 ## Commit
 
-1. **House rules**, when on: with `no_ai_credit`, grep every file and the message for LOCAL's attribution words (case-insensitive) and
-   reword; with `private_workflow`, the same for skills, devloop, goals or ambitions. Always strip assistant meta tags from copied pages.
+1. **House rules** that are on are checked by `add`, which refuses credit to an AI, the workflow's names in a message, and its notes as files;
+   with `reviewed_commits`, also code without receipts. It can't judge wording: with `no_ai_credit`, grep the files for LOCAL's attribution
+   words too. Always strip assistant meta tags from copied pages.
 2. **One finished piece of work per commit**: code with its test, record and docs, not a commit per file (the
    file cap only catches a whole folder queued by mistake). Kept apart: a gate's registration, queued before its run;
    a fix made after the registration; the result. Raw outputs stay out; commit a small `record/`.

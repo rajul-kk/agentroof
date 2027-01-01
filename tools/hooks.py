@@ -40,6 +40,8 @@ VALUE = rf"""(?:{QUOTED}|[^\s"';&|])+"""
 GIT = rf"\bgit\b((?:\s+(?:-[Cc]\s+{VALUE}|(?!-[Cc]\s)-{VALUE}))*)\s+"    # git and its options before the subcommand
 GIT_WRITE = re.compile(GIT + r"(?:commit|push)\b")
 GIT_DIR = re.compile(rf"\s-C\s*({VALUE})")
+PUBLISHED = re.compile(GIT + r"commit\b|\bgh\s+pr\s+(?:create|edit|comment)\b")
+SAID = re.compile(rf"\s(?:-[a-zA-Z]*[mbt]|--(?:message|body|title))[=\s]*({QUOTED})")
 # config block_hand_pushes: pushes are the schedulers' job only, never by hand, in any repo
 HAND_PUSH = re.compile(GIT + r"(?:push|remote\s+(?:add|set-url))\b|\bgh\s+repo\s+create\b")
 # skipping or redirecting git hooks would bypass gitguard.py, the git-side copy of these rules
@@ -142,7 +144,20 @@ def bash_guard(event, repos=None):
     if repo:
         return deny(f"Blocked by the commit-queue hook: {repo} is committed and pushed only through "
                     f"{COMMITQ} add, which the timer paces. Queue the commit instead.")
-    return no_room(cmd, event.get("cwd")) or no_port(cmd, event.get("cwd"))
+    return no_credit(cmd, event.get("cwd")) or no_room(cmd, event.get("cwd")) or no_port(cmd, event.get("cwd"))
+
+
+def no_credit(cmd, cwd=None):
+    """Refuses a commit or pull request whose text breaks a house rule that is on."""
+    import houserules
+    for m in PUBLISHED.finditer(cmd):
+        where = cwd or "."
+        for path in CD.findall(cmd[:m.start()]) + GIT_DIR.findall(m.group(1) or ""):
+            where = step_into(where, path)
+        said = " ".join(SAID.findall(cmd[m.end():]))
+        if why := houserules.message_problem(said, where):
+            return deny(f"Blocked by the house rules: {why}.")
+    return None
 
 
 def no_room(cmd, cwd=None):

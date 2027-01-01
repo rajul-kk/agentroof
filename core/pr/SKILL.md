@@ -18,7 +18,7 @@ no PR can be opened or updated: say so and stop.
    the next call (LOCAL's Tools table names both for this harness; a create tool that links skips pr-link).
    Then `taskgraph.py <tasks.json> link <id> <url>`, so the dashboard shows it on the task.
 4. Title and body: conventional, say what the change does and how it was checked (tests, records, with paths), under the
-   owner's house rules (`no_ai_credit`, `private_workflow`) when they are on. Never write a bare `@name` except a real login meant to be notified.
+   owner's house rules (`no_ai_credit`, `private_workflow`) when they are on (a hook checks `gh pr`; check the text yourself with another tool). Never write a bare `@name` except a real login meant to be notified.
 
 ## Reviewing and answering
 
