@@ -97,7 +97,7 @@ Each project using `agentroof` keeps a small set of untracked files so sessions 
 | `ambitions.md` | What you want from the project, one numbered heading each (`a1`, `a2`), with a current confidence note. |
 | `context.md` | Short running log of what happened, what launched, what failed, and what finished. |
 | `decisions.md` | Append-only table of choices (who decided, why, evidence, and what a new row replaces) so later sessions do not undo them. A `Standing:` row also covers later work and is shown to every new session. |
-| `handoff.md` | A concise brief for the next session: current goal, open questions for you (lines starting with `Owner: `, such as `Owner: (spend) ...`), running jobs, and the next action. |
+| `handoff.md` | A concise brief for the next session: current goal, open questions for you (lines starting with `Owner: `, such as `Owner: (approve) ...`), running jobs, and the next action. |
 
 To keep machine-specific details out of the shared instructions, your copy of **`LOCAL.md`** (created from `LOCAL.example.md`, gitignored) holds your local paths, repos, test commands, machine limits, and personal rules.
 

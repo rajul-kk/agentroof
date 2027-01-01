@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Questions to you come in four kinds, not seven: pick one, approve, look at a result, or do it yourself. Approve covers a cost, going public and any other
+  yes or no. Questions asked with the old names still work.
+
 ## 0.3.0 (2027-01-01)
 
 - **Your rules stay yours:** how agents write code, comments, task names and commits is now up to you, and off until you choose it. They were on for
