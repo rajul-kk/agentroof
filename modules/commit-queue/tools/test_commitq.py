@@ -130,7 +130,7 @@ def test_watch_fires_once_when_its_check_passes(tmp_path, monkeypatch):
         if out.exists():
             break
         time.sleep(0.1)
-    assert out.read_text() == "ran"
+    assert out.read_text(encoding="utf-8") == "ran"
 
 
 def test_push_gap_h_pushes_on_a_2_to_6_hour_clock_outside_quiet_hours(folder):
