@@ -27,6 +27,7 @@ import skillcheck
 import slots  # noqa: E402
 from stalelock import lock_held  # noqa: E402
 import proc  # noqa: E402
+import questions  # noqa: E402
 import taskgraph  # noqa: E402
 import tidy  # noqa: E402
 
@@ -44,7 +45,8 @@ def tasks_section(path):
     _, holds = taskgraph.blocked(t)
     return dict(problems=problems,
                 agent=[f"{k}: {t[k].get('what', '')}" for k in ready if not taskgraph.for_owner(t[k])],
-                student=[f"{k}: {t[k].get('decision') or t[k].get('what', '')}" for k in ready if taskgraph.for_owner(t[k])],
+                student=[f"{k}: ({questions.kind(t[k]) or 'not sorted'}) {t[k].get('decision') or t[k].get('what', '')}"
+                         for k in ready if taskgraph.for_owner(t[k])],
                 later=[f"{k} ({v['later']['until'] or 'no date'})" for k, v in t.items() if taskgraph.deferred(v)],
                 running=[k + (f" ({s[1]}{', EXPIRED' if s[0] == 'expired' else ''})"
                               if (s := taskgraph.claim_state(v)) else "")
@@ -401,7 +403,7 @@ def show(r):
         if t.get("later"):
             print("  LATER ", ", ".join(t["later"]), "(put off by the owner: don't ask again before then)")
         for k in t.get("hashout", []):
-            print("  HASH  ", k, "(ambition with no open goals: break it into goals)")
+            print("  HASH  ", k, "(no open tasks: add the next ones, or close it with `met`)")
     print("jobs:")
     if "error" in r["jobs"]:
         print("  error:", r["jobs"]["error"])
