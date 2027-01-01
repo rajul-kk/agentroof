@@ -47,8 +47,8 @@ With devloop, open a project in your agent and say what you want. Rough is fine:
 > Use devloop. Make the export page feel instant.
 
 That is an **ambition**, numbered `a1`, `a2` and so on in each project. Your agents write, order and close the tasks under it. Add "Done when: ..." and "Limits: ..."
-if you want to approve the plan first. What they need from you comes sorted: pick one, say yes or no, approve a cost, approve going public, look at a result, do it
-yourself, or tell them something. Most come with a recommendation.
+if you want to approve the plan first. What they need from you comes sorted: pick one, approve,
+look at a result, or do it yourself. Most come with a recommendation.
 
 ## Let your agent set it up
 
