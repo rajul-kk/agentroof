@@ -17,6 +17,7 @@ import commitq as timer  # noqa: E402
 def _private_log(tmp_path, monkeypatch):
     monkeypatch.setattr(timer.eventlog, "LOG", tmp_path / "events.jsonl")
     monkeypatch.setattr(timer, "ROOT", tmp_path)
+    monkeypatch.setitem(timer.stackconfig.CFG, "settings", {})
 
 
 @pytest.fixture
@@ -297,3 +298,23 @@ def test_a_queued_snapshot_is_committed_as_it_was_and_logged_under_its_task(tmp_
     events = timer.eventlog.tail(0)
     assert [e["event"] for e in events] == ["owned", "committed", "pushed", "commit-due"]
     assert events[1]["task"] == "fit-curve" and "feat: a" in events[1]["msg"]
+
+
+def test_add_refuses_what_the_house_rules_forbid(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    for name, text in {"a.py": "x = 1", "goals.md": "1.", "b.md": "Generated with Claude"}.items():
+        (repo / name).write_text(text, encoding="utf-8")
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps({"repo": str(repo), "commits": []}), encoding="utf-8")
+    timer.append(plan, "see goals.md", ["a.py", "goals.md", "b.md"])                        # every rule is off
+    monkeypatch.setitem(timer.stackconfig.CFG, "settings", {"no_ai_credit": True, "private_workflow": True, "reviewed_commits": True})
+    for msg, path, why in (("see goals.md", "a.py", "private_workflow"), ("docs: x", "goals.md", "stays out"),
+                           ("docs: x", "b.md", "no_ai_credit"), ("fix: x", "a.py", "no review on record")):
+        with pytest.raises(SystemExit, match=why):
+            timer.append(plan, msg, [path])
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(timer.receipts, "LOG", tmp_path / "receipts.jsonl")
+    timer.receipts.record("short", ".", ["a.py"], why="one line")
+    timer.append(plan, "fix: x", ["a.py"])
+    assert len(json.loads(plan.read_text(encoding="utf-8"))["commits"]) == 2

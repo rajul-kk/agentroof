@@ -62,6 +62,7 @@ SETTINGS = {    # name: (the values it takes, its default first; what it does)
     "task_names": ((False, True), "Task names and descriptions must say what the task does"),
     "no_ai_credit": ((False, True), "No mention of AI in commits, pull requests or files"),
     "private_workflow": ((False, True), "Commits and pull requests don't mention these tools or notes"),
+    "reviewed_commits": ((False, True), "The commit queue refuses code with no review on record"),
 }
 MACHINE_ONLY = ("queue_order",)    # one queue serves every project
 EXT = "orchestration-ext"
