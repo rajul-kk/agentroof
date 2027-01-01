@@ -15,7 +15,7 @@ Overwrite it and keep it under 12 KB; the old one is history in `context.md`. Ad
 
 ## What it holds (short; tables where possible)
 
-1. **Goal**: the top goal of `goals.md` and where it stands, in two sentences.
+1. **Goal**: the top goal of `plan.md` (or `goals.md`) and where it stands, in two sentences.
 2. **Done this session**: files changed (abs paths), queued commits (numbers), receipts recorded.
 3. **Decisions made**: one line each with who made it and its `decisions.md` id (`devloop`, Records); owner
    decisions quoted with their words and date. The full reason and evidence live in the log.
