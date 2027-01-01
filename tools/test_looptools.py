@@ -1220,6 +1220,29 @@ def test_a_commit_or_pull_request_text_is_held_to_the_house_rules(tmp_path, monk
     assert (refused in out["hookSpecificOutput"]["permissionDecisionReason"]) if refused else out is None
 
 
+def test_the_plan_page_follows_the_task_file_and_spares_a_page_of_somebody_elses(tmp_path):
+    import taskgraph as tg
+    path, page = tmp_path / "tasks.json", tmp_path / "plan.md"
+    path.write_text(json.dumps({"tasks": {}, "ambitions": {}}), encoding="utf-8")
+    tg.main([str(path), "ambition", "new", "high", "Make the page fast", "--asked", "faster please"])
+    assert not page.exists()                                                  # only for a project that asked
+    tg.main([str(path), "page"])
+    for tid, what in (("measure-page-speed", "Measure how fast the page loads"), ("pick-target-speed", "Choose the speed the page must reach")):
+        tg.main([str(path), "add", tid, what, "--for", "a1"])
+    tg.main([str(path), "note", "measure-page-speed", "On a phone too."])
+    tg.main([str(path), "ask", "pick-target-speed", "choose", "How fast should the page load?", "--options", "1 s | 2 s", "--pick", "1 s: people leave after that"])
+    text = page.read_text(encoding="utf-8")
+    assert "- **measure-page-speed** (ready): Measure how fast the page loads\n  On a phone too.\n- **pick-target-speed** (waits on you)" in text
+    assert "## Waiting on you\n\n- **pick-target-speed**: How fast should the page load? Recommended: 1 s, because" in text
+    tg.main([str(path), "done", "measure-page-speed"])
+    assert "measure-page-speed" not in page.read_text(encoding="utf-8") and "1 of 2 tasks done" in page.read_text(encoding="utf-8")
+    page.write_text("my own plan", encoding="utf-8")
+    tg.main([str(path), "drop", "pick-target-speed"])
+    assert page.read_text(encoding="utf-8") == "my own plan"
+    with pytest.raises(SystemExit, match="move it first"):
+        tg.main([str(path), "page"])
+
+
 def test_hand_pushes_allowed_unless_configured(monkeypatch):
     monkeypatch.setitem(hooks.CFG, "block_hand_pushes", False)
     assert hooks.bash_guard({"tool_input": {"command": "git push origin main"}, "cwd": "D:/Work/unqueued"}, repos=[]) is None
