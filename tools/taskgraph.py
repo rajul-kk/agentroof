@@ -11,7 +11,7 @@ CLI: python taskgraph.py <tasks.json> next | blocked | check | claims | plan [ai
                          | goals <goals.md> | add <id> <what...> [--for <aid>] [--after <id,id>] [--check <command>]
                          | after <id> <id,id> | verify <id> <command that must pass before done>
                          | answer <id> <lint> <file:line | n/a: why> | checked <id> <agent> <lint>=ok <lint>="wrong: why" ...
-                         | ask <id> <choose|allow|spend|publish|check|do|tell> <question> [--options "A | B"] [--pick "A: why"]
+                         | ask <id> <choose|approve|check|do> <question> [--options "A | B"] [--pick "A: why"]
                          | decide <id> <the owner's words> | later <id> <the owner's words> [YYYY-MM-DD]
                          | share <url> [branch=main] | join <url> [branch=main] | send
                          | land <id> <agent> <attempt> [worktree=.]

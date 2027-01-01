@@ -4,13 +4,11 @@ from datetime import date, datetime
 
 KINDS = {    # kind: (what the owner does, whether the agent must recommend an answer)
     "choose": ("Pick one", True),
-    "allow": ("Say yes or no", True),
-    "spend": ("Approve a cost", True),
-    "publish": ("Approve going public", True),
+    "approve": ("Approve", True),
     "check": ("Look at a result", True),
     "do": ("Do it yourself", False),
-    "tell": ("Tell the agent something", False),
 }
+OLD = {"allow": "approve", "spend": "approve", "publish": "approve", "tell": "do"}    # the names 0.3.0 wrote
 HEAD = "# Decisions\n\n| id | date | who | decision | why | evidence | supersedes |\n|---|---|---|---|---|---|---|\n"
 
 
@@ -21,7 +19,8 @@ def for_owner(task):
 
 def kind(task):
     """What a task waiting on the owner asks of them; "" when it doesn't say."""
-    return "allow" if task.get("step") == "ok" else task.get("ask", {}).get("kind", "")
+    said = "approve" if task.get("step") == "ok" else task.get("ask", {}).get("kind", "")
+    return OLD.get(said, said)
 
 
 def _open(doc, tid):
@@ -33,6 +32,7 @@ def _open(doc, tid):
 
 def ask(doc, tid, what, decision, options="", pick=""):
     """Put a task in front of the owner with the one thing it needs from them."""
+    what = OLD.get(what, what)
     if what not in KINDS:
         raise SystemExit("say what you need: `ask <id> <kind> <question>`, where kind is\n" + "\n".join(f"  {k}: {v[0].lower()}" for k, v in KINDS.items()))
     if not 4 <= len(decision.split()) <= 30:
@@ -40,7 +40,7 @@ def ask(doc, tid, what, decision, options="", pick=""):
     choices = [o.strip() for o in options.split("|") if o.strip()]
     if (what == "choose") != (2 <= len(choices) <= 4):
         raise SystemExit('give 2 to 4 answers to pick from: --options "A | B"' if what == "choose" else "only `choose` takes --options")
-    if what == "spend" and not re.search(r"\d", decision):
+    if re.search(r"\b(pay|cost|spend|buy)\b", decision, re.IGNORECASE) and not re.search(r"\d", decision):
         raise SystemExit("say the cost in the question, as a number: money, hours or GB")
     answer, _, why = (s.strip() for s in pick.partition(":"))
     allowed = choices or ["yes", "no"]
