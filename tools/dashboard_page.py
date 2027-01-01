@@ -235,11 +235,12 @@ function chips(t,side){
 function task(id,t,p,where){
   const w=why(id,t,p);
   const side=t.state==='running'?(t.claim?(t.claim.live?holder(t):'claim expired'):'no claim')
-    :t.state==='later'?(t.later.until?'until '+day(t.later.until):'no date set'):p.stuck.includes(id)?h('span.you',{},'stuck: needs a new plan'):t.state==='waiting'?'after '+w.deps[0]+(w.deps.length>1?' and '+(w.deps.length-1)+' more':''):t.state==='ready'&&w.held.length?w.held[0]:'';
+    :t.state==='later'?(t.later.until?'until '+day(t.later.until):'no date set'):p.stuck.includes(id)?h('span.you',{},'stuck: needs a new plan'):t.state==='waiting'?'after '+w.deps[0]+(w.deps.length>1?' and '+(w.deps.length-1)+' more':''):t.state==='ready'&&w.held.length?w.held[0]:t.state==='you'?kindOf(t):'';
   const key='t:'+p.path+':'+id,asks=['you','later'].includes(t.state)&&t.decision;
   return fold('task',key,false,[h('span.mark.'+(t.review?'review':t.state)),asks?h('span',{},h('span.ask',{},t.decision),h('span.where',{},(where?where+', ':'')+id)):h('span.line',{title:t.what},h('span.id',{},id),h('span.where',{},where?where+': ':'',t.what)),chips(t,side),asks&&t.state==='later'?h('span.clip',{},'You said: '+t.later.why):null],()=>
     h('div.body',{},asks||!t.what?h('p',{},t.what||'No description.'):null,
-      h('dl',{},[['Decision',t.decision],['You said',t.later&&t.later.why],['Why not moving',t.state!=='done'&&t.state!=='dropped'&&w.text],['After',t.deps.join(', ')],['Uses',t.uses.join(', ')],['Goal',t.serves.join(', ')],['Time on it',spent([t])],['Pull requests',t.prs.join(', ')],['Must pass',t.verify],['Check failed',t.state!=='done'&&t.failed_check],
+      t.state==='you'&&(EMBED||TOKEN)?taskAnswer(id,t,p):null,
+      h('dl',{},[['You answered',t.answers.map(a=>a.asked+' '+a.said+' ('+a.on+')').join('; ')],['You said',t.later&&t.later.why],['Why not moving',t.state!=='done'&&t.state!=='dropped'&&w.text],['After',t.deps.join(', ')],['Uses',t.uses.join(', ')],['Ambition',t.serves.join(', ')],['Time on it',spent([t])],['Pull requests',t.prs.join(', ')],['Must pass',t.verify],['Check failed',t.state!=='done'&&t.failed_check],
         ['Past mistakes',Object.entries(t.asked).map(([k,v])=>k+(v?': '+v:'')).join('; ')],
         ['Held by',t.claim&&t.claim.agent+', '+(t.claim.live?'until ':'expired ')+when(t.claim.until)],['Thread',thread(t)],['Ended by',t.ended_by]]
         .filter(r=>r[1]).map(([a,b])=>[h('dt',{},a),h('dd',{},b)])),
@@ -290,28 +291,41 @@ function promptButton(key,text,label){
   return b;
 }
 
-function answerBox(x,q){
-  const input=h('input',{type:'text','aria-label':'Your answer',placeholder:'Your answer','data-k':'ans:'+x.id,value:ui.drafts[x.id]||'',on:{input:e=>{ui.drafts[x.id]=e.target.value;}}});
+function answerBox(key,answers,save,prompt){
+  const input=h('input',{type:'text','aria-label':'Your answer',placeholder:answers.length?'Or in your own words':'Your answer','data-k':'ans:'+key,value:ui.drafts[key]||'',on:{input:e=>{ui.drafts[key]=e.target.value;}}});
   const say=h('span.where',{role:'status'});
-  const go=async()=>{
-    const a=input.value.trim();
+  const go=async a=>{
     if(!a)return input.focus();
     try{
-      if(EMBED){await host('ui/message',{role:'user',content:[{type:'text',text:'Use devloop. My answer to the open question in '+x.source+'/handoff.md ("'+q+'"): '+a+'. Record it as a decision and clear the question.'}]});say.textContent='Sent to this thread';}
-      else{const j=await write('/api/answer',{project:x.source,question:q,answer:a});delete ui.drafts[x.id];say.textContent='Saved as '+j.decision+' in decisions.md';poll();}
+      if(EMBED){await host('ui/message',{role:'user',content:[{type:'text',text:prompt(a)}]});say.textContent='Sent to this thread';}
+      else{say.textContent=await save(a);delete ui.drafts[key];poll();}
     }catch(e){say.textContent='Not saved: '+e.message;}
   };
-  input.addEventListener('keydown',e=>{if(e.key==='Enter')go();});
-  return h('div.answer',{},input,h('button.act',{'data-k':'save:'+x.id,on:{click:go}},EMBED?'Send to this thread':'Save answer'),say);
+  input.addEventListener('keydown',e=>{if(e.key==='Enter')go(input.value.trim());});
+  return h('div',{},answers.length?h('div.picks.answers',{},answers.map(([a,best])=>h('button.act',{'data-k':'pick:'+key+a,on:{click:()=>go(a)}},a,best?h('span.where',{},' recommended'):null))):null,
+    h('div.answer',{},input,h('button.act',{'data-k':'save:'+key,on:{click:()=>go(input.value.trim())}},EMBED?'Send to this thread':'Save answer'),say));
+}
+const kindOf=t=>(data.kinds||{})[(t.ask||{}).kind]||'Not sorted yet';
+function taskAnswer(id,t,p){
+  const a=t.ask||{},same=x=>(a.pick||'').toLowerCase()===x.toLowerCase();
+  const opts=t.step==='ok'?['Yes']:a.options&&a.options.length?a.options:a.kind==='do'?['Done']:!a.kind||a.kind==='tell'?[]:['Yes','No'];
+  return [a.pick?h('p',{},h('b',{},'Recommended: '+a.pick),a.why?', because '+a.why:''):null,
+    answerBox('t:'+p.path+id,opts.map(x=>[x,same(x)]),async x=>{const j=await write('/api/decide',{project:p.path,task:id,answer:x});return 'Saved'+(j.decision?' as '+j.decision+' in decisions.md':'');},
+      x=>'Use devloop. My answer to task '+id+' in '+p.path+' ("'+(t.decision||t.what)+'"): '+x+'. Record it with `'+(t.step==='ok'?'approve '+id.replace(/-ok$/,''):'decide '+id)+' "<my words>"` and carry on.')];
 }
 function question(x,where){
-  const q=x.kind==='question'?x.text.slice(x.source.length+2):x.text;
-  return fold('task','q:'+x.id,false,[h('span.mark.you'),h('span',{},q,where?h('span.where',{},where):null),h('span.where',{},'question')],
-    ()=>h('div.body',{},EMBED||TOKEN?answerBox(x,q):null));
+  const q=x.kind==='question'?x.text.slice(x.source.length+2):x.text,m=q.match(/^\((\w+)\)\s*(.*)$/s),known=m&&(data.kinds||{})[m[1]];
+  return fold('task','q:'+x.id,false,[h('span.mark.you'),h('span',{},h('span.ask',{},known?m[2]:q),where?h('span.where',{},where):null),h('span.chips',{},h('span.chip',{},known||'Question'))],
+    ()=>h('div.body',{},EMBED||TOKEN?answerBox(x.id,[],async a=>'Saved as '+(await write('/api/answer',{project:x.source,question:q,answer:a})).decision+' in decisions.md',
+      a=>'Use devloop. My answer to the open question in '+x.source+'/handoff.md ("'+q+'"): '+a+'. Record it as a decision and clear the question.'):null));
+}
+function asked(){
+  const order=[...Object.keys(data.kinds||{}),undefined],at=([,,t])=>{const i=order.indexOf((t.ask||{}).kind);return i<0?order.length:i;};
+  return data.projects.flatMap(p=>byState(p).you.map(([id,t])=>[p,id,t])).sort((a,b)=>at(a)-at(b));
 }
 function needs(){
   const nm=names(),out=[];
-  for(const p of data.projects)for(const [id,t] of byState(p).you)out.push(task(id,t,p,nm(p)));
+  for(const [p,id,t] of asked())out.push(task(id,t,p,nm(p)));
   const proj=src=>{const p=data.projects.find(x=>x.path===src);return p?nm(p):src;};
   for(const x of data.inbox.decisions)out.push(question(x,proj(x.source)));
   for(const x of [...data.inbox.flags.filter(f=>f.kind!=='quiet'),...data.inbox.budgets])out.push(flat('waiting',x.text,'',x.kind.replace(/_/g,' ')));
@@ -377,7 +391,7 @@ function sharingSection(){
     disk.length?[h('h2',{},'Disk used by each project'),rows('disk',disk.map(p=>bar(nm(p),p.disk_gb,disk[0].disk_gb)),6)]:null];
 }
 function projectView(p){
-  const tabs=[['tasks','Goals and tasks'],...(EMBED?[]:[['notes','Notes']]),['code','Code']];
+  const tabs=[['tasks','Ambitions and tasks'],...(EMBED?[]:[['notes','Notes']]),['code','Code']];
   if(!tabs.some(t=>t[0]===ui.tab))ui.tab='tasks';
   return [
     h('h1',{title:p.path,style:'margin-bottom:14px'},names()(p)),
@@ -479,7 +493,7 @@ function finder(projects,normal){
     list.replaceChildren(...(groups.length?groups.map(([k,v])=>fold('group','q:'+k,true,[h('span.mark.'+k),NAMES[k],h('span.dim',{},v.length)],()=>rows('q:'+k,v))):[h('p.dim',{},'No task matches "'+ui.q+'".')]));
   };
   fill();
-  return [h('input',{id:'q',type:'search',placeholder:p?'Find a task by name, text, goal or agent':'Find a task in any project','aria-label':'Find a task',value:ui.q,'data-k':'q',on:{input:e=>{ui.q=e.target.value;fill();}}}),list];
+  return [h('input',{id:'q',type:'search',placeholder:p?'Find a task by name, text, ambition or agent':'Find a task in any project','aria-label':'Find a task',value:ui.q,'data-k':'q',on:{input:e=>{ui.q=e.target.value;fill();}}}),list];
 }
 const section=(key,p,title,tasks,open)=>tasks.length?fold('group',key+':'+p.path,open,[NAMES[key]?h('span.mark.'+key):null,title,h('span.dim',{},tasks.length)],()=>rows(key+':'+p.path,tasks.map(([id,t])=>task(id,t,p)))):null;
 function workView(p){
@@ -490,22 +504,38 @@ function workView(p){
   const home=t=>t.serves.find(s=>names.has(s))||'',left=[...g.review,...g.running,...g.ready,...g.waiting],of=id=>left.filter(([,t])=>home(t)===id);
   const goal=([id,a])=>{
     const mine=of(id),tasks=Object.fromEntries(a.goals.map(t=>[t,p.tasks[t]]));
-    return h(up(a)?'div.goal.sub':'div.goal',{},fold('aim','goal:'+p.path+':'+id,mine.length>0,[h('span.id.clip',{title:a.what},a.what||id),
+    return h(up(a)?'div.goal.sub':'div.goal',{},fold('aim','goal:'+p.path+':'+id,mine.length>0,[h('span.clip',{title:a.what},h('span.id',{},id),' ',a.what),
         h('div.proj',{},h('span.where',{},{'needs-approval':h('b.you',{},'Waiting for your yes'),'needs-hash-out':'No tasks yet'}[a.state]||Object.values(tasks).filter(t=>t.state==='done').length+' of '+plural(a.goals.length,'task')+' done'+(spent(Object.values(tasks))?', '+spent(Object.values(tasks))+' spent':'')),track({tasks},true))],
       ()=>[h('dl',{},[['Done when',a.done_when],['Limits',a.limits],['Your yes',a.yes]].filter(r=>r[1]).map(([k,v])=>[h('dt',{},k),h('dd',{},v)])),
+        a.state==='needs-hash-out'?h('p',{},promptButton('go:'+p.path+id,'Use devloop. Work on ambition '+id+' in '+p.path+': '+a.what,EMBED?'Start in this thread':'Copy start prompt')):null,
         mine.length?rows('goal:'+p.path+':'+id,mine.map(([t,x])=>task(t,x,p))):null]));
   };
   const top=open.filter(([,a])=>!names.has(up(a))).flatMap(x=>[x,...open.filter(([,a])=>up(a)===x[0])]);
   const past=(key,title,list)=>list.length?fold('group',key+':'+p.path,false,[title,h('span.dim',{},list.length)],()=>rows(key+':'+p.path,list.map(([id,a])=>h('div.row',{},h('span.full',{},h('span.id',{},id),' ',a.what),
     a.evidence?h('span.where.full',{},'Shown by: '+a.evidence):null)))):null;
-  if(!Object.keys(p.tasks).length&&!goals.length)return [h('p.dim',{},'No goals or tasks yet. In a chat, write "Goal: ... Done when: ... Limits: ...".')];
+  if(!Object.keys(p.tasks).length&&!goals.length)return [h('p.dim',{},'No ambitions or tasks yet. Write what you want here, or tell your agent.'),aimBox(p)];
   return [section('you',p,NAMES.you,g.you,true),
-    top.length?[h('h2',{},'Goals'),rows('goals:'+p.path,top.map(goal),6)]:null,
-    section('loose',p,top.length?'Tasks without an open goal':'Open tasks',of(''),true),
+    top.length||TOKEN?h('h2',{},'Ambitions'):null,top.length?rows('goals:'+p.path,top.map(goal),6):null,aimBox(p),
+    section('loose',p,top.length?'Tasks without an ambition':'Open tasks',of(''),true),
     section('later',p,NAMES.later,g.later,false),
     g.done.length+g.dropped.length?fold('group','history:'+p.path,false,['History',h('span.dim',{},g.done.length+' done')],()=>[
-      past('over','Finished goals',goals.filter(x=>live(x)&&over(x))),section('done',p,'Done tasks',[...g.done].reverse(),true),
-      past('retired','Retired goals',goals.filter(x=>!live(x))),section('dropped',p,'Dropped tasks',[...g.dropped].reverse(),false)].filter(Boolean)):null];
+      past('over','Finished ambitions',goals.filter(x=>live(x)&&over(x))),section('done',p,'Done tasks',[...g.done].reverse(),true),
+      past('retired','Retired ambitions',goals.filter(x=>!live(x))),section('dropped',p,'Dropped tasks',[...g.dropped].reverse(),false)].filter(Boolean)):null];
+}
+
+function aimBox(p){
+  if(EMBED||!TOKEN)return null;
+  const key='aim:'+p.path,box=h('input',{type:'text','aria-label':'A new ambition',placeholder:'What do you want from this project? Rough is fine','data-k':key,value:ui.drafts[key]||'',on:{input:e=>{ui.drafts[key]=e.target.value;}}});
+  const say=h('span.where',{role:'status'});
+  const go=async()=>{
+    const text=box.value.trim();
+    if(!text)return box.focus();
+    try{const j=await write('/api/ambition',{project:p.path,text});delete ui.drafts[key];box.value='';
+      ui.open.add('goal:'+p.path+':'+j.id);say.textContent='Added as '+j.id;poll();}
+    catch(e){say.textContent='Not added: '+e.message;}
+  };
+  box.addEventListener('keydown',e=>{if(e.key==='Enter')go();});
+  return h('div.answer',{},box,h('button.act',{'data-k':'add:'+key,on:{click:go}},'Add ambition'),say);
 }
 
 function inline(s){

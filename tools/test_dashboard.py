@@ -19,6 +19,7 @@ import loop
 import mcp_server
 import onboard
 import pytest
+import questions
 import resume
 import stackconfig
 import taskgraph
@@ -158,20 +159,20 @@ def test_dashboard_gives_a_goal_its_finish_line_and_its_ambition(graph):
     import taskgraph
     taskgraph.edit_doc(graph, ambitions.set_ambition, "a1", "high", "long term")
     taskgraph.set_goal(graph, "Goal: g. Done when: it is fast. Limits: none of it paid. Under: a1")
-    taskgraph.edit_doc(graph, ambitions.serve, "d", "goal1")
-    taskgraph.approve(graph, "goal1", "yes, go")
+    taskgraph.edit_doc(graph, ambitions.serve, "d", "a2")
+    taskgraph.approve(graph, "a2", "yes, go")
     seen = dashboard_views.project_view(graph.parent)["ambitions"]
-    assert seen["goal1"] == {"what": "g", "confidence": "medium", "state": "in-progress", "goals": ["d", "goal1-ok", "goal1-check"],
+    assert seen["a2"] == {"what": "g", "confidence": "medium", "state": "in-progress", "goals": ["d", "a2-ok", "a2-check"],
                              "done_when": "it is fast", "limits": "none of it paid", "under": "a1", "yes": "yes, go", "evidence": None}
-    assert seen["a1"]["goals"] == seen["goal1"]["goals"] and seen["a1"]["done_when"] is None
+    assert seen["a1"]["goals"] == seen["a2"]["goals"] and seen["a1"]["done_when"] is None
 
 
 def test_dashboard_keeps_what_the_owner_put_off_apart_from_what_needs_them(graph):
     import taskgraph
-    taskgraph.ask(graph, "a", "Ship it on Monday or wait?")
+    taskgraph.edit_doc(graph, questions.ask, "a", "choose", "Ship it on Monday or wait?", "Monday | Wait", "Monday: the tests are green")
     seen = dashboard_views.project_view(graph.parent)["tasks"]["a"]
     assert (seen["state"], seen["decision"]) == ("you", "Ship it on Monday or wait?")
-    taskgraph.later(graph, "a", "after the exams")
+    taskgraph.edit_doc(graph, questions.later, "a", "after the exams")
     seen = dashboard_views.project_view(graph.parent)["tasks"]["a"]
     assert (seen["state"], seen["later"]) == ("later", {"why": "after the exams", "until": None})
 
@@ -263,6 +264,26 @@ def test_dashboard_answer_records_a_decision_and_clears_the_question(graph, get)
     assert get("/api/answer", "PUT")[0] == 405
 
 
+def test_dashboard_answers_a_task_and_takes_a_new_ambition(graph, get):
+    project = graph.parent.resolve().as_posix()
+    taskgraph.edit_doc(graph, questions.ask, "d", "spend", "Run it again for 12 dollars?", "", "no: one run settles it")
+    seen = json.loads(get("/api/snapshot")[2])
+    proj = next(p for p in seen["projects"] if "d" in p["tasks"])
+    assert proj["tasks"]["d"]["ask"] == {"kind": "spend", "options": [], "pick": "no", "why": "one run settles it"}
+    assert seen["kinds"]["spend"] == "Approve a cost" and any("a waits on the owner" in x for x in proj["upkeep"])
+    assert post(get, "/api/decide", {"project": project, "task": "d", "answer": "no"})[0] == 200
+    d = taskgraph.load(graph)["d"]
+    assert (d["status"], d.get("owner"), d["answers"][0]["said"]) == ("todo", None, "no")
+    assert post(get, "/api/decide", {"project": project, "task": "d", "answer": "no"})[0] == 409
+    assert json.loads(post(get, "/api/ambition", {"project": project, "text": "make it feel instant"})[2]) == {"id": "a1"}
+    assert post(get, "/api/ambition", {"project": project, "text": " "})[0] == 400
+    taskgraph.set_goal(graph, "Goal: g. Done when: d.")
+    taskgraph.edit_doc(graph, ambitions.serve, "d", "a2")
+    assert post(get, "/api/decide", {"project": project, "task": "a2-ok", "answer": "not like this"})[0] == 400
+    assert post(get, "/api/decide", {"project": project, "task": "a2-ok", "answer": "Yes"})[0] == 200
+    assert taskgraph.load(graph)["a2-ok"]["status"] == "done"
+
+
 def test_dashboard_draws_the_import_graph_on_request(graph, get):
     project = graph.parent.resolve().as_posix()
     subprocess.run(["git", "init", "-q", project], check=True)
@@ -303,7 +324,7 @@ def test_dashboard_trail_gathers_events_decisions_and_log_lines(graph, get):
 def test_answer_rows_stay_inside_the_decisions_table(graph):
     state, dec = dashboard.State(str(graph)), graph.parent / "decisions.md"
     project = graph.parent.resolve().as_posix()
-    dec.write_text(dashboard_state.DECISIONS_HEAD + "| D4 | x | y | z | w | v | - |\n\n## Notes\nkeep me\n", encoding="utf-8")
+    dec.write_text(questions.HEAD + "| D4 | x | y | z | w | v | - |\n\n## Notes\nkeep me\n", encoding="utf-8")
     assert state.answer(project, "pick option A", "B") == {"decision": "D5"}
     lines = dec.read_text(encoding="utf-8").splitlines()
     assert lines[4].startswith("| D4 |") and lines[5].startswith("| D5 |") and lines[-2:] == ["## Notes", "keep me"]
