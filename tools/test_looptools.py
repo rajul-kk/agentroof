@@ -44,6 +44,15 @@ def tasks():
             "d": {"deps": ["c", "x"]}, "x": {"deps": [], "status": "running"}}
 
 
+def test_free_tasks_that_hold_up_the_most_others_come_first(tmp_path, capsys):
+    p = tmp_path / "tasks.json"
+    t = {"lone": {}, "one": {}, "two": {}, "also-lone": {}, "after-one": {"deps": ["one"]},
+         "after-two": {"deps": ["two"]}, "last": {"deps": ["after-two"]}}
+    p.write_text(json.dumps({"tasks": t}), encoding="utf-8")
+    taskgraph.main([str(p), "next"])
+    assert [x.split()[0] for x in capsys.readouterr().out.splitlines()] == ["two", "one", "lone", "also-lone"]
+
+
 def test_ready_and_bottlenecks():
     t = tasks()
     assert taskgraph.ready(t) == ["b"] and taskgraph.check(t) == []

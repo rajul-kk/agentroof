@@ -52,6 +52,16 @@ def test_a_job_runs_detached_and_wait_reports_its_exit_code(jobq, tmp_path):
     assert both.returncode == 1 and "bad: rc=3" in both.stdout
 
 
+def test_a_job_with_no_stated_time_expects_its_past_one(jobq, tmp_path):
+    cmd = ("run", "--wait", "--gb", "0.1", "--name", "nap")
+    for more in ((), ("--min", "7"), ()):
+        out = jobq(*cmd, *more, sys.executable, "-c", "pass")
+        assert out.returncode == 0, out.stdout + out.stderr
+    log = next(tmp_path.rglob("learning.jsonl"))
+    rows = [json.loads(x) for x in log.read_text(encoding="utf-8").splitlines()]
+    assert [r["expected_min"] for r in rows if r["kind"] == "timing"] == [30, 7, 1]
+
+
 def test_cancel_stops_a_running_job_and_the_processes_it_started(jobq, tmp_path):
     beat = tmp_path / "beat"
     child = f"import time\nwhile True:\n    open({str(beat)!r}, 'w').write(str(time.time()))\n    time.sleep(0.1)"

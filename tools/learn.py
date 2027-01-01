@@ -86,10 +86,18 @@ def peak(job, gb, rc, log=None):
     append({"kind": "peak", "job": job, "peak_gb": round(float(gb), 2), "rc": str(rc)}, log)
 
 
-def peak_gb(job, log=None, last=5):
-    """The highest peak over the job's last `last` measured runs (one name may run on bigger inputs), or None."""
-    seen = [r["peak_gb"] for r in records(log) if r.get("kind") == "peak" and r.get("job") == job]
+def _highest(kind, field, job, log, last):
+    """The highest of the job's last `last` measured runs (one name may run on bigger inputs), or None."""
+    seen = [r[field] for r in records(log) if r.get("kind") == kind and r.get("job") == job]
     return max(seen[-last:], default=None)
+
+
+def peak_gb(job, log=None, last=5):
+    return _highest("peak", "peak_gb", job, log, last)
+
+
+def minutes(job, log=None, last=5):
+    return _highest("timing", "actual_min", job, log, last)
 
 
 def scan(events=None, log=None):

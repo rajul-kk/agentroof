@@ -49,7 +49,7 @@ once). Without a pid it is refused while tickets wait. Requests in the same cloc
 
 The `priority` setting, per project, or `jobq run --priority`, moves a job an hour forward (`high`) or back (`low`), so a waiting job
 still gets its turn. The other resources need no choice: only one heavy job runs at a time, taken from the same line, and `rooms run --only gpu`
-lets one holder in at a time, in no set order. Which task an agent takes next is set by the task list.
+lets one holder in at a time, in no set order. Which task an agent takes next is set by the task list ([tasks.md](tasks.md)).
 
 ## launch.py
 
@@ -85,7 +85,8 @@ code), `rc=launch-error` with the traceback in the log if the launcher itself fa
 on one machine. `run` queues the command in the current folder, prints the run id (also its ticket and slot id) and
 writes output to `logs/` beside the event log, which nothing deletes. `run --wait` stays until the job ends and exits with its code. The class comes from the memory: up to 1 GB
 light, up to 3 GB medium, more heavy, so the class limits (4, 2 and 1 at once) apply. Without `--gb` it reserves the
-measured peak plus 25%, or 3 GB before the first run. A job that can never fit ends at once with `rc=no-slot`.
+measured peak plus 25%, or 3 GB before the first run. Without `--min` it expects the longest of the job's last five
+successful runs plus 25% (at least a minute), or 30 minutes before the first. A stated time is used as given. A job that can never fit ends at once with `rc=no-slot`.
 
 `cancel` asks the job's own worker to stop by creating `cancel/<id>` in the slots folder, so it never kills by a pid
 another program may have since. The worker kills the whole tree (on Linux and macOS, the command's session) without a

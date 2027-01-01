@@ -7,7 +7,7 @@ The list of every tool is in [../README.md](../README.md).
 `tasks.json`: `{"tasks": {id: {deps, status, what, serves?, uses?, claim?}}, "ambitions": {aid: {what, confidence, checked, status?, done_when?, limits?, under?}}}`.
 Status is `todo`, `running`, `done` or `dropped`; `deps`, `serves` and `uses` are lists of ids or names.
 
-- **Ready:** a todo task whose deps are all done. A dropped dep blocks it until it is re-planned.
+- **Ready:** a todo task whose deps are all done. `next` and the status block list those that hold up the most other tasks first, then in file order. A dropped dep blocks it until it is re-planned.
 - **Claims:** `claim` sets the task running with `{agent, attempt, at, until}` and is refused while another agent's
   claim is live. The attempt id, and `at`, its start, are new when the work changes hands or is claimed again after expiry;
   `renew` keeps both, and on a task without `acceptance` it also works after expiry. `renew` extends your own; `done`, `drop` and `release` end it (with an agent named, recorded as `ended_by`). An expired claim can be taken over;
