@@ -6,7 +6,9 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import cost
 import detection
+import dispatch
 import eventlog
 import flags
 import graphview
@@ -18,7 +20,7 @@ import slots
 import stackconfig
 import taskgraph
 from dashboard_views import (alerts, code_health, commits, core_ps_rows, folder_gb, learning_view, loop_form, project_view, settings_form, repo_of,
-                             sharing, t3_threads, timeline)
+                             queued_jobs, sharing, t3_threads, timeline)
 
 FRESH_S, STALE_S = 30, 120
 DISK_S = 3600      # measuring every project's folder reads the disk for some 15 s
@@ -39,7 +41,7 @@ class State:
     def __init__(self, tasks_path=None, scan_code=True):
         self.tasks_path = tasks_path or stackconfig.CFG["tasks"]
         self._lock, self._busy, self._slow = threading.Lock(), False, None
-        self._events = (None, [])
+        self._events, self._replies = (None, []), {}
         self._scan, self._code, self._code_lock, self._code_cache, self._disk = scan_code, {}, threading.Lock(), {}, {}
 
     def events(self):
@@ -74,12 +76,22 @@ class State:
             "health": health,
             "learning": _guarded(errors, "learning", learning_view, None),
             "t3": t3_threads(),
+            "costs": _guarded(errors, "costs", lambda: self._costs([p["path"] for p in det["projects"] if p["has_tasks"]]), {}),
             "sharing": _guarded(errors, "sharing", lambda: sharing(
                 self.events(), slots.holders(slots.ROOT, prune=False), [p["path"] for p in det["projects"]]), None)
             or (self._slow and self._slow[1]["sharing"]),      # the last good reading
         })
         if self._scan and self._code_lock.acquire(blocking=False):
             threading.Thread(target=self._scan_code, args=(self._slow[1]["project_paths"],), daemon=True).start()
+
+    def _costs(self, paths):
+        """{project: {task: $ so far under its current claim}}."""
+        out = {}
+        for p in paths:
+            graph = (Path(p) / "tasks.json").resolve()
+            claims = {tid: t["claim"] for tid, t in taskgraph.load(graph).items() if t.get("claim")}
+            out[p] = {tid: cost.spent(graph.as_posix(), tid, c, events=self.events(), cache=self._replies) or 0 for tid, c in claims.items()}
+        return out
 
     def _scan_code(self, paths):
         """Each project's code health, off the request path (a scan takes seconds), one scan at a time."""
@@ -133,7 +145,9 @@ class State:
     def snapshot(self, refresh=False):
         slow = self.slow(refresh)
         errors, now = dict(slow["errors"]), datetime.now()
-        projects = [{**project_view(p), "code": self._code.get(p), "disk_gb": self._disk.get(p, (0, None))[1]} for p in slow["project_paths"]]
+        idle = {s["sid8"]: s["idle_min"] for s in slow["sessions"]}
+        jobs = _guarded(errors, "jobs", lambda: queued_jobs(self.events(), slots.holders(slots.ROOT, prune=False), dispatch.waiting(slots.ROOT)), [])
+        projects = [{**project_view(p, jobs=jobs, idle=idle), "costs": slow["costs"].get(p, {}), "code": self._code.get(p), "disk_gb": self._disk.get(p, (0, None))[1]} for p in slow["project_paths"]]
         graphs = [g for p in projects if (g := Path(p["path"]) / "tasks.json").is_file()]
         ratios = {c: m for c, (_, m) in (slow["learning"] or {}).get("timing", {}).items()}
         claimed = {t["claim"]["agent"].split(":")[-1][:8] for p in projects for t in p["tasks"].values() if t["claim"]}

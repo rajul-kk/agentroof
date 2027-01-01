@@ -81,7 +81,31 @@ def upkeep(path, doc, now=None):
     return out + tidy.too_long(path)
 
 
-def project_view(path, now=None):
+IDLE_MIN = 10    # one long command can keep a session's transcript still for this long
+
+
+def queued_jobs(events, holders, waiting):
+    """Each job that runs or waits now: {job, running, task, agent, dir}, as its `queued` event names them."""
+    running, live = {h["id"] for h in holders}, {t["id"] for t in [*holders, *waiting]}
+    return [{"running": e["run"] in running, **{k: e.get(k) for k in ("job", "task", "agent", "dir")}}
+            for e in events if e.get("event") == "queued" and e.get("run") in live]
+
+
+def doing(tid, tasks, folder, jobs, idle):
+    """(what moves a held task: job, queued, agent or quiet; its job's name). A job is the task's when it names it, or when its
+    agent holds no other task here."""
+    me = tasks[tid]["claim"]["agent"].split(":")[-1][:8]
+    alone = sum(bool(t["claim"]) and t["claim"]["live"] and t["claim"]["agent"].split(":")[-1][:8] == me for t in tasks.values()) == 1
+    mine = [j for j in jobs if j["dir"] and Path(j["dir"]).is_relative_to(folder)
+            and (j["task"] == tid if j["task"] else alone and (j["agent"] or "")[:8] == me)]
+    if mine:
+        job = max(mine, key=lambda j: j["running"])
+        return "job" if job["running"] else "queued", job["job"]
+    known = re.fullmatch(r"[0-9a-f]{8}", me)    # an agent of another tool leaves no transcript to go by
+    return "quiet" if known and idle.get(me, IDLE_MIN) >= IDLE_MIN else "agent", ""
+
+
+def project_view(path, now=None, jobs=(), idle=None):
     """One project's tasks, each with the state the page shows (done, dropped, running, later, you, ready or waiting),
     what is stuck and the loose ends to tidy."""
     path = Path(path)
@@ -112,10 +136,13 @@ def project_view(path, now=None):
                 "state": state, "what": t.get("what", ""), "deps": t.get("deps", []), "uses": t.get("uses", []),
                 "serves": t.get("serves", []), "ended_by": t.get("ended_by", ""),
                 "decision": t.get("decision", ""), "ask": {**t.get("ask", {}), "kind": questions.kind(t)} if taskgraph.for_owner(t) else None,
-                "answers": t.get("answers", []), "step": t.get("step"), "later": t.get("later"), "prs": t.get("prs", []), "minutes": t.get("minutes", 0),
+                "answers": t.get("answers", []), "step": t.get("step"), "later": t.get("later"), "prs": t.get("prs", []), "minutes": t.get("minutes", 0), "cost": t.get("cost", 0),
                 "verify": t.get("verify"), "failed_check": t.get("failed_check"), "asked": t.get("asked", {}),
                 "review": state == "running" and (t.get("step") == "check" or bool(t.get("prs")) or tid in out_for_review),
                 "claim": {"agent": claim[1], "until": claim[2], "live": live, "since": t["claim"].get("at")} if claim else None}
+        for tid, t in out["tasks"].items():
+            if t["state"] == "running" and not t["review"] and t["claim"] and t["claim"]["live"]:
+                t["doing"], t["job"] = doing(tid, out["tasks"], path, jobs, idle or {})
         out["ambitions"] = {aid: {**{k: a[k] for k in ("what", "confidence", "state", "goals")},
                                   **{k: doc["ambitions"][aid].get(k) for k in ("done_when", "limits", "under")},
                                   "yes": tasks.get(f"{aid}-ok", {}).get("note"), "evidence": doc["ambitions"][aid].get("evidence") or tasks.get(f"{aid}-check", {}).get("note")}
