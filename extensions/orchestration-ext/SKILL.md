@@ -1,6 +1,6 @@
 ---
 name: orchestration-ext
-description: The opt-in extension to the orchestration layer - owner away mode with delegated powers, the owner inbox and notifications (quiet hours, dedupe), usage ledger and budgets, the ps view across projects, staged tool releases and the system control-flow analysis. Use only in a project listed under "orchestration" in ~/.devstack.json, when the owner is away, reading or wiring the inbox, checking budgets, viewing ps, or staging a tools release.
+description: The opt-in extension to the orchestration layer - owner away mode with delegated powers, the owner inbox and notifications (quiet hours, dedupe), usage ledger and budgets, the ps view across projects and the system control-flow analysis. Use only in a project listed under "orchestration" in ~/.devstack.json, when the owner is away, reading or wiring the inbox, checking budgets, or viewing ps.
 ---
 
 # Orchestration extension
@@ -18,7 +18,7 @@ the core ones; what each does in detail is in `tools/README.md` beside this file
 
 Off for a project: `away` is refused, `flags.py can` grants nothing, the status block shows no AWAY or usage line,
 handoffs count no usage, and the inbox and `ps` leave the project out. `inbox`, `ps` and `usage` refuse while no
-project is listed; `releases` needs only the machine install. Never add a project to the list or the module to the
+project is listed. Never add a project to the list or the module to the
 config; ask the owner.
 
 ## Away
@@ -49,13 +49,6 @@ warn only, so nothing stops by itself.
 
 `devloop.py ps [--json]`: one row per session, claim, agent, handoff, job and service, opted-in projects only. It
 changes nothing it shows.
-
-## Staged releases
-
-`devloop.py releases ROOT stage VERSION` from the checkout under a medium slot copies the core `tools/`, runs its
-suite in isolation and records it as tested; `activate`, `rollback` and `status` switch the stable entry points.
-Activation, rollback and wiring hooks or scheduled commands to a release are owner setup changes. The extension's
-own tools are not part of a release.
 
 ## Control-flow analysis
 

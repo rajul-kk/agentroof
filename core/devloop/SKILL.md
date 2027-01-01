@@ -35,8 +35,8 @@ the one that governs a step before acting, and before reporting done check the w
 3. Before a todo goal, grep `context.md`, `context-archive.md`, `decisions.md`, the repo and its history (and the
    commit queue, if installed) for its number and keywords; finish what exists instead of redoing it.
 4. **Claim the task** before working on it (`orchestration`: Claims). Delegated work, reviews by other agents,
-   the owner's pause, and background services: `orchestration`. Away mode, the owner inbox, usage budgets, `ps`
-   and staged releases, only in a project opted in under `orchestration` in `~/.devstack.json`: `orchestration-ext`.
+   the owner's pause, and background services: `orchestration`. Away mode, the owner inbox, usage budgets and `ps`,
+   only in a project opted in under `orchestration` in `~/.devstack.json`: `orchestration-ext`.
    A task with `acceptance` needs proof before done: `evidence-ext`. A research hypothesis, where installed: `devloop-research`.
 5. Re-read this skill at each goal start, after compaction, and before reporting a goal done.
 
