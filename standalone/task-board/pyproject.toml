@@ -14,4 +14,4 @@ taskboard = "taskboard:main"
 
 [tool.setuptools]
 package-dir = { "" = "../../tools" }
-py-modules = ["taskboard", "taskgraph", "taskcheck", "cost", "ambitions", "questions", "eventlog", "resumestate", "hub", "stackconfig", "stalelock", "proc"]
+py-modules = ["taskboard", "taskgraph", "taskcheck", "cost", "ambitions", "planpage", "questions", "eventlog", "resumestate", "hub", "stackconfig", "stalelock", "proc"]
