@@ -20,7 +20,7 @@ def _apply(doc, e):
             doc["parked"].pop(sid, None)
     elif kind in eventlog.FINISHED:
         doc["parked"].clear()
-    elif kind == "done" and e.get("tasks"):
+    elif job == "taskgraph" and kind == "done" and e.get("tasks"):
         for graphs in doc["parked"].values():
             if e["tasks"] not in graphs:
                 graphs.append(e["tasks"])
@@ -41,7 +41,7 @@ def read():
 
 def observe(e):
     if not (e["job"] == "stop-guard" or e["event"] in eventlog.FINISHED or
-            e["event"] == "done" and e.get("tasks") or e["job"] == "resume" and e["event"] == "launched" and not e.get("reserved")):
+            e["job"] == "taskgraph" and e["event"] == "done" and e.get("tasks") or e["job"] == "resume" and e["event"] == "launched" and not e.get("reserved")):
         return
     with FileLock(path()):
         doc = read()

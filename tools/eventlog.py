@@ -73,6 +73,23 @@ def matches(target, e):
     return e.get("job") == target
 
 
+def held_task(sid=None):
+    """{"task", "tasks"} the session holds, from the log's claims; empty when it holds none, or several and a guess could be wrong."""
+    me, held = (sid or os.environ.get("CLAUDE_CODE_SESSION_ID", ""))[:8], {}
+    for e in tail(0) if me else ():
+        if e.get("job") != "taskgraph" or not e.get("task"):
+            continue
+        key = e.get("tasks"), e["task"]
+        if e["event"] in ("claimed", "renewed"):
+            held.pop(key, None)
+            if str(e.get("agent")).split(":")[-1][:8] == me and e.get("until"):
+                held[key] = datetime.fromisoformat(e["until"])
+        elif e["event"] in TASK_ENDS | {"released"}:
+            held.pop(key, None)
+    live = [key for key, until in held.items() if until > datetime.now().astimezone()]
+    return {"tasks": live[0][0], "task": live[0][1]} if len(live) == 1 else {}
+
+
 def ends(target, e):
     return e.get("event") in (TASK_ENDS if target.startswith("task:") else FINISHED)
 
@@ -133,7 +150,7 @@ def main(argv):
         details = dict(kv.split("=", 1) for kv in argv[3:])
         if "log" in details:
             sys.exit("emit: log= would name the event log itself; call the detail something else (out=)")
-        print(emit(argv[1], argv[2], **details))
+        print(emit(argv[1], argv[2], **{**({} if "task" in details else held_task()), **details}))
     elif cmd == "wait":
         import argparse
         ap = argparse.ArgumentParser(prog="eventlog.py wait")
