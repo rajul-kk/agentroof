@@ -13,7 +13,7 @@ from stackconfig import CFG
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from gitguard import norm, plans  # noqa: E402
+from gitguard import COMMITQ, norm, plans  # noqa: E402
 SCHED = Path(CFG["commit_schedule"])
 MEMORY_DIRS = (Path(CFG["memory_dir"]).name, r"\memory" + "\\", "/memory/")
 NUDGES = Path(CFG["events_log"]).parent / "stop-nudges.json"
@@ -140,7 +140,7 @@ def bash_guard(event, repos=None):
     repo = queued_repo_commit(cmd, event.get("cwd"), scheduled_repos() if repos is None else repos)
     if repo:
         return deny(f"Blocked by the commit-queue hook: {repo} is committed and pushed only through "
-                    f"{gitguard.COMMITQ} add, which the timer paces. Queue the commit instead.")
+                    f"{COMMITQ} add, which the timer paces. Queue the commit instead.")
     return no_room(cmd, event.get("cwd")) or no_port(cmd, event.get("cwd"))
 
 

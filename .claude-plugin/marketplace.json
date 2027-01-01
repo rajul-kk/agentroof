@@ -114,7 +114,7 @@
     {
       "name": "commit-queue",
       "source": "./",
-      "description": "Paced commits through a queue - queue.py snapshots, the file limit, message style, the attribution grep, untracked notes, the commit timer and push scheduler (pacing, quiet hours, restarts, a push pause). Use for every commit, untrack, push question or scheduler restart in a queued repo.",
+      "description": "Paced commits through a queue - file snapshots, the file limit, message style, the attribution grep, untracked notes, the commit timer and push scheduler (pacing, quiet hours, restarts, a push pause). Use for every commit, untrack, push question or scheduler restart in a queued repo.",
       "skills": [
         "./modules/commit-queue"
       ],
