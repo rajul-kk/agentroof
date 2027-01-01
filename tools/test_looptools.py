@@ -1,6 +1,7 @@
 """Tests for the loop tools: each against a case whose answer is known by hand."""
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -1185,6 +1186,18 @@ def test_a_lesson_is_idle_once_old_and_never_used(body, recs, is_idle):
     assert bool(memlint.idle(rows, recs, logs=[], today=date(2027, 1, 1))) is is_idle
 
 
+def test_the_core_names_no_extension_module():
+    root = Path(stackconfig.__file__).parents[1]
+    theirs = {p.stem for p in root.glob("extensions/*/tools/*.py")}
+    for f in (root / "tools").glob("*.py"):
+        named = re.findall(r"^\s*(?:from|import) (\w+)", f.read_text(encoding="utf-8"), re.MULTILINE)
+        assert not theirs & set(named), f.name
+    for has, tools in ((json.loads(p.read_text(encoding="utf-8")), p.parent / "tools") for p in root.glob("extensions/*/provides.json")):
+        for target in [*has["calls"].values(), *(f"{m}:main" for m in has["commands"].values())]:
+            module, func = target.split(":")
+            assert f"def {func}(" in (tools / f"{module}.py").read_text(encoding="utf-8"), target
+
+
 def test_hand_pushes_allowed_unless_configured(monkeypatch):
     monkeypatch.setitem(hooks.CFG, "block_hand_pushes", False)
     assert hooks.bash_guard({"tool_input": {"command": "git push origin main"}, "cwd": "D:/Work/unqueued"}, repos=[]) is None
@@ -2270,10 +2283,9 @@ def test_orchestration_extension_is_off_unless_installed_and_the_project_opts_in
     with pytest.raises(SystemExit):
         flags.main(["set", "away", "--here"])
     assert "orchestration-ext" in capsys.readouterr().err
+    monkeypatch.setitem(stackconfig.CFG, "skills_dir", str(Path(stackconfig.__file__).parents[1]))
     with pytest.raises(SystemExit, match="not installed"):
         devloop.main(["inbox"])
-    (graph.parent.parent / "skills" / "extensions" / stackconfig.EXT / "tools").mkdir(parents=True)
-    monkeypatch.setitem(stackconfig.CFG, "skills_dir", str(graph.parent.parent / "skills"))
     monkeypatch.setitem(stackconfig.CFG, "modules", [stackconfig.EXT])
     with pytest.raises(SystemExit, match="no project is listed"):
         devloop.main(["ps"])
