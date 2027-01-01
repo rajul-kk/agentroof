@@ -1,0 +1,9 @@
+{
+  "commands": {
+    "hypothesis": "hypotheses"
+  },
+  "machine_wide": [
+    "hypothesis"
+  ],
+  "calls": {}
+}

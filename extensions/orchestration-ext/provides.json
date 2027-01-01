@@ -1,0 +1,18 @@
+{
+  "commands": {
+    "inbox": "inbox",
+    "ps": "ps",
+    "usage": "usage",
+    "releases": "releases"
+  },
+  "machine_wide": [
+    "releases"
+  ],
+  "calls": {
+    "inbox": "inbox:structured",
+    "work": "ps:rows",
+    "notify": "inbox:notify",
+    "request_sent": "usage:add",
+    "budget_warnings": "usage:warnings"
+  }
+}
