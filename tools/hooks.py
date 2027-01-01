@@ -164,7 +164,7 @@ def no_credit(cmd, cwd=None):
 def text_of(path):
     """What a file says, or nothing when it can't be read yet."""
     try:
-        return Path(path).read_text(encoding="utf-8", errors="replace")
+        return Path(path.replace(ntpath.sep, "/")).read_text(encoding="utf-8", errors="replace")    # step_into writes Windows slashes
     except OSError:
         return ""
 
