@@ -54,8 +54,6 @@ flowchart LR
   config --> installer[Install plan, backup and rollback record]
   installer --> harness
   installer --> guards[Git hooks] --> scheduler
-  owner --> release[Release writer / release.lock]
-  release --> pointer[current.json + tested versions]
   pointer --> bin[Stable bin launchers] --> hooks & guards & tick
   ledger & graph & availability & slots & services & flags & harness --> ps[ps]
   ledger & graph & availability & slots & services & resume --> status
@@ -123,10 +121,6 @@ flowchart LR
   newAlert -->|quiet flag set: marked sent| remembered
   remembered -->|source unreadable| remembered
   newAlert -->|success and save| remembered -->|absent at tick| forgotten
-  source --> candidate -->|tests pass| staged -->|validate and replace| current
-  staged -->|validation fails| rejected
-  candidate -->|failure| discarded
-  current -->|activate next| previous -->|rollback| current
   installPlan -->|apply| recorded -->|restore backup| restored
   incident -->|lint decision or reason| resolved
   reviewedBlob -->|edit or receipt expires| needsReview
@@ -145,6 +139,6 @@ proof of progress under arbitrary scheduler starvation, disk failure or process 
 | `launch.work`, `with_slot.sh`, `eventlog.wait` | Slot wait bounds admission, not child runtime. A command that never exits needs its own watchdog. Python catches ordinary execution errors and attempts release; shell relies on normal exit or PID cleanup. **G4:** unwritable logs or abrupt death can omit the end event; rotation or the 1 MB read window can hide it. Verify the run id and process after timeout before retrying. |
 | `hooks.stop`, `session_entry`, `resume.run`, `resumestate.reserve` | Explicit stop precedes pause. A graph with no matching claim history cannot nudge. Hook errors caught in `main` allow work; lock `SystemExit` and import errors are outside that guarantee. Reservations serialize the cap and recent-session check before spawn. **G5:** an observe error is printed but the event still appends; inspect the durable park state if wake-up disagrees. Missing transcripts prevent automatic upkeep; an operator can take over an expired lease. |
 | `services.tick`, `start`, `inbox.notify` | One nonblocking OS lock for both, closed in `finally`; daemon owns its own lock. Periodic commands time out at their interval. Per-service errors emit events; invalid registry or event-write failures can abort the pass. Delivery runs last under the same lock, without a second writer. A notifier failure does not acknowledge fresh ids. **G6:** external success and local acknowledgement cannot be atomic; make the receiver idempotent if duplicates matter. |
-| `releases.main`, `switch`, `install.apply` | Separate nonblocking OS lock, closed on exit or death. Failed tests leave the pointer alone. Readers read once and keep old files. Rollback validates the destination even if the current files are damaged. Install backups and records are separate from release switching; a failed manual setup can require restoration from backup. |
+| `safemerge.run`, `install.apply` | A merge is built and tested in a worktree of its own and main moves only by fast-forward, so failed tests leave it alone and a main that moved is tested again. Install backups and records are separate; a failed manual setup can require restoration from backup. |
 | `loop.status`, `ps.rows`, `inbox.items`, `learn.scan` | Independent source guards expose errors. Status also scans for incidents unless `scan=False`. Raw log appends and external channel delivery are not transactions. The external schedulers own their queue and push state; no local wait implies a remote push succeeded. |
 | `onboard.apply_config`, `dashboard.State` | `onboard.py` validates full config, backs up the prior file, atomically replaces `<config>` under `<config>.lock`, and writes a sha256 rollback record beside `eventlog.LOG`; `rollback` refuses to overwrite manual edits. `dashboard.py` binds `127.0.0.1`; its only writes are `POST /api/answer` (a `decisions.md` row and the `Owner:` line removed, under the project's task lock), `POST /api/quiet` and `POST /api/loop` (the previewed config change), each refused without the page's origin, per-start token and a JSON body; it calls `loop.status(scan=False)` and reads notes only for paths in its own list of discovered projects. |

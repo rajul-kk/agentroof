@@ -1,6 +1,6 @@
 ---
 name: orchestration
-description: The orchestration layer over the dev loop - the owner's pause, the status block, task claims, the agent registry and agent availability (quota failover), handing reviews and work to other agents (brief, wait, triage, tally), and background services kept alive by one tick (commit timer, resume). Use whenever steering sessions, sending a review, triage or work to another agent, handling a quota or failed run, or starting, checking or wiring a background service. Away mode, the owner inbox, usage budgets, ps and staged releases are the opt-in orchestration-ext.
+description: The orchestration layer over the dev loop - the owner's pause, the status block, task claims, the agent registry and agent availability (quota failover), handing reviews and work to other agents (brief, wait, triage, tally), and background services kept alive by one tick (commit timer, resume). Use whenever steering sessions, sending a review, triage or work to another agent, handling a quota or failed run, or starting, checking or wiring a background service. Away mode, the owner inbox, usage budgets and ps are the opt-in orchestration-ext.
 ---
 
 # Orchestration
@@ -33,7 +33,7 @@ session claiming as `<name>` by the name alone, or a registry agent, which then 
 paused).
 
 A project listed under `orchestration` in `~/.devstack.json`, on a machine with the extension installed, also has
-away mode, the owner inbox, usage budgets, `ps` and staged releases: `orchestration-ext`. Elsewhere they refuse.
+away mode, the owner inbox, usage budgets and `ps`: `orchestration-ext`. Elsewhere they refuse.
 
 ## The status block
 

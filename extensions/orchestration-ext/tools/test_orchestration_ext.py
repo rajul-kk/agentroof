@@ -1,4 +1,4 @@
-"""Tests for the orchestration-ext extension: away powers, inbox, usage budgets, ps and staged releases."""
+"""Tests for the orchestration-ext extension: away powers, inbox, usage budgets, ps."""
 import json
 import subprocess
 import sys
@@ -291,67 +291,6 @@ def test_inbox_refuses_invalid_quiet_hours(hours, monkeypatch):
     monkeypatch.setitem(inbox.CFG, "quiet_hours", hours)
     with pytest.raises(ValueError, match="quiet_hours"):
         inbox.quiet(datetime.now())
-
-def test_release_only_switches_tested_compatible_versions(tmp_path, monkeypatch):
-    import shutil
-
-    import devloop
-    import releases
-
-    root = tmp_path / "release root"
-    cfg = tmp_path / "config.json"
-    cfg.write_text("{}")
-    monkeypatch.setenv("DEVSTACK_CONFIG", str(cfg))
-    monkeypatch.setenv("EVENTLOG", str(tmp_path / "events.jsonl"))
-    source = tmp_path / "source"
-    source.mkdir()
-    for p in releases.files(releases.SOURCE):
-        shutil.copy2(p, source)
-    monkeypatch.setattr(releases, "SOURCE", source)
-    args = ["releases", str(root)]
-    pointer = root / "current.json"
-
-    def run():
-        return subprocess.check_output([sys.executable, "-B", str(root / "bin" / "probe.py")], text=True).strip()
-
-    (source / "probe.py").write_text("import stackconfig; print('v1', stackconfig.CFG['tools_dir'])")
-    (source / "test_looptools.py").write_text("def test_snapshot(): assert False")
-    with pytest.raises(subprocess.CalledProcessError):
-        devloop.main(args + ["stage", "bad"])
-    assert not pointer.exists() and not (root / "versions" / "bad").exists()
-    (source / "test_looptools.py").write_text(
-        "import os, pathlib\ndef test_snapshot(): assert pathlib.Path(os.environ['DEVSTACK_CONFIG']).exists()"
-    )
-    devloop.main(args + ["stage", "one"])
-    assert not pointer.exists()
-    devloop.main(args + ["activate", "one"])
-    assert run() == f"v1 {root / 'bin'}"
-    for name in ("hook.sh", "with_slot.sh"):
-        script = subprocess.check_output([sys.executable, "-B", str(root / "bin" / "release_entry.py"), f"x/{name}"], text=True)
-        assert script == (root / "versions" / "one" / name).as_posix()
-    cfg.write_text('{"tools_dir":"stable-alias"}')
-    assert run() == "v1 stable-alias"
-    cfg.write_text("{}")
-    staged = subprocess.run([sys.executable, str(root / "bin" / "devloop.py"), *args, "stage", "duplicate"],
-                            capture_output=True, text=True)
-    assert staged.returncode and "orchestration-ext" in staged.stderr and not (root / "versions" / "duplicate").exists()
-    (source / "probe.py").write_text("print('v2')")
-    config = source / "stackconfig.py"
-    config.write_text(config.read_text().replace("DEFAULTS = {", 'DEFAULTS = {"future": True,'))
-    devloop.main(args + ["stage", "two"])
-    cfg.write_text('{"future":true}')
-    with pytest.raises(subprocess.CalledProcessError):
-        devloop.main(args + ["activate", "two"])
-    assert json.loads(pointer.read_text())["current"] == "one"
-    cfg.write_text("{}")
-    devloop.main(args + ["activate", "two"])
-    assert run() == "v2"
-    (root / "versions" / "two" / "probe.py").write_text("print(3)")
-    devloop.main(args + ["rollback"])
-    assert run().startswith("v1 ")
-    with pytest.raises(SystemExit, match="changed"):
-        devloop.main(args + ["activate", "two"])
-    assert run().startswith("v1 ")
 
 def test_inbox_distinguishes_unreadable_from_resolved(tmp_path, monkeypatch):
     import inbox

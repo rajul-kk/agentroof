@@ -1,4 +1,4 @@
-"""The dashboard's page and icon, kept as Python strings because staged releases copy only scripts."""
+"""The dashboard's page and icon."""
 
 ICON = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
 <rect width="512" height="512" rx="112" fill="#17211f"/>
@@ -694,7 +694,7 @@ function settingsSection(){
     h('label.picks',{},h('span',{},'For'),h('select',{'data-k':'set:at',on:{change:e=>{ui.setAt=e.target.value;edit(null);}}},h('option',{value:'',selected:!at},'every project'),data.projects.map(p=>h('option',{value:p.path,selected:p.path===at},nm(p))))),
     h('h3',{},'Checks'),keys.filter(yes).map(box),h('h3',{},'Job queue'),keys.filter(k=>!yes(k)&&!no(k)).map(pick),
     h('h3',{},'House rules'),h('p.dim',{},'How agents write code and commits. All off until you choose them.'),keys.filter(no).map(box),
-    shown?[h('pre',{},shown.diff),shown.warnings.map(w=>h('p.you',{},w))]:null,
+    shown?h('pre',{},shown.diff):null,
     h('div.picks',{},h('button.act',{'data-k':'set:go',on:{click:()=>send(shown&&shown.diff)}},shown?'Apply this change':'Preview the change'),h('span.dim',{role:'status'},ui.setSay||'')))]);
 }
 function loopSection(){
@@ -716,7 +716,7 @@ function loopSection(){
     h('fieldset',{disabled:ui.loopBusy},picks('Start from',Object.keys(f.presets),PRESETS,d.preset,k=>edit({preset:k,steps:f.presets[k]})),
     picks('Review by',f.review,REVIEWS,d.steps.review,k=>edit({steps:{...d.steps,review:k}})),
     Object.keys(d.steps).filter(k=>k!=='review').map(k=>h('label.pick',{},h('input',{type:'checkbox',checked:d.steps[k],'data-k':'loop:'+k,on:{change:e=>edit({steps:{...d.steps,[k]:e.target.checked}})}}),STEPS[k]||k)),
-    d.shown?[h('pre',{},d.shown.diff),d.shown.warnings.map(w=>h('p.you',{},w))]:null,
+    d.shown?h('pre',{},d.shown.diff):null,
     h('div.picks',{},d.shown?h('button.act',{'data-k':'loop:go',on:{click:()=>send(d.shown.diff)}},'Apply this change'):h('button.act',{'data-k':'loop:go',on:{click:()=>send()}},'Preview the change'),h('span.dim',{role:'status'},ui.loopSay||'')))]);
 }
 

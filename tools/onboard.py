@@ -29,7 +29,7 @@ import handoffs
 import slots
 import stackconfig
 import taskgraph
-from detection import describe, detect, is_staged
+from detection import describe, detect
 
 PRESETS = {
     "supervised": {"stop_nudges": 0, "resume_idle_min": 60, "resume_max_per_day": 0},
@@ -321,15 +321,7 @@ def rollback_config(record_path):
     return path
 
 
-def release_warning(raw, new_raw, cfg):
-    added = [k for k in OMIT_IF_DEFAULT if k not in raw and k in _clean_for_write(new_raw)]
-    if added and is_staged(cfg["tools_dir"]):
-        return [f"staged release detected: writing {added} requires rollback targets with updated stackconfig.py"]
-    return []
-
-
-def _preview_or_apply(cfg_file, raw, new_raw, warnings, *, apply=False, as_json=False, init_tasks=None, cfg=None):
-    warnings = list(warnings) + release_warning(raw, new_raw, cfg or stackconfig.load(cfg_file))
+def _preview_or_apply(cfg_file, raw, new_raw, warnings, *, apply=False, as_json=False, init_tasks=None):
     diff = render_diff(raw, new_raw, cfg_file)
     will_init = Path(init_tasks).resolve().as_posix() if init_tasks is not None else None
     changed = bool(diff or will_init)

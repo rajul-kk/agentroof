@@ -4,6 +4,7 @@ import json
 import ntpath
 import os
 import re
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -216,6 +217,19 @@ def full_or_trailing_comment(line, suffix):
     return None
 
 
+LIVE_COPY = ("{path} is in the copy every agent on this computer runs, so this edit is live now and untested. Undo it, change a git worktree "
+             "of that folder instead, and land it with `safemerge --land <branch> python tools/selftest.py`.")
+
+
+def live_copy(path):
+    """Whether `path` is a tracked file of the installed stack itself, not of a worktree or its untracked notes."""
+    root = Path(CFG["skills_dir"]).resolve()
+    if not path or not Path(path).resolve().is_relative_to(root) or not (root / ".git").is_dir():
+        return False
+    return subprocess.run(["git", "-C", str(root), "ls-files", "--error-unmatch", str(Path(path).resolve())],
+                          capture_output=True, check=False).returncode == 0
+
+
 def comment_check(event):
     ti = event.get("tool_input", {})
     path = str(ti.get("file_path", ""))
@@ -223,7 +237,7 @@ def comment_check(event):
                      [e.get("new_string", "") for e in ti.get("edits") or []])
     import autolint
     import learn
-    out = []
+    out = [LIVE_COPY.format(path=path)] if live_copy(path) else []
     if stackconfig.setting("short_comments", Path(path).parent) and (found := comment_problems(path, text)):
         learn.hit("L145", path)
         out.append(f"comment-check on {path} (devloop step 2: a one-line docstring, plus usage for scripts; a comment "

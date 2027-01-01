@@ -65,11 +65,8 @@ def test_package_root_and_namespace_members(tmp_path):
     assert codegraph.graph_of(explicit)["client.py"] == {"src/ns/item.py"}
 
 
-def test_core_imports_the_extensions_only_lazily():
+def test_the_core_imports_no_extension_by_name():
     repo = Path(__file__).resolve().parents[1]
     roots = ["tools", *sorted(p.relative_to(repo).as_posix() for p in repo.glob("extensions/*/tools"))]
-    if len(roots) == 1:
-        return                                                       # a staged release holds the core only
     r = codegraph.scan(repo, roots, roots)
-    into_ext = {(a, b, p) for a, b, p, _ in r["edges"] if a.startswith("tools/") and b.startswith("extensions/")}
-    assert into_ext and all(p == "deferred" for _, _, p in into_ext), into_ext
+    assert not [(a, b) for a, b, *_ in r["edges"] if a.startswith("tools/") and b.startswith("extensions/")]

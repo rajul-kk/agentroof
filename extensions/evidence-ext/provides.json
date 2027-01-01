@@ -2,9 +2,6 @@
   "commands": {
     "quality": "quality"
   },
-  "machine_wide": [
-    "quality"
-  ],
   "calls": {
     "check_evidence": "evidence:validate"
   }

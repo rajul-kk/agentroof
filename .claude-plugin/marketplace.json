@@ -198,7 +198,7 @@
     {
       "name": "orchestration-ext",
       "source": "./",
-      "description": "The opt-in extension to the orchestration layer - owner away mode with delegated powers, the owner inbox and notifications (quiet hours, dedupe), usage ledger and budgets, the ps view across projects, staged tool releases and the system control-flow analysis. Use only in a project listed under \"orchestration\" in ~/.devstack.json, when the owner is away, reading or wiring the inbox, checking budgets, viewing ps, or staging a tools release.",
+      "description": "The opt-in extension to the orchestration layer - owner away mode with delegated powers, the owner inbox and notifications (quiet hours, dedupe), usage ledger and budgets, the ps view across projects and the system control-flow analysis. Use only in a project listed under \"orchestration\" in ~/.devstack.json, when the owner is away, reading or wiring the inbox, checking budgets, or viewing ps.",
       "skills": [
         "./extensions/orchestration-ext"
       ],

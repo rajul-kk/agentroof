@@ -103,7 +103,7 @@ Details: [docs/setup.md](docs/setup.md)
 | `pack.py`, `hook.sh` | the plugin manifests, written from the skill tree; the plugin hooks' Python launcher |
 | `stackconfig.py` | per-machine settings over portable defaults |
 | `stalelock.py` | file locks and atomic writes |
-| `releases.py`, `release_entry.py` (extension) | test a version, switch stable entry points, roll back |
+| `selftest.py` | every test of the stack, a few parts side by side, on settings of its own; the test command for `safemerge --land` |
 
 The tools marked (extension) are in `extensions/orchestration-ext/tools/`, documented in its [README](../extensions/orchestration-ext/tools/README.md); they work only where that extension is on. Each extension's `provides.json` names its commands and the functions the core may call
 (`stackconfig.extension`); the core never imports an extension by name. Acceptance evidence and the
