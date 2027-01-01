@@ -25,7 +25,7 @@ Keep the apps you run agents in: Claude Code, Codex, T3 Code, Orca or a terminal
 ## Two names, one project
 
 - **agentroof** is the tool: the commands and the dashboard. They work with any agent, or with none.
-- **devloop** is an optional way of working for your agents. You give a goal, approve a short plan, and they claim tasks, review and test their
+- **devloop** is an optional way of working for your agents. You say what you want, and they write and claim the tasks, review and test their
   work, and write down what they learned. You start it by saying "use devloop".
 
 ## Start
@@ -42,9 +42,13 @@ agentroof dashboard             # every project, at http://127.0.0.1:8765
 
 Setup finds every Claude Code account folder. For Codex and others, see the [guide](tools/docs/guide.md#more-than-one-account-or-tool).
 
-With devloop, open a project in your agent and say:
+With devloop, open a project in your agent and say what you want. Rough is fine:
 
-> Use devloop. **Goal:** the export page loads fast. **Done when:** 10,000 rows open in under 2 seconds. **Limits:** no new packages.
+> Use devloop. Make the export page feel instant.
+
+That is an **ambition**, numbered `a1`, `a2` and so on in each project. Your agents write, order and close the tasks under it. Add "Done when: ..." and "Limits: ..."
+if you want to approve the plan first. What they need from you comes sorted: pick one, say yes or no, approve a cost, approve going public, look at a result, do it
+yourself, or tell them something. Most come with a recommendation.
 
 ## Let your agent set it up
 
