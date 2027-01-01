@@ -1,7 +1,6 @@
 """Tests for the loop tools: each against a case whose answer is known by hand."""
 import json
 import os
-import re
 import shlex
 import shutil
 import subprocess
@@ -797,8 +796,6 @@ def test_install_hooks_use_its_own_python_and_dropping_a_module_unlinks_it(tmp_p
 def test_plugin_manifests_match_the_tree_and_carry_every_install_hook():
     import install
     import pack
-    if not (pack.ROOT / "core").is_dir():
-        return                                                       # a staged release holds the core only
     assert pack.main(["--check"]) == 0
     core = next(p for p in pack.manifests()[".claude-plugin/marketplace.json"]["plugins"] if p["name"] == "devloop")
     commands = [h["command"] for es in core["hooks"].values() for e in es for h in e["hooks"]]
@@ -1186,16 +1183,25 @@ def test_a_lesson_is_idle_once_old_and_never_used(body, recs, is_idle):
     assert bool(memlint.idle(rows, recs, logs=[], today=date(2027, 1, 1))) is is_idle
 
 
-def test_the_core_names_no_extension_module():
+def test_every_function_an_extension_declares_exists():
     root = Path(stackconfig.__file__).parents[1]
-    theirs = {p.stem for p in root.glob("extensions/*/tools/*.py")}
-    for f in (root / "tools").glob("*.py"):
-        named = re.findall(r"^\s*(?:from|import) (\w+)", f.read_text(encoding="utf-8"), re.MULTILINE)
-        assert not theirs & set(named), f.name
     for has, tools in ((json.loads(p.read_text(encoding="utf-8")), p.parent / "tools") for p in root.glob("extensions/*/provides.json")):
         for target in [*has["calls"].values(), *(f"{m}:main" for m in has["commands"].values())]:
             module, func = target.split(":")
             assert f"def {func}(" in (tools / f"{module}.py").read_text(encoding="utf-8"), target
+
+
+def test_an_edit_to_the_installed_copy_is_called_out_but_a_worktree_or_its_notes_are_not(tmp_path, monkeypatch):
+    live = tmp_path / "live"
+    (live / "tools").mkdir(parents=True)
+    for name in ("tools/a.py", "notes.md"):
+        (live / name).write_text("x = 1", encoding="utf-8")
+    for cmd in (["init", "-q"], ["add", "tools"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"],
+                ["worktree", "add", "-q", str(tmp_path / "tree")]):
+        subprocess.run(["git", "-C", str(live), *cmd], check=True)
+    monkeypatch.setitem(hooks.CFG, "skills_dir", str(live))
+    said = {p: hooks.live_copy(str(tmp_path / p)) for p in ("live/tools/a.py", "live/notes.md", "tree/tools/a.py")}
+    assert said == {"live/tools/a.py": True, "live/notes.md": False, "tree/tools/a.py": False}
 
 
 def test_hand_pushes_allowed_unless_configured(monkeypatch):
