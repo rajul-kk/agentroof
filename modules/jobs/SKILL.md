@@ -26,8 +26,8 @@ LOCAL holds the machine's size, the detached-launch command, the job tables and 
 - **Slots:** `python <tools>/slots.py status|acquire <job> <cls> <GB> <min> [pid]|release <id>` (stale when the pid
   is gone or past twice its time).
 - **Detached launch** (an agent's clean-up can kill its own shells, and their watchdogs with them):
-  `python <tools>/launch.py [--pin <file>]... <dir> <job> <cls> <GB|auto> <min> <wait_min> <log> <cmd...>`. It prints
-  a run id and detaches itself; the worker waits for the slot, logs, writes `rc=`, releases and logs `end` with the
+  `python <tools>/launch.py [--task <id>] [--pin <file>]... <dir> <job> <cls> <GB|auto> <min> <wait_min> <log> <cmd...>`. It prints
+  a run id and detaches itself; `--task` shows the owner which task the run is for; the worker waits for the slot, logs, writes `rc=`, releases and logs `end` with the
   run id and peak. `--pin` each file the run reads that the command line doesn't name (a module the script
   imports): a run whose pinned files change while it queues does not start (`rc=changed`), so edit freely and
   relaunch. Stop your own run with `python <tools>/jobq.py cancel <run id>`; a slot-held job started another way, from

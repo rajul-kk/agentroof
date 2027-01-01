@@ -1,6 +1,6 @@
 """Run a command under a RAM slot, detached, with a run id that `eventlog.py wait run:<id>` follows (behaviour: README.md).
 
-CLI: python launch.py [--pin FILE]... [--fg] <dir> <job> <light|medium|heavy> <GB|auto> <expected_min> <wait_min> <log> <cmd...>
+CLI: python launch.py [--pin FILE]... [--fg] [--task ID] <dir> <job> <light|medium|heavy> <GB|auto> <expected_min> <wait_min> <log> <cmd...>
 """
 import argparse
 import ctypes
@@ -32,6 +32,7 @@ def parse(argv):
     ap.add_argument("--pin", action="append", default=[], help="a file the run reads that cmd doesn't name (repeat)")
     ap.add_argument("--fg", action="store_true", help="run in this process instead of detaching")
     ap.add_argument("--priority", choices=tuple(dispatch.HEAD_START_MIN), help="over the project's setting")
+    ap.add_argument("--task", help="the task this job is for, shown beside it on the dashboard")
     ap.add_argument("--run", help=argparse.SUPPRESS)
     ap.add_argument("--pinned", help=argparse.SUPPRESS)
     for name in ("dir", "job", "cls", "gb", "expected_min", "wait_min", "log"):
@@ -83,7 +84,7 @@ def main(argv):
     run, pinned = uuid.uuid4().hex[:8], pins(a)
     a.gb, why = size(a.job, a.cls, a.gb)
     eventlog.emit(a.job, "queued", run=run, cls=a.cls, ram_gb=a.gb, out=str(Path(a.dir, a.log)), dir=str(Path(a.dir).resolve()),
-                  pinned=len(pinned))
+                  pinned=len(pinned), task=a.task, agent=os.environ.get("CLAUDE_CODE_SESSION_ID"))
     print(run)
     print(f"{a.job}: {a.cls}, {a.gb} GB{f' ({why})' if why else ''}, {len(pinned)} files pinned; "
           f"wait with `eventlog.py wait run:{run}`", file=sys.stderr)
