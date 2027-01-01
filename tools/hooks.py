@@ -42,6 +42,7 @@ GIT_WRITE = re.compile(GIT + r"(?:commit|push)\b")
 GIT_DIR = re.compile(rf"\s-C\s*({VALUE})")
 PUBLISHED = re.compile(GIT + r"commit\b|\bgh\s+pr\s+(?:create|edit|comment)\b")
 SAID = re.compile(rf"\s(?:-[a-zA-Z]*[mbt]|--(?:message|body|title))[=\s]*({QUOTED})")
+SAID_IN = re.compile(rf"\s(?:-F|--(?:file|body-file))[=\s]*({VALUE})")
 # config block_hand_pushes: pushes are the schedulers' job only, never by hand, in any repo
 HAND_PUSH = re.compile(GIT + r"(?:push|remote\s+(?:add|set-url))\b|\bgh\s+repo\s+create\b")
 # skipping or redirecting git hooks would bypass gitguard.py, the git-side copy of these rules
@@ -154,10 +155,18 @@ def no_credit(cmd, cwd=None):
         where = cwd or "."
         for path in CD.findall(cmd[:m.start()]) + GIT_DIR.findall(m.group(1) or ""):
             where = step_into(where, path)
-        said = " ".join(SAID.findall(cmd[m.end():]))
+        said = " ".join(SAID.findall(cmd[m.end():]) + [text_of(step_into(where, f)) for f in SAID_IN.findall(cmd[m.end():])])
         if why := houserules.message_problem(said, where):
             return deny(f"Blocked by the house rules: {why}.")
     return None
+
+
+def text_of(path):
+    """What a file says, or nothing when it can't be read yet."""
+    try:
+        return Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
 
 
 def no_room(cmd, cwd=None):

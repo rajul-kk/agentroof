@@ -305,10 +305,10 @@ HEAD_START_MIN = {"high": 60, "normal": 0, "low": -60}
 
 
 def turn(t):
-    """A ticket's place in line, lowest first. `mixed` adds a job's length to its arrival, so a short one passes a long one
-    but only for as long as the long one would run; priority is an hour's head start."""
+    """A ticket's place in line, lowest first; priority is an hour's head start."""
     order, came = stackconfig.setting("queue_order"), t["t"] / 6e10
     at = {"arrival": came, "shortest": t["expected_min"]}.get(order, came + t["expected_min"])
+    # mixed, the default, adds a job's length to its arrival: a short one passes a long one, but not for longer than that would run
     return at - HEAD_START_MIN.get(t.get("priority"), 0), t["t"], t["id"]
 
 
@@ -408,8 +408,8 @@ def fits_at(t, root, mem):
 
 
 def _backfill(root, mem, head, full):
-    """Grant later tickets that end before the RAM-starved head could start (EASY backfill). While programs outside the
-    queue hold what the head needs, holding others back frees nothing for it, so whatever fits may run."""
+    """Grant later tickets that end before the RAM-starved head could start (EASY backfill)."""
+    # no shadow: programs outside the queue hold what the head needs, so holding others back frees nothing for it
     shadow, waited = fits_at(head, root, mem), (time.time_ns() - head["t"]) / 6e10
     if shadow and waited > max(BACKFILL_STOP_MIN, head["expected_min"] if stackconfig.setting("queue_order") == "mixed" else 0):
         return []
