@@ -290,10 +290,9 @@ def check_attempt(task, attempt):
 
 def evidence_state(path, tid, task):
     """The evidence-ext verdict on a task with `acceptance`; nothing is valid without that extension."""
-    if not stackconfig.ext_tools(stackconfig.EVIDENCE):
+    if not (check := stackconfig.extension("check_evidence")):
         return "unchecked: evidence-ext is not installed (install.py --modules)"
-    from evidence import validate
-    return validate(path, tid, task)
+    return check(path, tid, task)
 
 
 def verified(path, tid, agent, at, attempt):

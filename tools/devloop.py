@@ -27,7 +27,6 @@ import taskgraph  # noqa: E402
 
 TOOLS = {name: name for name in ("bench", "flags", "agents", "handoffs", "services", "install", "learn", "slots", "launch",
                                  "receipts", "brief", "onboard", "dashboard", "safemerge", "worktrees", "tidy", "lessons", "rooms", "ready")}
-EXT_TOOLS = ("inbox", "ps", "usage", "releases")  # the orchestration-ext extension; releases is machine-wide
 TOOLS.update(skills="skillcheck", sessions="resume", events="eventlog", queue="slots", mcp="mcp_server")
 TASK_VERBS = {"next", "blocked", "check", "claims", "plan", "claim", "renew", "release", "done", "drop", "start",
               "ambitions", "ambition", "retire", "serve", "goals", "add", "share", "send", "land", "approve", "met", "link", "verify", "checked", "ask", "decide", "later", "after", "number"}
@@ -55,20 +54,6 @@ def main(argv):
         if path is None:
             raise SystemExit('no tasks.json above this folder and none set as "tasks" in ~/.devstack.json')
         taskgraph.main([str(path), cmd, *args])
-    elif cmd == "quality":
-        if not stackconfig.ext_tools(stackconfig.EVIDENCE):
-            raise SystemExit("quality is in the evidence-ext extension, not installed here (install.py --modules)")
-        return importlib.import_module(cmd).main(args)
-    elif cmd == "hypothesis":
-        if not stackconfig.ext_tools(stackconfig.RESEARCH):
-            raise SystemExit("hypothesis is in the devloop-research extension, not installed here (install.py --modules)")
-        return importlib.import_module("hypotheses").main(args)
-    elif cmd in EXT_TOOLS:
-        if not stackconfig.ext_tools():
-            raise SystemExit(f"{cmd} is in the orchestration-ext extension, not installed here (install.py --modules)")
-        if cmd != "releases" and not stackconfig.CFG["orchestration"]:
-            raise SystemExit(f'{cmd}: no project is listed in "orchestration" in ~/.devstack.json')
-        return importlib.import_module(cmd).main(args)
     elif cmd == "answer":
         importlib.import_module("lessons").main([cmd, *args])
     elif cmd == "detect":
@@ -79,7 +64,19 @@ def main(argv):
         mod = importlib.import_module(TOOLS[cmd])
         return mod.main() if cmd == "skills" else mod.main(args)
     else:
+        return extension_command(cmd, args)
+
+
+def extension_command(cmd, args):
+    """Run a command an extension declares in its provides.json; else the usage text."""
+    name, has = next(((n, h) for n, h in stackconfig.provided().items() if cmd in h["commands"]), (None, None))
+    if name is None:
         raise SystemExit(__doc__)
+    if not stackconfig.ext_tools(name):
+        raise SystemExit(f"{cmd} is in the {name} extension, not installed here (install.py --modules)")
+    if cmd not in has["machine_wide"] and not stackconfig.CFG["orchestration"]:
+        raise SystemExit(f'{cmd}: no project is listed in "orchestration" in ~/.devstack.json')
+    return importlib.import_module(has["commands"][cmd]).main(args)
 
 
 if __name__ == "__main__":

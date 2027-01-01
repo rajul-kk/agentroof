@@ -1,4 +1,5 @@
 """Per-machine settings: `~/.devstack.json` (or $DEVSTACK_CONFIG) over portable defaults."""
+import importlib
 import json
 import os
 import sys
@@ -63,7 +64,7 @@ SETTINGS = {    # name: (the values it takes, its default first; what it does)
     "private_workflow": ((False, True), "Commits and pull requests don't mention these tools or notes"),
 }
 MACHINE_ONLY = ("queue_order",)    # one queue serves every project
-EXT, EVIDENCE, RESEARCH = "orchestration-ext", "evidence-ext", "devloop-research"
+EXT = "orchestration-ext"
 LOOP_STEPS = {"lints": True, "speed": True, "review": "panel", "triage": True, "untangle": True, "learn": True, "docs": True,
               "last_review": True, "tests": True}
 LOOP_PRESETS = {"full": {}, "no-triage": {"triage": False}}
@@ -223,6 +224,21 @@ def ext_tools(name=EXT):
     if str(p) not in sys.path:
         sys.path.append(str(p))
     return p
+
+
+def provided():
+    """{extension: its provides.json} for each extension in the stack, installed on this machine or not."""
+    return {f.parent.name: json.loads(f.read_text(encoding="utf-8"))
+            for f in sorted((Path(CFG["skills_dir"]) / "extensions").glob("*/provides.json"))}
+
+
+def extension(call):
+    """The function an installed extension provides for `call`, or None; the core knows extensions only through this."""
+    for name, has in provided().items():
+        if call in has["calls"] and ext_tools(name):
+            module, func = has["calls"][call].split(":")
+            return getattr(importlib.import_module(module), func)
+    return None
 
 
 def ext_project(folder):
