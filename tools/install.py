@@ -89,7 +89,7 @@ def hooks_wanted(settings, tools=HERE):
     hooks = new.setdefault("hooks", {})
     plugin = new.get("enabledPlugins", {}).get(PLUGIN)
     for event, matcher, name, timeout in HOOKS:
-        cmd = " ".join(f'"{a}"' if " " in a else a for a in (PY, (Path(tools) / "hooks.py").as_posix(), name))
+        cmd = " ".join(f'"{a}"' if " " in a else a for a in (PY, "-S", (Path(tools) / "hooks.py").as_posix(), name))    # -S: no site packages, a faster start
         entries = hooks.setdefault(event, [])
         mine = [e for e in entries if any(f"hooks.py {name}" in h.get("command", "").replace('"', '') for h in e.get("hooks", []))]
         entry = {"hooks": [{"type": "command", "command": cmd, "timeout": timeout}]}

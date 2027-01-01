@@ -183,12 +183,10 @@ class CommitTask:
         return now + timedelta(minutes=IDLE_MIN)
 
     def _clock_push(self, plan, st, now, committed, push, gap_h):
-        """push_gap_h: unpushed commits go out when push_due passes; the next push_due is a random gap_h hours later.
-        A failed push is retried at commit pace (gap_min), keeping every commit. An overdue clock with nothing to push
-        stays overdue, so the next commit is pushed at once (it is at least gap_h[0] since the last push)."""
+        """push_gap_h: push when push_due passes, then draw the next one; a failed push is retried at commit pace (gap_min)."""
         if committed:
             log("commit-due", f"next commit due {st['due']}", self.log)
-        push_due = datetime.fromisoformat(st["push_due"])
+        push_due = datetime.fromisoformat(st["push_due"])    # overdue with nothing to push stays overdue: the next commit goes at once
         if st["unpushed"] and now >= push_due:
             self._push(plan, st, push)
             if st["unpushed"]:
@@ -328,26 +326,35 @@ def append(plan_path, msg, paths):
     blobs = {}
     for p in paths:
         if p.startswith("rm:"):
-            p = p[3:].replace("\\", "/")
+            p = in_repo(repo, p[3:])
             queued = any((c.get("blobs") or {}).get(p) for c in plan["commits"])  # added by an earlier queued commit
             if told(repo, "ls-files", "--", p) != p and not queued:  # a folder would be a silent no-op commit
                 raise SystemExit(f"not one tracked or queued file: {p}")
             blobs[p] = None
             continue
+        p = in_repo(repo, p)
         full = Path(repo) / p
         if not full.is_file():
             raise SystemExit(f"not a file: {full}")
-        refuse_unlinted(plan, full, p.replace("\\", "/"))
+        refuse_unlinted(plan, full, p)
         listed = told(repo, "ls-files", "-s", "--", p)
         if why := houserules.file_problem(p, repo, bool(listed)):
             raise SystemExit(why)
         mode = "100755" if listed.startswith("100755") else "100644"
-        blobs[p.replace("\\", "/")] = [mode, told(repo, "hash-object", "-w", "--", p)]
+        blobs[p] = [mode, told(repo, "hash-object", "-w", "--", p)]
     check_reviewed(repo, blobs)
     plan["commits"].append({"msg": msg, "blobs": blobs, "queued": datetime.now().isoformat(timespec="seconds"),
                             **eventlog.held_task()})
     write_atomic(plan_path, json.dumps(plan, indent=1))    # a crash mid-write must not truncate the queue
     print(f"queued {len(plan['commits'])}: {msg} ({len(blobs)} files)")
+
+
+def in_repo(repo, path):
+    """The path as git names it; git refuses `./a` or a full path, and one commit that fails holds up all behind it."""
+    root, full = os.path.abspath(repo), os.path.abspath(os.path.join(repo, path))
+    if not Path(full).is_relative_to(root) or full == root:
+        raise SystemExit(f"not in {repo}: {path}")
+    return Path(full).relative_to(root).as_posix()
 
 
 def refuse_unlinted(plan, full, path):

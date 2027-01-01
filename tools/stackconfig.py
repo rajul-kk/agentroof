@@ -5,6 +5,9 @@ import os
 import sys
 from pathlib import Path
 
+for _out in (sys.stdout, sys.stderr):    # a Windows pipe takes few characters, and one it lacks must not stop a command
+    if hasattr(_out, "reconfigure"):
+        _out.reconfigure(errors="backslashreplace")
 HOME = Path.home()
 DEFAULTS = {
     "memory_dir": str(HOME / ".claude-shared-memory"),        # shared memory: INDEX.md, lints, facts
