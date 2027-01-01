@@ -32,7 +32,8 @@ def parse(argv):
     ap.add_argument("--pin", action="append", default=[], help="a file the run reads that cmd doesn't name (repeat)")
     ap.add_argument("--fg", action="store_true", help="run in this process instead of detaching")
     ap.add_argument("--priority", choices=tuple(dispatch.HEAD_START_MIN), help="over the project's setting")
-    ap.add_argument("--task", help="the task this job is for, shown beside it on the dashboard")
+    ap.add_argument("--task", help="the task this job is for (default: the one task the session holds)")
+    ap.add_argument("--tasks", help=argparse.SUPPRESS)
     ap.add_argument("--run", help=argparse.SUPPRESS)
     ap.add_argument("--pinned", help=argparse.SUPPRESS)
     for name in ("dir", "job", "cls", "gb", "expected_min", "wait_min", "log"):
@@ -83,20 +84,28 @@ def main(argv):
     a.priority = a.priority or stackconfig.setting("priority", a.dir)
     run, pinned = uuid.uuid4().hex[:8], pins(a)
     a.gb, why = size(a.job, a.cls, a.gb)
+    link = {"task": a.task} if a.task else eventlog.held_task()
+    a.task, a.tasks = link.get("task"), link.get("tasks")
     eventlog.emit(a.job, "queued", run=run, cls=a.cls, ram_gb=a.gb, out=str(Path(a.dir, a.log)), dir=str(Path(a.dir).resolve()),
-                  pinned=len(pinned), task=a.task, agent=os.environ.get("CLAUDE_CODE_SESSION_ID"))
+                  pinned=len(pinned), **linked(a), agent=os.environ.get("CLAUDE_CODE_SESSION_ID"))
     print(run)
     print(f"{a.job}: {a.cls}, {a.gb} GB{f' ({why})' if why else ''}, {len(pinned)} files pinned; "
           f"wait with `eventlog.py wait run:{run}`", file=sys.stderr)
     if a.fg:
         return work(a, run, pinned)
     try:
-        proc.spawn([sys.executable, str(Path(__file__).resolve()), "--run", run, "--pinned", json.dumps(pinned), "--priority", a.priority, a.dir,
+        proc.spawn([sys.executable, str(Path(__file__).resolve()), "--run", run, "--pinned", json.dumps(pinned), "--priority", a.priority,
+                    *(x for k, v in linked(a).items() for x in (f"--{k}", v)), a.dir,
                     a.job, a.cls, str(a.gb), a.expected_min, a.wait_min, a.log, *a.cmd])
     except OSError:
-        eventlog.emit(a.job, "end", rc="launch-error", run=run)
+        eventlog.emit(a.job, "end", rc="launch-error", run=run, **linked(a))
         raise
     return 0
+
+
+def linked(a):
+    """The task this job is for, as each of its events names it."""
+    return {k: v for k in ("task", "tasks") if (v := getattr(a, k))}
 
 
 def cancel_flag(run):
@@ -115,12 +124,12 @@ def work(a, run, pinned):
         if note:
             log.write_text(note + "\n", encoding="utf-8")
         flag.unlink(missing_ok=True)
-        eventlog.emit(a.job, "end", rc=str(rc), run=run, out=str(log), **details)
+        eventlog.emit(a.job, "end", rc=str(rc), run=run, out=str(log), **linked(a), **details)
         return 0 if rc == 0 else 1
 
     def outlived(rc, left):
         if not late:
-            eventlog.emit(a.job, "outlived", run=run, rc=str(rc), left=left)
+            eventlog.emit(a.job, "outlived", run=run, rc=str(rc), left=left, **linked(a))
         late["left"] = left
     try:
         tid, why = dispatch.request(a.job, a.cls, a.gb, a.expected_min, os.getpid(), root=slots.ROOT, mem=slots.memory_gb,
@@ -129,7 +138,7 @@ def work(a, run, pinned):
             return end("no-slot", f"no slot: {why}")
         sid = dispatch.wait(tid, float(a.wait_min), root=slots.ROOT, mem=slots.memory_gb, withdraw=False)
         if not sid and not flag.exists():  # keep its place in line and say so, rather than requeue at the back
-            eventlog.emit(a.job, "waiting", run=run, ticket=tid, minutes=a.wait_min)
+            eventlog.emit(a.job, "waiting", run=run, ticket=tid, minutes=a.wait_min, **linked(a))
             sid = dispatch.wait(tid, max(WAIT_CAP_MIN - float(a.wait_min), 0), root=slots.ROOT, mem=slots.memory_gb)
         if not sid and flag.exists():
             return end("cancelled", "cancelled while it waited")
@@ -138,7 +147,7 @@ def work(a, run, pinned):
         if changed := [p for p, f in pinned.items() if not Path(p).is_file() or fingerprint(p) != f]:
             slots.release(sid, root=slots.ROOT, rc="changed")
             return end("changed", f"not started: changed after launch, relaunch to run them: {changed}", changed=changed)
-        eventlog.emit(a.job, "started", run=run, slot=sid)
+        eventlog.emit(a.job, "started", run=run, slot=sid, **linked(a))
         keep_awake()
         with open(log, "w", encoding="utf-8") as out:
             rc, peak = proc.run_measured([proc.exe(a.cmd[0]), *a.cmd[1:]], a.dir, out, outlived,

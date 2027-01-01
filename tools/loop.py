@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -335,22 +336,23 @@ NEEDS = {"timer": "commit-queue", "watches": "commit-queue"}  # sections shown o
 EXT_SECTIONS = {"usage"}  # shown only in a project opted in to the orchestration extension
 
 
+WAITING_ON_DISK = {"standing", "loose_ends", "tidy"}  # git calls and folder walks: run beside the rest
+
+
 def status(a, scan=True, only=None):
-    out = {}
-    for name, fn in SECTIONS:
-        if only and name not in only:
-            continue
-        if name in NEEDS and NEEDS[name] not in CFG["modules"]:
-            continue
-        if name in EXT_SECTIONS and not stackconfig.ext_on(project(a)):
-            continue
+    def read(fn):
         try:
-            out[name] = learning_section(scan=scan) if fn is _default_learning else fn(a)
+            return learning_section(scan=scan) if fn is _default_learning else fn(a)
         except FileNotFoundError as exc:    # a module or file this machine has not set up yet
-            out[name] = {"error": f"not set up ({exc.filename} missing)"}
+            return {"error": f"not set up ({exc.filename} missing)"}
         except Exception as exc:  # noqa: BLE001  one broken source must not hide the others
-            out[name] = {"error": f"{type(exc).__name__}: {exc}"}
-    return out
+            return {"error": f"{type(exc).__name__}: {exc}"}
+    todo = [(name, fn) for name, fn in SECTIONS if (not only or name in only) and NEEDS.get(name) in (None, *CFG["modules"])
+            and (name not in EXT_SECTIONS or stackconfig.ext_on(project(a)))]
+    with ThreadPoolExecutor(len(WAITING_ON_DISK)) as pool:
+        beside = {name: pool.submit(read, fn) for name, fn in todo if name in WAITING_ON_DISK}
+        mine = {name: read(fn) for name, fn in todo if name not in beside}
+        return {name: beside[name].result() if name in beside else mine[name] for name, _ in todo}
 
 
 JOB_DAYS = 3

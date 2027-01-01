@@ -81,7 +81,7 @@ def send(hid, agent, kind="review", task=None, due_min=45, note="", now=None, gr
             usage.add(agent, 1, hid, now, attempt=h["attempt"])
         doc[hid] = h
     _write(add)
-    eventlog.emit(f"handoff-{hid}", "sent", agent=agent, kind=kind)
+    eventlog.emit(f"handoff-{hid}", "sent", agent=agent, kind=kind, task=task, tasks=h["graph"])
     return end_line(hid)
 
 
