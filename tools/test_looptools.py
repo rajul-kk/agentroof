@@ -1208,16 +1208,27 @@ def test_an_edit_to_the_installed_copy_is_called_out_but_a_worktree_or_its_notes
     ('git commit -m "fix: x" -m "Co-Authored-By: Claude <noreply@anthropic.com>"', "no_ai_credit"),
     ("git commit -qm \"$(cat <<'EOF'\nfix: x\n\nGenerated with [Claude Code](u)\nEOF\n)\"", "no_ai_credit"),
     ("gh pr create --title 'Speed' --body 'As planned in goals.md'", "private_workflow"),
+    ("git commit -F msg.txt", "no_ai_credit"),
+    ("cd sub && gh pr create --title t --body-file=../msg.txt", "no_ai_credit"),
+    ("git commit -F missing.txt", None),
     ("python taskgraph.py tasks.json done x; git commit -m 'fix: faster page'", None),             # only the message counts
     ("git commit -m 'docs: how to call the Claude API'", None),                                     # a topic, not a credit
     ("echo 'Co-Authored-By: Claude'", None),
 ])
 def test_a_commit_or_pull_request_text_is_held_to_the_house_rules(tmp_path, monkeypatch, cmd, refused):
+    (tmp_path / "msg.txt").write_text("fix: x. Written with Claude", encoding="utf-8")
     event = {"tool_input": {"command": cmd}, "cwd": str(tmp_path)}
     assert hooks.bash_guard(event, repos=[]) is None                          # off unless the owner chose them
     monkeypatch.setitem(stackconfig.CFG, "settings", {"no_ai_credit": True, "private_workflow": True})
     out = hooks.bash_guard(event, repos=[])
     assert (refused in out["hookSpecificOutput"]["permissionDecisionReason"]) if refused else out is None
+
+
+def test_a_character_the_pipe_lacks_does_not_stop_a_command(tmp_path):
+    (tmp_path / "tasks.json").write_text(json.dumps({"tasks": {"measure-page-speed": {"what": "Under 1 s \u2192 good", "status": "todo"}}}), encoding="utf-8")
+    r = subprocess.run([sys.executable, str(Path(hooks.__file__).with_name("taskgraph.py")), str(tmp_path / "tasks.json"), "next"], capture_output=True, check=False,
+                       env={**os.environ, "PYTHONIOENCODING": "cp1252"})
+    assert r.returncode == 0 and b"Under 1 s" in r.stdout
 
 
 def test_the_plan_page_follows_the_task_file_and_spares_a_page_of_somebody_elses(tmp_path):
