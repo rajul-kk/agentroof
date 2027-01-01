@@ -61,7 +61,7 @@ def change(body, keys, patch):
     # The rest of the config can hold secrets, so the diff covers only these keys.
     old, now = (json.dumps({k: c.get(k, {}) for k in keys}, indent=2).splitlines() for c in (raw, new))
     diff = "\n".join(list(difflib.unified_diff(old, now, n=99, lineterm=""))[3:])
-    out = {"diff": diff, "warnings": onboard.release_warning(raw, new, stackconfig.load(path)), "applied": False}
+    out = {"diff": diff, "applied": False}
     if "diff" in body:
         if not diff or body["diff"] != diff:
             raise LookupError("the config changed since this preview; preview it again")

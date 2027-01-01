@@ -53,7 +53,7 @@ Projects come from the task lists named in the event log, recent sessions, `orch
 Task files are read on every request. Finding projects and reading machine facts is slower, so that part is kept for 30
 seconds and then renewed in the background; past two minutes a request waits for a new copy. `dashboard_views.py` turns the records into plain data,
 `dashboard_state.py` keeps the snapshot fresh and `dashboard.py` serves it. The page and icon live in
-`dashboard_page.py` because staged releases copy only scripts.
+`dashboard_page.py`.
 
 `mcp_server.py` speaks MCP over stdio. Its tool `devloop_dashboard` returns a summary of a few lines for the model and
 points to the resource `ui://devloop/dashboard`, the same page, for clients that support MCP Apps. Inside a frame the page
