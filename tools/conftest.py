@@ -1,4 +1,5 @@
 """Every test's event, learning, flag and handoff records and lints are in its own tmp_path, never the machine's live ones."""
+import os
 import subprocess
 
 import eventlog
@@ -6,6 +7,11 @@ import learn
 import memlint
 import pytest
 import stackconfig
+
+
+def pytest_collection_modifyitems(items):
+    part, parts = map(int, os.environ.get("TEST_SHARD", "0/1").split("/"))    # set by selftest.py
+    items[:] = items[part::parts]
 
 
 @pytest.fixture(autouse=True)
