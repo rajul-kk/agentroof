@@ -155,7 +155,7 @@ def test_a_second_agent_gets_a_folder_of_its_own(shop, capsys, monkeypatch):
     assert "folder of its own" not in capsys.readouterr().out
 
 
-def test_tasks_sharing_a_folder_each_answer_for_their_own_files(shop, monkeypatch):
+def test_a_task_is_asked_only_about_changes_since_its_claim(shop):
     path = str(shop / "tasks.json")
     lessons.add(shop, "speed", "Stream a large export", "The export timed out. Wrong: `rows = list(orders)`. Right: `yield from orders`.")
     tg.add(path, "write-price-list", "a small job for the shop next door")
@@ -174,42 +174,12 @@ def test_tasks_sharing_a_folder_each_answer_for_their_own_files(shop, monkeypatc
     (shop / "kept.py").write_text("a = 1\nb = 2\nc = 3\n", encoding="utf-8")
     (shop / "earlier.py").write_text("x = 1\ny = 2\n", encoding="utf-8")
     assert mine() == {"kept.py": ["c = 3"], "earlier.py": ["y = 2"]}
-    for refused in ("write-price-list", "stream-order-export"):    # not running, and itself
-        with pytest.raises(SystemExit, match="not another task running"):
-            tg.main([path, "theirs", "stream-order-export", refused, "kept.py"])
     tg.main([path, "claim", "write-price-list", "a"])
-    with pytest.raises(SystemExit, match="would not be asked about kept.py"):
-        tg.main([path, "theirs", "stream-order-export", "write-price-list", "kept.py"])
-    (shop / "prices.py").write_text("p = 1\n", encoding="utf-8")
-    assert "prices.py" in mine() and "prices.py" in mine("write-price-list")
-    def left_asked(t="stream-order-export"):
-        doc = tg.load(path)
-        return "\n".join(lessons.not_ready(shop, t, doc[t], shop, doc))
     for n in range(4):
-        (shop / f"my {n}.py").write_text("x = 1\n", encoding="utf-8")
-    assert "changed 7 code files" in left_asked()
-    give = [path, "theirs", "stream-order-export", "write-price-list", "prices.py", *(f"my {n}.py" for n in range(4))]
-    tg.main(give)
-    assert left_asked() == "" and "changed 5 code files" in left_asked("write-price-list")
-    with pytest.raises(SystemExit, match="left prices.py to"):
-        tg.main([path, "theirs", "write-price-list", "stream-order-export", "prices.py"])
-    (shop / "prices.py").write_text("p = 2\n", encoding="utf-8")
-    (shop / "my 0.py").unlink()
-    (shop / "my 1.py").unlink()
-    assert "write-price-list" in left_asked("write-price-list")      # below the limit, but it took files over
-    (shop / "my 2.py").write_text("x = 2\n", encoding="utf-8")
-    (shop / "kept.py").write_text("a = 1\n", encoding="utf-8")
-    (shop / "one.py").write_text("x = 1\n", encoding="utf-8")
-    assert "changed 5 code files" in left_asked()                     # changed again since: back with both
-    tg.main([*give[:4], "prices.py", "my 2.py", "my 3.py"])
-    assert left_asked() == ""
-    doc = tg.load(path)
-    doc["write-price-list"]["claim"]["until"] = "2020-01-01T00:00:00+00:00"
-    tg.save(path, doc)
-    with pytest.raises(SystemExit, match="not another task running"):
-        tg.main([*give[:4], "prices.py"])
-    tg.main([path, "drop", "write-price-list", "a"])
-    assert "changed 6 code files" in left_asked()
+        (shop / f"my {n}.py").write_text("++ b/x.py", encoding="utf-8")
+    assert set(mine("write-price-list")) == {f"my {n}.py" for n in range(4)} and len(mine()) == 6    # at work at once: both are asked
+    for t, count in (("stream-order-export", 6), ("write-price-list", 4)):
+        assert f"changed {count} code files" in lessons.not_ready(shop, t, tg.load(path)[t], shop)[0]
 
 
 @pytest.mark.parametrize("setting", ["diff.noprefix=true", "core.safecrlf=true", "core.quotePath=true"])
@@ -248,12 +218,12 @@ def test_only_a_lint_marked_so_blocks_done_and_a_false_alarm_lifts_it(shop):
     claim(shop)
     (shop / "one.py").write_text("eval(x)\n", encoding="utf-8")
     task = tg.load(shop / "tasks.json")["stream-order-export"]
-    assert lessons.not_ready(shop, "stream-order-export", task, shop, {}) == []
+    assert lessons.not_ready(shop, "stream-order-export", task, shop) == []
     path = lessons.lists()["web-shop"]["path"]
     path.write_text(path.read_text(encoding="utf-8").replace("ran code.", "ran code. Blocks done."), encoding="utf-8")
-    assert "Avoid eval on input" in lessons.not_ready(shop, "stream-order-export", task, shop, {})[0]
+    assert "Avoid eval on input" in lessons.not_ready(shop, "stream-order-export", task, shop)[0]
     learn.false_alarm("L2", "the input is ours")
-    assert lessons.not_ready(shop, "stream-order-export", task, shop, {}) == []
+    assert lessons.not_ready(shop, "stream-order-export", task, shop) == []
 
 
 def test_a_lint_missed_here_ranks_higher_and_similar_tasks_are_shown(shop):

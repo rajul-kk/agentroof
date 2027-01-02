@@ -9,7 +9,7 @@ CLI: python lessons.py [list [category]]                     this project's list
 import re
 import sys
 from contextlib import suppress
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 import memlint
@@ -261,67 +261,38 @@ def changed(where, task):
     if not since:
         return {}
     both = (since, snapshot(top))
-    names = git(top, "diff", "--name-only", "-z", "--diff-filter=AM", *both, must=True).split("\0")
-    out, name = {Path(top, f): [] for f in names if f}, None    # from here, as the lines below leave out what git calls binary
-    for ln in git(top, "-c", "core.quotePath=off", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/",
+    names = git(top, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=AM", *both, must=True).split("\0")
+    out, name, prev = {Path(top, f): [] for f in names if f}, None, ""    # from here, as the lines below leave out what git calls binary
+    for ln in git(top, "-c", "core.quotePath=off", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/",
                   *both, must=True).splitlines():
-        if ln.startswith("+++ "):
+        if ln.startswith("+++ ") and prev.startswith("--- "):
             name = Path(top, ln[6:].rstrip("\t")) if ln.startswith("+++ b/") else None    # git ends a name with a space in it with a tab
             if name:
                 out.setdefault(name, [])
         elif name and ln.startswith("+"):
             out[name].append(ln[1:])
+        prev = ln
     return out
-
-
-def theirs(doc, tid, other, files, where):
-    """Leave files another running task in this folder changed to that task, which is then asked about them however few it has."""
-    import autolint
-    import learn
-    task, them = (doc["tasks"].get(t, {}) for t in (tid, other))
-    here, there = ((t.get("claim") or {}).get("where") for t in (task, them))
-    if tid == other or not here or not there or not stackconfig.same(here, there)             or datetime.fromisoformat(them["claim"]["until"]) <= learn.now():
-        raise SystemExit(f"{other} is not another task running in the folder of {tid}; answer for the file here")
-    if not them.get("asked"):
-        raise SystemExit(f"{other} is asked about no lint, so nobody would answer for these files; answer for them here")
-    paths, seen = [Path(where, f).resolve() for f in files], {f.resolve() for f in changed(where, them)}
-    for p in paths:
-        if p.as_posix() in them.get("theirs", {}):
-            raise SystemExit(f"{other} left {p.name} to {them['theirs'][p.as_posix()][0]}; answer for it here")
-        if p not in seen or not p.is_file():
-            raise SystemExit(f"{other} would not be asked about {p.name}: name files changed since it was claimed")
-    task.setdefault("theirs", {}).update({p.as_posix(): [other, autolint.sha256(p)] for p in paths})
-    them["took"] = True
-
-
-def left_to_others(task, tasks):
-    """The files this task left to one that still answers for them, or has: it was not dropped or released, and the file is as it was then."""
-    import autolint
-    return {Path(f) for f, (other, sha) in task.get("theirs", {}).items()
-            if tasks.get(other, {}).get("status") in ("running", "done") and Path(f).is_file() and autolint.sha256(Path(f)) == sha}
 
 
 def is_test(path):
     return bool(re.search(r"(^|[_.-])(test|tests|spec|conftest)([_.-]|$)", path.stem.lower())) or "tests" in path.parts
 
 
-def not_ready(project, tid, task, where, tasks):
+def not_ready(project, tid, task, where):
     """Why a task can't be done yet: an unanswered lint on a complex change, or a line that breaks a lint marked `Blocks done`."""
-    left = left_to_others(task, tasks)
-    files = {f: lines for f, lines in changed(where, task).items() if f.resolve() not in left}
+    files = changed(where, task)
     out = [f"{f.as_posix()}: {i} {msg}" for f, lines in files.items() for i, msg in blocking(project, f, lines)]
     if out:
         out.append(f'fix them, or if one is wrong here run `python {Path(__file__).with_name("learn.py").as_posix()} false <Lnn> "<why>"`')
     code = [f for f in files if f.suffix in CODE and not is_test(f)]
-    complex_ = len(code) >= COMPLEX or task.get("took")
     left = [i for i, said in task.get("asked", {}).items() if not said]
-    if complex_ and left:
+    if len(code) >= COMPLEX and left:
         titles = {e["id"]: e["title"] for e in entries(project)}
-        out += [f"this task changed {len(code)} code files{' and took some over' if task.get('took') else ''}, so say where each of these is handled:",
+        out += [f"this task changed {len(code)} code files, so say where each of these is handled:",
                 *(f'  taskgraph.py <tasks.json> answer {tid} {i} "<file:line, or n/a: why>"   {titles.get(i, "")}'
-                  + (f" (sent back: {task['sent_back'][i]})" if i in task.get("sent_back", {}) else "") for i in left),
-                f"another running task here changed some of these files? `taskgraph.py <tasks.json> theirs {tid} <that task> <files>` leaves them to it"]
-    elif complex_ and stackconfig.setting("second_look", project) and (
+                  + (f" (sent back: {task['sent_back'][i]})" if i in task.get("sent_back", {}) else "") for i in left)]
+    elif len(code) >= COMPLEX and stackconfig.setting("second_look", project) and (
             new := {i: said for i, said in task.get("asked", {}).items() if task.get("looked", {}).get(i) != said}):
         by_id = {e["id"]: e for e in entries(project)}
         out += ["another agent, one that wrote none of this, must check these answers against the code:",
