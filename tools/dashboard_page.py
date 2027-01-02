@@ -135,7 +135,7 @@ __GRAPH__
 .weeks i{flex:1;background:var(--done);min-height:1px}.weeks i.r{background:var(--stop)}.weeks i.l{background:var(--go)}
 .key{display:flex;gap:16px;font-size:12px;color:var(--dim);margin-bottom:6px}.key i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;background:var(--done)}
 .key i.r{background:var(--stop)}.key i.l{background:var(--go)}
-@media(max-width:600px){.task>summary .chips{grid-column:2/-1;justify-content:flex-start;flex-wrap:wrap}.lane.use{grid-template-columns:minmax(0,1fr) auto}.lane.use .gauge{grid-column:1/-1;order:1}.proj{grid-template-columns:minmax(0,1fr) auto}.proj .track{grid-column:1/-1;order:1}.sum>.where:last-child,summary>.where:nth-child(3){max-width:16ch}.lane{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}.lane .bar,.lane.axis div{grid-column:1/-1;order:1}.lane.axis>span{display:none}}
+@media(max-width:600px){.thread>.sum>.where{grid-column:2/-1;max-width:none!important}.task>summary .chips{grid-column:2/-1;justify-content:flex-start;flex-wrap:wrap}.lane.use{grid-template-columns:minmax(0,1fr) auto}.lane.use .gauge{grid-column:1/-1;order:1}.proj{grid-template-columns:minmax(0,1fr) auto}.proj .track{grid-column:1/-1;order:1}.sum>.where:last-child,summary>.where:nth-child(3){max-width:16ch}.lane{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}.lane .bar,.lane.axis div{grid-column:1/-1;order:1}.lane.axis>span{display:none}}
 @media(max-width:860px){
   #app{display:block}
   #rail{position:static;height:auto;flex-direction:row;align-items:center;border:0;border-bottom:1px solid var(--line);padding:10px 14px;overflow-x:auto;scrollbar-width:none}
@@ -184,7 +184,7 @@ const plural=(n,one,many)=>n+' '+(n===1?one:many||one+'s');
 const clock=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
 const when=t=>{const d=new Date(t);return (d.toDateString()===new Date().toDateString()?'':d.toLocaleDateString([],{day:'numeric',month:'short'})+', ')+clock(t);};
 const byState=p=>{const g={you:[],review:[],running:[],ready:[],waiting:[],later:[],done:[],dropped:[]};for(const [id,t] of Object.entries(p.tasks))(g[t.review?'review':t.state]||g.waiting).push([id,t]);return g;};
-const route=()=>{const p=decodeURIComponent((EMBED?ui.at:location.hash).slice(2));return p==='machine'?{view:'machine'}:{view:'project',p:data.projects.find(x=>p==='p/'+x.path)};};
+const route=()=>{const p=decodeURIComponent((EMBED?ui.at:location.hash).slice(2));return p==='machine'||p==='threads'?{view:p}:{view:'project',p:data.projects.find(x=>p==='p/'+x.path)};};
 const flat=(mark,title,where,side)=>h('div.task',{},h('div.sum',{},h('span.mark.'+mark),h('span',{},title,where?h('span.where',{},where):null),h('span.where',{},side||'')));
 const link=p=>'#/p/'+encodeURIComponent(p.path);
 const day=d=>new Date(d+'T00:00').toLocaleDateString([],{day:'numeric',month:'short',year:'numeric'});
@@ -223,7 +223,9 @@ const t3=t=>t.claim&&data.t3&&data.t3.env&&data.t3.threads[t.claim.agent.split('
 const holder=t=>(t3(t)||{}).title||plain(t.claim.agent);
 function thread(t){
   const th=t3(t);
-  if(!th)return null;
+  return th?threadLink(th):null;
+}
+function threadLink(th){
   const path='threads/'+data.t3.env+'/'+th.id;
   return EMBED?h('button.link',{on:{click:()=>host('ui/open-link',{url:'https://app.t3.codes/'+path}).catch(()=>{})}},th.title)
     :h('a.link',{href:'t3code://'+path,title:'Open this thread in T3 Code'},th.title);
@@ -720,12 +722,26 @@ function loopSection(){
     h('div.picks',{},d.shown?h('button.act',{'data-k':'loop:go',on:{click:()=>send(d.shown.diff)}},'Apply this change'):h('button.act',{'data-k':'loop:go',on:{click:()=>send()}},'Preview the change'),h('span.dim',{role:'status'},ui.loopSay||'')))]);
 }
 
+const THREAD={asking:['you','asking you since'],failed:['you','failed'],working:['running','working since'],job:['review','waiting for a job since'],idle:['waiting','idle since']};
+function threadsView(){
+  const all=data.threads||[],n=k=>all.filter(t=>t.state===k).length,total=all.reduce((a,t)=>a+(t.cost||0),0);
+  const proj=Object.fromEntries(data.projects.map(p=>[p.path,p])),nm=names(),money=n=>n<.01?'':'about $'+n.toFixed(n<10?2:0);
+  const where=t=>{const by={};for(const x of t.tasks||[])(by[x.project]=by[x.project]||[]).push(x.id);
+    return Object.keys(by).length?Object.entries(by).map(([p,ids],i)=>[i?', ':'',h('a.link',{href:link(proj[p]),'data-k':'th:'+(t.id||t.title)+p},nm(proj[p])),': '+ids.join(', ')]):(t.cwd||'').split(/[\\/]/).filter(Boolean).slice(-1).map(name=>short({name}));};
+  const row=t=>{const [mark,text]=THREAD[t.state];
+    return h('div.task.thread',{},h('div.sum',{},h('span.mark.'+mark),h('span',{},t.id&&data.t3.env?threadLink(t):h('span.id',{},t.title),h('span.where',{},where(t))),
+      h('span.where',{title:t.model||''},[t.since?text+' '+when(t.since):text.replace(' since',''),money(t.cost||0)].filter(Boolean).join(', ')),
+      t.said?h('span.clip',{title:t.said},h('span.where',{},'Stopped: '+t.said)):null));};
+  return [h('h1',{},'Threads'),
+    h('p.lede',{},all.length?[n('working')+' working, '+n('job')+' waiting for a job, '+n('idle')+' idle. ',n('asking')+n('failed')?h('b.you',{},plural(n('asking')+n('failed'),'needs','need')+' you. '):'',total>=.01?'Claude Code tokens in the last 24 hours: '+money(total)+' at list price.':'']:'No agent thread was active in the last 24 hours.'),
+    all.length?rows('threads',all.map(row),15):null];
+}
 function rail(r){
   const nm=names(),item=(href,text,cur,badges)=>h('a',{href,'aria-current':cur?'page':null,'data-k':href},h('span',{},text),badges);
   const badge=p=>{const g=byState(p);return ['you','running','review','ready'].filter(k=>g[k].length).slice(0,1).map(k=>h('span.n.'+k,{title:NAMES[k]},g[k].length));};
   const live=data.projects.filter(p=>badge(p).length||(r.p&&r.p.path===p.path));
   $('rail').replaceChildren(h('div.brand',{},logo(),h('b',{},'agentroof')),
-    item('#/','Now',!r.p&&r.view!=='machine'),...live.map(p=>item(link(p),nm(p),r.p&&r.p.path===p.path,badge(p))),h('hr'),
+    item('#/','Now',!r.p&&r.view==='project'),item('#/threads','Threads',r.view==='threads'),...live.map(p=>item(link(p),nm(p),r.p&&r.p.path===p.path,badge(p))),h('hr'),
     item('#/machine','Machine',r.view==='machine'),
     h('div',{id:'foot'},h('span',{title:'Machine facts read '+when(data.generated_at)},'Updated '+clock(data.generated_at)),EMBED?h('button',{'data-k':'refresh',on:{click:()=>poll(true)}},'Refresh'):null,
       hostModes.includes('fullscreen')&&hostMode!=='fullscreen'?h('button',{'data-k':'full',on:{click:()=>host('ui/request-display-mode',{mode:'fullscreen'})}},'Expand'):null,
@@ -771,13 +787,13 @@ function logo(){
 }
 function render(force){
   if(!data)return;
-  const r=route(),key=r.view==='machine'?JSON.stringify(data):JSON.stringify([data.projects,data.inbox,data.ps,data.t3,data.quiet]);
+  const r=route(),key=r.view==='machine'?JSON.stringify(data):JSON.stringify([data.projects,data.inbox,data.ps,data.t3,data.quiet,data.threads]);
   if(!force&&key===seen){$('foot').firstChild.textContent='Updated '+clock(data.generated_at);return;}
   seen=key;
   const at=document.activeElement,k=at&&at.dataset.k,sel=at&&at.selectionStart;
   rail(r);
-  $('main').replaceChildren(...[r.view==='machine'?machineView():r.p?projectView(r.p):nowView()].flat(9).filter(x=>x!=null&&x!==false));
-  document.title=(r.p?names()(r.p):r.view==='machine'?'Machine':'Now')+' | agentroof';
+  $('main').replaceChildren(...[r.view==='machine'?machineView():r.view==='threads'?threadsView():r.p?projectView(r.p):nowView()].flat(9).filter(x=>x!=null&&x!==false));
+  document.title=(r.p?names()(r.p):r.view==='machine'?'Machine':r.view==='threads'?'Threads':'Now')+' | agentroof';
   const back=k&&document.querySelector('[data-k="'+CSS.escape(k)+'"]');
   if(back){back.focus({preventScroll:true});if(sel!=null)back.setSelectionRange(sel,sel);}
 }

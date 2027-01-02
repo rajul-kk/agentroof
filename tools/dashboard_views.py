@@ -25,6 +25,8 @@ import tidy
 T3_DATA = Path.home() / ".t3" / "userdata"
 BOOKKEEPING = ("services", "taskgraph", "resume", "inbox", "owner", "agents", "handoffs", "receipt", "stop-guard", "bench")  # event-log jobs that are not runs
 STARTS = {"granted", "started"}
+TURN_END = timedelta(minutes=10)    # a session file is still touched minutes after its last turn
+T3_GOING = ("queued", "preparing", "starting", "running", "waiting")    # a run that has not ended
 
 
 def core_ps_rows(now):
@@ -242,23 +244,94 @@ def learning_view(now=None):
             "timing": rep["timing"], "weeks": weeks}
 
 
-def t3_threads(root=T3_DATA):
-    """{"env", "threads": {session prefix: {"id", "title"}}} from T3 Code's own database (a private schema, so any
-    change or absence gives {})."""
+def t3_query(root, sql):
+    """Rows from T3 Code's own database, read-only; a private schema, so any change or absence gives []."""
     try:
-        env = (root / "environment-id").read_text(encoding="utf-8").strip()
         con = sqlite3.connect(f"file:{(root / 'statev2.sqlite').as_posix()}?mode=ro", uri=True, timeout=1)
         try:
-            rows = con.execute(
-                "SELECT json_extract(p.payload_json, '$.nativeThreadRef.nativeId'), t.thread_id, t.title "
-                "FROM orchestration_v2_projection_provider_threads p "
-                "JOIN orchestration_v2_projection_threads t ON t.thread_id = p.thread_id "
-                "WHERE t.deleted_at IS NULL").fetchall()
+            return con.execute(sql).fetchall()
         finally:
             con.close()
     except (OSError, sqlite3.Error):
+        return []
+
+
+def t3_threads(root=T3_DATA):
+    """{"env", "threads": {session prefix: {"id", "title"}}}, or {} without T3 Code."""
+    try:
+        env = (root / "environment-id").read_text(encoding="utf-8").strip()
+    except OSError:
         return {}
+    rows = t3_query(root, "SELECT json_extract(p.payload_json, '$.nativeThreadRef.nativeId'), t.thread_id, t.title "
+                          "FROM orchestration_v2_projection_provider_threads p "
+                          "JOIN orchestration_v2_projection_threads t ON t.thread_id = p.thread_id "
+                          "WHERE t.deleted_at IS NULL")
     return {"env": env, "threads": {str(n)[:8]: {"id": tid, "title": title} for n, tid, title in rows if n}}
+
+
+def t3_runs(root=T3_DATA):
+    """{thread id: its title, model, folder, the thread it is a helper of, its last run and whether it has an open question}."""
+    keys = ("title", "model", "cwd", "parent", "status", "started", "ended", "asking")
+    return {r[0]: dict(zip(keys, r[1:])) for r in t3_query(root, """
+        SELECT t.thread_id, t.title, json_extract(t.payload_json, '$.modelSelection.model'),
+               coalesce(json_extract(t.payload_json, '$.worktreePath'), p.workspace_root),
+               CASE json_extract(t.payload_json, '$.lineage.relationshipToParent')
+                    WHEN 'subagent' THEN json_extract(t.payload_json, '$.lineage.parentThreadId') END,
+               r.status, r.requested_at, r.completed_at,
+               EXISTS (SELECT 1 FROM orchestration_v2_projection_runtime_requests q WHERE q.thread_id = t.thread_id AND q.status = 'pending')
+        FROM orchestration_v2_projection_threads t
+        LEFT JOIN projection_projects p ON p.project_id = t.project_id
+        LEFT JOIN orchestration_v2_projection_runs r ON r.thread_id = t.thread_id AND r.ordinal =
+             (SELECT max(ordinal) FROM orchestration_v2_projection_runs WHERE thread_id = t.thread_id)
+        WHERE t.deleted_at IS NULL AND t.archived_at IS NULL""")}
+
+
+def threads_view(t3, runs, sessions, projects, costs, events, now=None):
+    """One row per agent thread active in the last 24 hours or holding a task, those that need someone first. A helper's
+    cost goes to the thread that started it, and a session outside T3 Code is a row of its own."""
+    now = (now or datetime.now()).astimezone()
+    rows, home = {}, {}
+
+    def top(tid):
+        while runs.get(tid, {}).get("parent") in runs:
+            tid = runs[tid]["parent"]
+        return tid
+
+    for tid, r in runs.items():
+        if not r["parent"]:
+            going = r["status"] in T3_GOING
+            rows[tid] = {"id": tid, "title": r["title"], "model": r["model"], "cwd": r["cwd"], "since": r["started"] if going else r["ended"] or r["started"],
+                         "state": "asking" if r["asking"] else "working" if going else "failed" if r["status"] == "failed" else "idle"}
+    for sid, th in t3.get("threads", {}).items():
+        if top(th["id"]) in rows:
+            home[sid] = top(th["id"])
+    for s in sessions:
+        last, row = now - timedelta(minutes=s["idle_min"]), rows.setdefault(home.get(s["sid8"], s["sid8"]), {
+            "id": None, "title": s["sid8"], "model": None, "cwd": s["cwd"], "state": "idle", "since": None})
+        if row["state"] in ("idle", "failed") and (not row["since"] or last - _when(row["since"]) > TURN_END):    # resumed outside T3 Code
+            row.update(state="working" if s["idle_min"] < 2 else "idle", since=last.isoformat(timespec="minutes"), cwd=s["cwd"] or row["cwd"])
+    for sid, usd in costs.items():
+        if row := rows.get(home.get(sid, sid)):
+            row["cost"] = round(row.get("cost", 0) + usd, 2)
+    for p in projects:
+        for tid, t in p["tasks"].items():
+            sid = t["claim"]["agent"].split(":")[-1][:8] if t["claim"] and t["claim"]["live"] else None
+            if row := rows.get(home.get(sid, sid)):
+                row.setdefault("tasks", []).append({"project": p["path"], "id": tid})
+                if row["state"] == "idle" and t.get("doing") in ("job", "queued"):
+                    row["state"] = "job"
+    for e in events:
+        row = rows.get(home.get(e.get("session"), e.get("session")))
+        if row and row["since"] and e.get("job") == "stop-guard" and e["event"] == "stopped" and row["state"] in ("idle", "job"):
+            if abs(datetime.fromisoformat(e["t"]).astimezone() - _when(row["since"])) < TURN_END:    # its last turn ended with it
+                row["said"] = e["reason"]
+    keep = [r for r in rows.values() if r.get("tasks") or r["state"] in ("asking", "working") or r["since"] and now - _when(r["since"]) < timedelta(days=1)]
+    order = ("asking", "failed", "working", "job", "idle")
+    return sorted(keep, key=lambda r: (order.index(r["state"]), -_when(r["since"]).timestamp() if r["since"] else 0))
+
+
+def _when(stamp):
+    return datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone()
 
 
 def alerts(snap):

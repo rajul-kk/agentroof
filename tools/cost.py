@@ -2,7 +2,7 @@
 import contextlib
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import eventlog
@@ -45,6 +45,21 @@ def replies(path, cache):
                         seen[msg["id"]] = (datetime.fromisoformat(rec["timestamp"].replace("Z", "+00:00")), dollars(msg["model"], msg["usage"]))
         cache[path] = (at, seen)
     return seen
+
+
+def last_day(transcripts, cache, now=None):
+    """{session prefix: $} of the last 24 hours, its helpers included."""
+    since, out, seen = (now or datetime.now()).astimezone() - timedelta(days=1), {}, set()
+    recent = [(tr.stat().st_mtime, tr) for tr in transcripts]
+    for _, tr in sorted(r for r in recent if r[0] >= since.timestamp()):
+        total = 0
+        for f in (tr, *tr.with_suffix("").glob("subagents/**/*.jsonl")):
+            for mid, (when, usd) in replies(f, cache).items():
+                if when >= since and mid not in seen:    # a forked session repeats its parent's replies
+                    seen.add(mid)
+                    total += usd
+        out[tr.name[:8]] = out.get(tr.name[:8], 0) + total
+    return out
 
 
 def held(agent, events):

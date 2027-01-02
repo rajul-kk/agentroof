@@ -42,6 +42,12 @@ T3's own database, read-only; anything unexpected there gives none) and `alerts`
 notifications while it is open. The page remembers the ids it has shown in `localStorage`, so it alerts only on new
 ones, and shows none while `quiet` is set.
 
+The Threads page (`#/threads`, `threads` in the snapshot) has one row per agent thread that was active in the last 24 hours or holds a task: its project and tasks,
+what it costs and, in this order, whether it is asking the owner something, its last turn failed, it is working, its task waits for a job, or it is idle.
+States come from T3 Code's database; a session without a T3 thread goes by its transcript (`working` when written to in the last 2 minutes). An idle row shows the
+thread's last `Stopping:` line when that ended its last turn. A question an agent only wrote in its reply is not seen as a question. Costs are the last 24 hours of Claude Code tokens, helpers included, at
+list price; they are added up in the background, so they appear a little after the first start and never in `--once`.
+
 A task in progress is moved by a job (`job`, or `queued` while it waits for memory) when a queued job names it (`--task`), or was started from its project by an
 agent that holds no other task there; by an agent (`agent`) when the holder's transcript changed in the last 10 minutes; else it is `quiet`, or `nobody` when its claim ran out. Tools without
 transcripts count as working while their claim lasts. Costs: [tasks.md](tasks.md).

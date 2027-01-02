@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Threads page:** the dashboard lists the agent threads of the last 24 hours: what each works on, whether it needs you, and what it cost.
 - **One task id everywhere:** jobs, reviews, hand-offs and queued commits carry the task they were for, taken from the one the session holds.
 - **`plan.md`:** `agentroof page` writes a readable plan from `tasks.json` and keeps it in step; `agentroof note <task> "<text>"` adds detail to it.
 - **House rules are checked:** with `no_ai_credit` or `private_workflow` on, a commit or pull request that breaks them is refused. New:
@@ -10,7 +11,7 @@
 - **Lessons that were never used** in 14 days are listed by `memlint.py prune`, to be turned into a check, merged or retired.
 - **Testing a change to agentroof:** `python tools/selftest.py` runs every test, and an edit to the installed copy itself gets a warning.
 - `loop.py status` reads the log once and does its disk work side by side: about 40% faster here.
-- Hooks start without Python's extra packages: about 100 ms less on every command and edit. Run `agentroof setup` again to get it.
+- Hooks start without Python's extra packages: about 30 to 40 ms less for each hook. Run `agentroof setup` again to get it.
 - A job started without `--min` is expected to take as long as its past runs did, not 30 minutes.
 - `next` and the status block list the free tasks that hold up the most other tasks first.
 - Fixed: a path like `./a.py` no longer jams the commit queue or hides a review on record, a commit text kept in a file is checked too, and a character the

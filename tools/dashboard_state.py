@@ -15,11 +15,12 @@ import lessons
 import loop
 import questions
 import ready
+import resume
 import slots
 import stackconfig
 import taskgraph
 from dashboard_views import (alerts, code_health, commits, core_ps_rows, folder_gb, learning_view, loop_form, project_view, settings_form, repo_of,
-                             queued_jobs, sharing, t3_threads, timeline)
+                             queued_jobs, sharing, t3_runs, t3_threads, threads_view, timeline)
 
 FRESH_S, STALE_S = 30, 120
 DISK_S = 3600      # measuring every project's folder reads the disk for some 15 s
@@ -42,6 +43,7 @@ class State:
         self._lock, self._busy, self._slow = threading.Lock(), False, None
         self._events, self._replies = (None, []), {}
         self._scan, self._code, self._code_lock, self._code_cache, self._disk = scan_code, {}, threading.Lock(), {}, {}
+        self._day, self._day_replies = {}, {}
 
     def events(self):
         """The event log's tail, read again only when the file has changed (each poll would read a megabyte)."""
@@ -75,6 +77,7 @@ class State:
             "health": health,
             "learning": _guarded(errors, "learning", learning_view, None),
             "t3": t3_threads(),
+            "t3_runs": t3_runs(),
             "costs": _guarded(errors, "costs", lambda: self._costs([p["path"] for p in det["projects"] if p["has_tasks"]]), {}),
             "sharing": _guarded(errors, "sharing", lambda: sharing(
                 self.events(), slots.holders(slots.ROOT, prune=False), [p["path"] for p in det["projects"]]), None)
@@ -93,8 +96,9 @@ class State:
         return out
 
     def _scan_code(self, paths):
-        """Each project's code health, off the request path (a scan takes seconds), one scan at a time."""
+        """The day's cost of each thread and each project's code health, off the request path (both take seconds), one scan at a time."""
         try:
+            self._day = _guarded(self._slow[1]["errors"], "day", lambda: cost.last_day(resume.transcripts(), self._day_replies), self._day)
             out = {}
             for p in paths:
                 try:
@@ -154,6 +158,7 @@ class State:
                     self.events(), slots.holders(slots.ROOT, prune=False), now, ratios), []),
                 "quiet": _guarded(errors, "flags", lambda: flags.get("quiet") is not None, False),
                 "t3": {"env": t3.get("env"), "threads": {s: v for s, v in t3.get("threads", {}).items() if s in claimed}}}
+        snap["threads"] = _guarded(errors, "threads", lambda: threads_view(t3, snap.pop("t3_runs"), slow["sessions"], projects, self._day, self.events(), now), [])
         snap["alerts"] = alerts(snap)
         return snap
 
