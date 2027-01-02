@@ -205,6 +205,15 @@ def test_changes_that_cannot_be_read_stop_done(shop):
         tg.main([str(shop / "tasks.json"), "done", "stream-order-export", "a"])
 
 
+def test_a_claim_that_cannot_copy_a_file_still_asks(shop, monkeypatch):
+    def gone(where):
+        raise FileNotFoundError("one.py")
+    monkeypatch.setattr(lessons, "snapshot", gone)
+    lessons.add(shop, "speed", "Stream a large export", "The export timed out. Wrong: `rows = list(orders)`. Right: `yield from orders`.")
+    claim(shop)
+    assert tg.load(shop / "tasks.json")["stream-order-export"]["asked"]
+
+
 def test_a_small_task_is_not_asked(shop):
     lessons.add(shop, "speed", "Stream a large export", "The export timed out. Wrong: `rows = list(orders)`. Right: `yield from orders`.")
     claim(shop)

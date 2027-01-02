@@ -201,7 +201,7 @@ def ask(doc, tid, project, where):
     files = [Path(project, u[5:]) for u in task.get("uses", []) if u.startswith("file:")]
     found = [e for e in rank(project, files, f"{tid.replace('-', ' ')} {task.get('what', '')}", 3 * ASKED) if CONCRETE.search(e["body"])][:ASKED]
     task["asked"], task["start"] = {e["id"]: None for e in found}, git(where, "rev-parse", "HEAD").strip()
-    with suppress(SystemExit):    # without it changes count from the last commit, which asks about more
+    with suppress(SystemExit, OSError):    # without it changes count from the last commit, which asks about more
         task["seen"] = snapshot(where)
     return found
 
