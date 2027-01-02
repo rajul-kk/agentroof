@@ -13,7 +13,7 @@
 - Hooks start without Python's extra packages: about 100 ms less on every command and edit. Run `agentroof setup` again to get it.
 - A job started without `--min` is expected to take as long as its past runs did, not 30 minutes.
 - `next` and the status block list the free tasks that hold up the most other tasks first.
-- Fixed: a path like `./a.py` no longer jams the commit queue, a commit text kept in a file is checked too, and a character the
+- Fixed: a path like `./a.py` no longer jams the commit queue or hides a review on record, a commit text kept in a file is checked too, and a character the
   terminal lacks no longer stops a command.
 - Removed: `releases` (staged copies of the tools; `safemerge --land` with the test run does the job). `dispatch.py` is part of `slots.py`, and
   `with_slot.sh` uses `launch.py`.

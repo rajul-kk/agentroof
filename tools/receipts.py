@@ -4,6 +4,7 @@ CLI (repo root): python receipts.py <review|untangle|last-review> <path> [...]
                  python receipts.py skip <step> "<owner's words>" <path> [...]
                  python receipts.py short "<why the change is small>" <path> [...]
 """
+import os
 import subprocess
 import sys
 from datetime import datetime, timedelta
@@ -18,6 +19,15 @@ import stackconfig  # noqa: E402
 LOG = eventlog.LOG.with_name("receipts.jsonl")
 STEPS = ("review", "untangle", "last-review")
 WINDOW_DAYS = 3
+
+
+def in_repo(repo, path):
+    """The path as git names it; git refuses `./a` or a full path, and one commit that fails holds up all behind it."""
+    root, full = Path(repo).resolve(), Path(os.path.abspath(os.path.join(repo, path)))
+    full = full.parent.resolve() / full.name    # a folder link is followed, a tracked link to a file is not
+    if not full.is_relative_to(root) or full == root:
+        raise SystemExit(f"not in {repo}: {path}")
+    return full.relative_to(root).as_posix()
 
 
 def blob(repo, path):
@@ -39,7 +49,7 @@ def record(step, repo, paths, skip=None, log=None, why=None):
     if step not in STEPS and not (step == "short" and why):
         raise SystemExit(f"step must be one of {STEPS}")
     repo = str(Path(repo).resolve())
-    blobs = {p.replace("\\", "/"): blob(repo, p) for p in paths}
+    blobs = {p: blob(repo, p) for p in (in_repo(repo, x) for x in paths)}
     extra = {"skip": skip} if skip else {"why": why} if why else {}
     if step == "untangle" and not skip:
         extra["graph"] = graph(repo)
