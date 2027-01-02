@@ -1,3 +1,5 @@
 {
-  "running-sessions": {"cmd": ["python", "bench/running_sessions.py"]}
+  "running-sessions": {"cmd": ["python", "bench/running_sessions.py"]},
+  "hook-command": {"cmd": ["python", "bench/hooks.py", "command"]},
+  "hook-edit": {"cmd": ["python", "bench/hooks.py", "edit"]}
 }

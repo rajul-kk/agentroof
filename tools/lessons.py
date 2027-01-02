@@ -7,7 +7,6 @@ CLI: python lessons.py [list [category]]                     this project's list
                      | promote <id>                          a second project hit it: move it to the common list
 """
 import re
-import subprocess
 import sys
 from datetime import timedelta
 from pathlib import Path
@@ -184,6 +183,7 @@ def promote(lint, shared=None):
 
 # ---- a task and the lints it is asked about ----
 def git(where, *args):
+    import subprocess
     r = subprocess.run(["git", "-C", str(where), *args], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
     return r.stdout if r.returncode == 0 else ""
 

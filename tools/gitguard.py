@@ -5,7 +5,6 @@
 """
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -49,6 +48,7 @@ def scheduled_branches(repo, branches):
 
 
 def is_ancestor(repo, sha, branch):
+    import subprocess
     return subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", sha, f"refs/heads/{branch}"],
                           capture_output=True, check=False).returncode == 0
 
@@ -85,6 +85,7 @@ def decide(hook, env, repo, sched, refs=(), markers=None, branches=None, ancesto
 
 
 def repo_root():
+    import subprocess
     return subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
                           check=True).stdout.strip()
 

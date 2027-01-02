@@ -11,7 +11,6 @@ import uuid
 from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
-from statistics import median
 
 from stackconfig import CFG
 from stalelock import FileLock, append_line
@@ -142,6 +141,8 @@ def repeats(recs):
 
 
 def report(log=None, days=30, entries=None):
+    from statistics import median
+
     import memlint
     recs, cut = records(log), (now() - timedelta(days=days)).isoformat()
     entries = memlint.lint_entries() if entries is None else entries

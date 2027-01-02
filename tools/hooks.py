@@ -4,7 +4,6 @@ import json
 import ntpath
 import os
 import re
-import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -141,7 +140,7 @@ def bash_guard(event, repos=None):
     if SKIP_HOOKS.search(cmd) or COMMIT_N.search(re.sub(QUOTED + '|"(?s:.*)', "x", cmd)):    # an unclosed quote runs to the end
         return deny("Blocked by the hooks guard: --no-verify (-n) and core.hooksPath skip the git hooks (gitguard.py). "
                     "Queue the commit with commitq.py add instead.")
-    repo = queued_repo_commit(cmd, event.get("cwd"), scheduled_repos() if repos is None else repos)
+    repo = GIT_WRITE.search(cmd) and queued_repo_commit(cmd, event.get("cwd"), scheduled_repos() if repos is None else repos)
     if repo:
         return deny(f"Blocked by the commit-queue hook: {repo} is committed and pushed only through "
                     f"{COMMITQ} add, which the timer paces. Queue the commit instead.")
@@ -250,6 +249,7 @@ def live_copy(path):
     root = Path(CFG["skills_dir"]).resolve()
     if not path or not Path(path).resolve().is_relative_to(root) or not (root / ".git").is_dir():
         return False
+    import subprocess
     return subprocess.run(["git", "-C", str(root), "ls-files", "--error-unmatch", str(Path(path).resolve())],
                           capture_output=True, check=False).returncode == 0
 
@@ -272,7 +272,7 @@ def comment_check(event):
     except Exception as exc:  # noqa: BLE001  the comment findings must still get through
         known = []
         print(f"hooks.py autolint: {type(exc).__name__}: {exc}", file=sys.stderr)
-    if Path(path).suffix.lower() == ".py":
+    if Path(path).suffix.lower() == ".py" and "import" in text:
         import separation
         try:
             loop = separation.load_loop(path, text)
