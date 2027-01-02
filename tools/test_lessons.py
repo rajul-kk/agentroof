@@ -146,13 +146,44 @@ def test_a_second_agent_gets_a_folder_of_its_own(shop, capsys, monkeypatch):
     (shop / "other.py").write_text("x = 1\n", encoding="utf-8")
     (mine / "prices.py").write_text("y = 1\n", encoding="utf-8")
     task = tg.load(path)["write-price-list"]
-    assert [f.name for f in lessons.changed(tg.work_folder(task), task["start"])] == ["prices.py"]
+    assert [f.name for f in lessons.changed(tg.work_folder(task), task)] == ["prices.py"]
     tg.main([path, "verify", "write-price-list", "git ls-files -o --error-unmatch prices.py"])
     tg.main([path, "done", "write-price-list", "b"])
     monkeypatch.setitem(stackconfig.CFG, "settings", {"own_folder": False})
     tg.add(path, "count-the-stock", "a small job for the shop next door")
     tg.main([path, "claim", "count-the-stock", "c"])
     assert "folder of its own" not in capsys.readouterr().out
+
+
+def test_tasks_sharing_a_folder_each_answer_for_their_own_files(shop, monkeypatch):
+    path = str(shop / "tasks.json")
+    lessons.add(shop, "speed", "Stream a large export", "The export timed out. Wrong: `rows = list(orders)`. Right: `yield from orders`.")
+    tg.add(path, "write-price-list", "a small job for the shop next door")
+    (shop / "kept.py").write_text("a = 1\n", encoding="utf-8")
+    git(shop, "add", "kept.py")
+    git(shop, "commit", "-qm", "kept")
+    (shop / "kept.py").write_text("a = 1\nb = 2\n", encoding="utf-8")
+    (shop / "earlier.py").write_text("x = 1\n", encoding="utf-8")
+    before = lessons.git(shop, "status", "--porcelain")
+    claim(shop)
+    assert lessons.git(shop, "status", "--porcelain").replace(" M tasks.json\n", "") == before.replace(" M tasks.json\n", "")
+
+    def mine(t="stream-order-export"):
+        return {f.name: ls for f, ls in lessons.changed(shop, tg.load(path)[t]).items() if f.suffix == ".py"}
+    assert mine() == {}    # what lay there before the claim is another task's
+    (shop / "kept.py").write_text("a = 1\nb = 2\nc = 3\n", encoding="utf-8")
+    (shop / "earlier.py").write_text("x = 1\ny = 2\n", encoding="utf-8")
+    assert mine() == {"kept.py": ["c = 3"], "earlier.py": ["y = 2"]}
+    for refused in ("write-price-list", "stream-order-export"):    # not running, and itself
+        with pytest.raises(SystemExit, match="not another task running"):
+            tg.main([path, "theirs", "stream-order-export", refused, "kept.py"])
+    tg.main([path, "claim", "write-price-list", "a"])
+    with pytest.raises(SystemExit, match="would not be asked about kept.py"):
+        tg.main([path, "theirs", "stream-order-export", "write-price-list", "kept.py"])
+    (shop / "prices.py").write_text("p = 1\n", encoding="utf-8")
+    assert "prices.py" in mine() and "prices.py" in mine("write-price-list")
+    tg.main([path, "theirs", "stream-order-export", "write-price-list", "prices.py"])
+    assert set(mine()) == {"kept.py", "earlier.py"} and set(mine("write-price-list")) == {"prices.py"}
 
 
 def test_a_small_task_is_not_asked(shop):
