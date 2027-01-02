@@ -8,7 +8,8 @@ CLI: python lessons.py [list [category]]                     this project's list
 """
 import re
 import sys
-from datetime import timedelta
+from contextlib import suppress
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import memlint
@@ -182,11 +183,13 @@ def promote(lint, shared=None):
 
 
 # ---- a task and the lints it is asked about ----
-def git(where, *args, env=None, given=None):
+def git(where, *args, env=None, given=None, must=False):
     import os
     import subprocess
     r = subprocess.run(["git", "-C", str(where), *args], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
                        input=given, env=os.environ | (env or {}))
+    if r.returncode and must:
+        raise SystemExit(f"can't tell what changed in {where}: {r.stderr.strip()[-400:]}")
     return r.stdout if r.returncode == 0 else ""
 
 
@@ -197,7 +200,9 @@ def ask(doc, tid, project, where):
         return [e for e in entries(project) if e["id"] in task.get("asked", {})]
     files = [Path(project, u[5:]) for u in task.get("uses", []) if u.startswith("file:")]
     found = [e for e in rank(project, files, f"{tid.replace('-', ' ')} {task.get('what', '')}", 3 * ASKED) if CONCRETE.search(e["body"])][:ASKED]
-    task["asked"], task["start"], task["seen"] = {e["id"]: None for e in found}, git(where, "rev-parse", "HEAD").strip(), snapshot(where)
+    task["asked"], task["start"] = {e["id"]: None for e in found}, git(where, "rev-parse", "HEAD").strip()
+    with suppress(SystemExit):    # without it changes count from the last commit, which asks about more
+        task["seen"] = snapshot(where)
     return found
 
 
@@ -241,11 +246,12 @@ def snapshot(where):
         env = {"GIT_INDEX_FILE": str(Path(d, "index"))}
         if index.is_file():
             shutil.copy2(index, env["GIT_INDEX_FILE"])
-        new = [f for f in git(top, "ls-files", "--others", "--exclude-standard", "-z", env=env).split("\0")
+        new = [f for f in git(top, "ls-files", "--others", "--exclude-standard", "-z", env=env, must=True).split("\0")
                if f and (p := Path(top, f)).suffix in CODE and p.is_file() and p.stat().st_size < 2 ** 20]
-        git(top, "add", "-u", env=env)
-        git(top, "update-index", "--add", "-z", "--stdin", env=env, given="".join(f + "\0" for f in new))
-        return git(top, "write-tree", env=env).strip()
+        loose = ("-c", "core.safecrlf=false")
+        git(top, *loose, "add", "-u", env=env, must=True)
+        git(top, *loose, "update-index", "--add", "--remove", "-z", "--stdin", env=env, given="".join(f + "\0" for f in new), must=True)
+        return git(top, "write-tree", env=env, must=True).strip()
 
 
 def changed(where, task):
@@ -254,50 +260,68 @@ def changed(where, task):
     since = next((s for s in (task.get("seen"), task.get("start")) if s and top and git(top, "cat-file", "-t", s)), None)    # git may prune `seen`
     if not since:
         return {}
-    out, name = {}, None
-    for ln in git(top, "-c", "core.quotePath=off", "diff", "-U0", "--no-color", "--no-ext-diff", since, *filter(None, [snapshot(top)])).splitlines():
+    both = (since, snapshot(top))
+    names = git(top, "diff", "--name-only", "-z", "--diff-filter=AM", *both, must=True).split("\0")
+    out, name = {Path(top, f): [] for f in names if f}, None    # from here, as the lines below leave out what git calls binary
+    for ln in git(top, "-c", "core.quotePath=off", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/",
+                  *both, must=True).splitlines():
         if ln.startswith("+++ "):
-            name = Path(top, ln[6:]) if ln.startswith("+++ b/") else None
+            name = Path(top, ln[6:].rstrip("\t")) if ln.startswith("+++ b/") else None    # git ends a name with a space in it with a tab
             if name:
-                out[name] = []
+                out.setdefault(name, [])
         elif name and ln.startswith("+"):
             out[name].append(ln[1:])
-    return {f: lines for f, lines in out.items() if f.relative_to(top).as_posix() not in task.get("theirs", {})}
+    return out
 
 
 def theirs(doc, tid, other, files, where):
-    """Leave files another running task in this folder changed to that task, which is then the one asked about them."""
+    """Leave files another running task in this folder changed to that task, which is then asked about them however few it has."""
+    import autolint
+    import learn
     task, them = (doc["tasks"].get(t, {}) for t in (tid, other))
     here, there = ((t.get("claim") or {}).get("where") for t in (task, them))
-    if tid == other or not here or not there or not stackconfig.same(here, there):
+    if tid == other or not here or not there or not stackconfig.same(here, there)             or datetime.fromisoformat(them["claim"]["until"]) <= learn.now():
         raise SystemExit(f"{other} is not another task running in the folder of {tid}; answer for the file here")
-    top = Path(git(where, "rev-parse", "--show-toplevel").strip())
-    asked = {f.relative_to(top).as_posix() for f in changed(where, them)}
-    names = [Path(where, f).resolve().relative_to(top.resolve()).as_posix() for f in files]
-    if not names or (left := [n for n in names if n not in asked]):
-        raise SystemExit(f"{other} would not be asked about {', '.join(left) if names else 'nothing'}: name files changed since it was claimed")
-    task.setdefault("theirs", {}).update(dict.fromkeys(names, other))
+    if not them.get("asked"):
+        raise SystemExit(f"{other} is asked about no lint, so nobody would answer for these files; answer for them here")
+    paths, seen = [Path(where, f).resolve() for f in files], {f.resolve() for f in changed(where, them)}
+    for p in paths:
+        if p.as_posix() in them.get("theirs", {}):
+            raise SystemExit(f"{other} left {p.name} to {them['theirs'][p.as_posix()][0]}; answer for it here")
+        if p not in seen or not p.is_file():
+            raise SystemExit(f"{other} would not be asked about {p.name}: name files changed since it was claimed")
+    task.setdefault("theirs", {}).update({p.as_posix(): [other, autolint.sha256(p)] for p in paths})
+    them["took"] = True
+
+
+def left_to_others(task, tasks):
+    """The files this task left to one that still answers for them, or has: it was not dropped or released, and the file is as it was then."""
+    import autolint
+    return {Path(f) for f, (other, sha) in task.get("theirs", {}).items()
+            if tasks.get(other, {}).get("status") in ("running", "done") and Path(f).is_file() and autolint.sha256(Path(f)) == sha}
 
 
 def is_test(path):
     return bool(re.search(r"(^|[_.-])(test|tests|spec|conftest)([_.-]|$)", path.stem.lower())) or "tests" in path.parts
 
 
-def not_ready(project, tid, task, where):
+def not_ready(project, tid, task, where, tasks):
     """Why a task can't be done yet: an unanswered lint on a complex change, or a line that breaks a lint marked `Blocks done`."""
-    files = changed(where, task)
+    left = left_to_others(task, tasks)
+    files = {f: lines for f, lines in changed(where, task).items() if f.resolve() not in left}
     out = [f"{f.as_posix()}: {i} {msg}" for f, lines in files.items() for i, msg in blocking(project, f, lines)]
     if out:
         out.append(f'fix them, or if one is wrong here run `python {Path(__file__).with_name("learn.py").as_posix()} false <Lnn> "<why>"`')
     code = [f for f in files if f.suffix in CODE and not is_test(f)]
+    complex_ = len(code) >= COMPLEX or task.get("took")
     left = [i for i, said in task.get("asked", {}).items() if not said]
-    if len(code) >= COMPLEX and left:
+    if complex_ and left:
         titles = {e["id"]: e["title"] for e in entries(project)}
-        out += [f"this task changed {len(code)} code files, so say where each of these is handled:",
+        out += [f"this task changed {len(code)} code files{' and took some over' if task.get('took') else ''}, so say where each of these is handled:",
                 *(f'  taskgraph.py <tasks.json> answer {tid} {i} "<file:line, or n/a: why>"   {titles.get(i, "")}'
                   + (f" (sent back: {task['sent_back'][i]})" if i in task.get("sent_back", {}) else "") for i in left),
                 f"another running task here changed some of these files? `taskgraph.py <tasks.json> theirs {tid} <that task> <files>` leaves them to it"]
-    elif len(code) >= COMPLEX and stackconfig.setting("second_look", project) and (
+    elif complex_ and stackconfig.setting("second_look", project) and (
             new := {i: said for i, said in task.get("asked", {}).items() if task.get("looked", {}).get(i) != said}):
         by_id = {e["id"]: e for e in entries(project)}
         out += ["another agent, one that wrote none of this, must check these answers against the code:",

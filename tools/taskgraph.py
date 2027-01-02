@@ -782,7 +782,7 @@ def main(argv):
     elif cmd in ("done", "drop"):
         if cmd == "done" and has_lessons() and argv[2] in tasks:
             import lessons
-            if left := lessons.not_ready(Path(path).resolve().parent, argv[2], tasks[argv[2]], work_folder(tasks[argv[2]])):
+            if left := lessons.not_ready(Path(path).resolve().parent, argv[2], tasks[argv[2]], work_folder(tasks[argv[2]]), tasks):
                 raise SystemExit("\n".join([f"{argv[2]} is not done:", *left]))
         finish(path, argv[2], {"done": "done", "drop": "dropped"}[cmd], (argv[3:4] or [None])[0],
                attempt=(argv[4:5] or [None])[0])
