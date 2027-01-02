@@ -6,7 +6,7 @@ import stackconfig
 
 AGENTS = r"claude|anthropic|codex|openai|chatgpt|copilot|gemini"
 CREDIT = re.compile(rf"co-authored-by:[^\n]*\b(?:{AGENTS})\b|(?:generated|written|made|created) (?:with|by) \[?(?:{AGENTS})\b", re.IGNORECASE)
-NOTES = ("goals.md", "ambitions.md", "context.md", "context-archive.md", "decisions.md", "handoff.md", "plan.md", "tasks.json")
+NOTES = ("goals.md", "ambitions.md", "context.md", "context-archive.md", "decisions.md", "handoff.md", "plan.md", "tasks-plan.md", "tasks.json")
 MACHINERY = re.compile(r"\b(?:devloop|dev-loop|looptools|taskgraph|" + "|".join(map(re.escape, NOTES)) + r")\b", re.IGNORECASE)
 
 

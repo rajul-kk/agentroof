@@ -1267,7 +1267,13 @@ def test_the_plan_page_follows_the_task_file_and_spares_a_page_of_somebody_elses
     page.write_text("my own plan", encoding="utf-8")
     tg.main([str(path), "drop", "pick-target-speed"])
     assert page.read_text(encoding="utf-8") == "my own plan"
-    with pytest.raises(SystemExit, match="move it first"):
+    other = tmp_path / "tasks-plan.md"
+    assert not other.exists()
+    tg.main([str(path), "page"])
+    assert "1 of 1 tasks done" in other.read_text(encoding="utf-8") and page.read_text(encoding="utf-8") == "my own plan"
+    other.write_text("mine as well", encoding="utf-8")
+    tg.main([str(path), "note", "pick-target-speed", "Dropped."])              # two pages of somebody's own stop no task change
+    with pytest.raises(SystemExit, match="move one first"):
         tg.main([str(path), "page"])
 
 

@@ -5,7 +5,7 @@ import ambitions
 import questions
 from stalelock import write_atomic
 
-NAME = "plan.md"
+NAMES = ("plan.md", "tasks-plan.md")    # the second where the project has a plan.md of its own
 MARK = "<!-- Written from tasks.json after every change; an edit here is lost. Notes: `note <task or ambition> \"<text>\"`. -->"
 
 
@@ -59,11 +59,10 @@ def render(doc):
 
 
 def refresh(path, doc, start=False):
-    """Rewrite the page beside tasks.json where the project has one, or begin one; a plan.md of somebody's own is never touched."""
-    page = Path(path).with_name(NAME)
-    if page.exists() and MARK not in page.read_text(encoding="utf-8", errors="replace"):
-        if start:
-            raise SystemExit(f"{page} is not one of these pages: move it first")
-    elif start or page.exists():
+    """Rewrite the page beside tasks.json where the project has one, or begin one; a page of somebody's own is never touched."""
+    page = next((p for p in map(Path(path).with_name, NAMES) if not p.exists() or MARK in p.read_text(encoding="utf-8", errors="replace")), None)
+    if not page and start:
+        raise SystemExit(f"neither of {' and '.join(NAMES)} here is one of these pages: move one first")
+    if start or page and page.exists():
         write_atomic(page, render(doc))
     return page

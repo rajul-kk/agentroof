@@ -13,6 +13,8 @@
 - `loop.py status` reads the log once and does its disk work side by side: about 40% faster here.
 - Hooks start without Python's extra packages: about 30 to 40 ms less for each hook. Run `agentroof setup` again to get it.
 - The checks on a command and an edit load only what it needs: about 30 ms less for each command and 50 ms less for each edit.
+- **Lessons are asked of the right task:** only about files changed since it was claimed, not everything uncommitted in the folder. Two tasks at work in
+  one folder can leave a file to each other with `taskgraph.py <tasks.json> theirs <id> <other task> <files>`.
 - A job started without `--min` is expected to take as long as its past runs did, not 30 minutes.
 - `next` and the status block list the free tasks that hold up the most other tasks first.
 - Fixed: a path like `./a.py` no longer jams the commit queue or hides a review on record, a commit text kept in a file is checked too, and a character the
