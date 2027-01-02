@@ -586,14 +586,21 @@ def test_short_loop_receipt_covers_only_the_reviewed_content(repo, tmp_path, mon
         receipts.main(["short", "small.py"])
 
 
+@pytest.mark.skipif(os.name != "nt", reason="a junction is Windows' folder link")
+def test_a_path_through_a_folder_link_is_the_repos_own(repo, tmp_path):
+    import _winapi
+    _winapi.CreateJunction(str(repo), str(tmp_path / "link"))
+    assert receipts.in_repo(repo, tmp_path / "link" / "a.py") == receipts.in_repo(tmp_path / "link", repo / "a.py") == "a.py"
+
+
 def test_receipts_follow_content(repo, tmp_path, monkeypatch):
     log, f = tmp_path / "r.jsonl", repo / "new.py"
     f.write_text("x = 1\n")
     h = receipts.blob(repo, "new.py")
     assert receipts.missing(repo, {"new.py": h}, log=log) == {"new.py": ["review", "untangle", "last-review"]}
     monkeypatch.chdir(repo)
-    for step in receipts.STEPS:
-        receipts.record(step, repo, ["new.py"], log=log)
+    for step, path in zip(receipts.STEPS, ("./new.py", str(f), "new.py")):    # however it is written
+        receipts.record(step, repo, [path], log=log)
     assert receipts.missing(repo, {"new.py": h, "gone.py": None}, log=log) == {}
     f.write_text("x = 2\n")                                       # edited after the last review
     h2 = receipts.blob(repo, "new.py")
@@ -1218,6 +1225,7 @@ def test_an_edit_to_the_installed_copy_is_called_out_but_a_worktree_or_its_notes
     ("git commit -qm \"$(cat <<'EOF'\nfix: x\n\nGenerated with [Claude Code](u)\nEOF\n)\"", "no_ai_credit"),
     ("gh pr create --title 'Speed' --body 'As planned in goals.md'", "private_workflow"),
     ("git commit -F msg.txt", "no_ai_credit"),
+    ("git commit -aF msg.txt", "no_ai_credit"),
     ("cd sub && gh pr create --title t --body-file=../msg.txt", "no_ai_credit"),
     ("git commit -F missing.txt", None),
     ("python taskgraph.py tasks.json done x; git commit -m 'fix: faster page'", None),             # only the message counts

@@ -326,13 +326,13 @@ def append(plan_path, msg, paths):
     blobs = {}
     for p in paths:
         if p.startswith("rm:"):
-            p = in_repo(repo, p[3:])
+            p = receipts.in_repo(repo, p[3:])
             queued = any((c.get("blobs") or {}).get(p) for c in plan["commits"])  # added by an earlier queued commit
             if told(repo, "ls-files", "--", p) != p and not queued:  # a folder would be a silent no-op commit
                 raise SystemExit(f"not one tracked or queued file: {p}")
             blobs[p] = None
             continue
-        p = in_repo(repo, p)
+        p = receipts.in_repo(repo, p)
         full = Path(repo) / p
         if not full.is_file():
             raise SystemExit(f"not a file: {full}")
@@ -347,14 +347,6 @@ def append(plan_path, msg, paths):
                             **eventlog.held_task()})
     write_atomic(plan_path, json.dumps(plan, indent=1))    # a crash mid-write must not truncate the queue
     print(f"queued {len(plan['commits'])}: {msg} ({len(blobs)} files)")
-
-
-def in_repo(repo, path):
-    """The path as git names it; git refuses `./a` or a full path, and one commit that fails holds up all behind it."""
-    root, full = os.path.abspath(repo), os.path.abspath(os.path.join(repo, path))
-    if not Path(full).is_relative_to(root) or full == root:
-        raise SystemExit(f"not in {repo}: {path}")
-    return Path(full).relative_to(root).as_posix()
 
 
 def refuse_unlinted(plan, full, path):
