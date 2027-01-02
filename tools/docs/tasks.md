@@ -36,8 +36,7 @@ Status is `todo`, `running`, `done` or `dropped`; `deps`, `serves` and `uses` ar
   records `checked <id> <agent> <lint>=ok` or `<lint>="wrong: <why>"`, which asks again. Settings: `lessons`, `second_look`. It can't tell whether the
   checking agent really is another one, only that its name is. See `lessons.py` in [checks.md](checks.md).
   Changes are counted from a snapshot of the folder taken at the claim, so claim before editing: what lay there uncommitted is left to the task that wrote it.
-  Two tasks running in one folder both count what either changes, until `theirs <id> <other task> <files>` leaves files to the other one. It is refused
-  unless that task is running there and the files changed since its claim, so some task is always asked; a file both changed is left with both.
+  Two tasks running in one folder at once are both asked about what either changes. When git can't tell what changed, `done` stops.
 - **A folder each:** `claim` notes the git checkout it is run in (`claim.where`). When another agent holds a task there, it makes a worktree
   `<project>-<id>` beside the project on the branch `task/<id>`, and says so. Not in a repo with a commit queue, which reads the main folder,
   nor for a shared list. The setting `own_folder` turns it off; `worktrees clean` removes finished ones.

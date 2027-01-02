@@ -155,7 +155,7 @@ def test_a_second_agent_gets_a_folder_of_its_own(shop, capsys, monkeypatch):
     assert "folder of its own" not in capsys.readouterr().out
 
 
-def test_tasks_sharing_a_folder_each_answer_for_their_own_files(shop, monkeypatch):
+def test_a_task_is_asked_only_about_changes_since_its_claim(shop):
     path = str(shop / "tasks.json")
     lessons.add(shop, "speed", "Stream a large export", "The export timed out. Wrong: `rows = list(orders)`. Right: `yield from orders`.")
     tg.add(path, "write-price-list", "a small job for the shop next door")
@@ -174,16 +174,44 @@ def test_tasks_sharing_a_folder_each_answer_for_their_own_files(shop, monkeypatc
     (shop / "kept.py").write_text("a = 1\nb = 2\nc = 3\n", encoding="utf-8")
     (shop / "earlier.py").write_text("x = 1\ny = 2\n", encoding="utf-8")
     assert mine() == {"kept.py": ["c = 3"], "earlier.py": ["y = 2"]}
-    for refused in ("write-price-list", "stream-order-export"):    # not running, and itself
-        with pytest.raises(SystemExit, match="not another task running"):
-            tg.main([path, "theirs", "stream-order-export", refused, "kept.py"])
     tg.main([path, "claim", "write-price-list", "a"])
-    with pytest.raises(SystemExit, match="would not be asked about kept.py"):
-        tg.main([path, "theirs", "stream-order-export", "write-price-list", "kept.py"])
-    (shop / "prices.py").write_text("p = 1\n", encoding="utf-8")
-    assert "prices.py" in mine() and "prices.py" in mine("write-price-list")
-    tg.main([path, "theirs", "stream-order-export", "write-price-list", "prices.py"])
-    assert set(mine()) == {"kept.py", "earlier.py"} and set(mine("write-price-list")) == {"prices.py"}
+    for n in range(4):
+        (shop / f"my {n}.py").write_text("++ b/x.py", encoding="utf-8")
+    assert set(mine("write-price-list")) == {f"my {n}.py" for n in range(4)} and len(mine()) == 6    # at work at once: both are asked
+    for t, count in (("stream-order-export", 6), ("write-price-list", 4)):
+        assert f"changed {count} code files" in lessons.not_ready(shop, t, tg.load(path)[t], shop)[0]
+
+
+@pytest.mark.parametrize("setting", ["diff.noprefix=true", "core.safecrlf=true", "core.quotePath=true"])
+def test_every_kind_of_new_code_file_is_counted(shop, setting):
+    claim(shop)
+    for k, v in (setting.split("="), ("core.autocrlf", "true")):
+        git(shop, "config", k, v)
+    (shop / ".gitattributes").write_text("odd.py -diff\n", encoding="utf-8")
+    names = {"my page.py": b"x = 1\n", "mixed.py": b"x = 1\r\ny = 2\n", "wide.ps1": "$x = 1\n".encode("utf-16"), "odd.py": b"x = 1\n", "caf\u00e9.py": b"x = 1\n"}
+    for name, data in names.items():
+        (shop / name).write_bytes(data)
+    found = lessons.changed(shop, tg.load(shop / "tasks.json")["stream-order-export"])
+    assert set(names) <= {f.name for f in found} and found[(shop / "my page.py")] == ["x = 1"]
+
+
+def test_changes_that_cannot_be_read_stop_done(shop):
+    claim(shop)
+    (shop / "one.py").write_text("x = 1\n", encoding="utf-8")
+    git(shop, "config", "filter.broken.clean", "exit 1")
+    git(shop, "config", "filter.broken.required", "true")
+    (shop / ".gitattributes").write_text("*.py filter=broken\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="can't tell what"):
+        tg.main([str(shop / "tasks.json"), "done", "stream-order-export", "a"])
+
+
+def test_a_claim_that_cannot_copy_a_file_still_asks(shop, monkeypatch):
+    def gone(where):
+        raise FileNotFoundError("one.py")
+    monkeypatch.setattr(lessons, "snapshot", gone)
+    lessons.add(shop, "speed", "Stream a large export", "The export timed out. Wrong: `rows = list(orders)`. Right: `yield from orders`.")
+    claim(shop)
+    assert tg.load(shop / "tasks.json")["stream-order-export"]["asked"]
 
 
 def test_a_small_task_is_not_asked(shop):

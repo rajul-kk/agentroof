@@ -1271,6 +1271,10 @@ def test_the_plan_page_follows_the_task_file_and_spares_a_page_of_somebody_elses
     assert not other.exists()
     tg.main([str(path), "page"])
     assert "1 of 1 tasks done" in other.read_text(encoding="utf-8") and page.read_text(encoding="utf-8") == "my own plan"
+    page.unlink()
+    tg.main([str(path), "add", "write-release-notes", "Write what is new in this release"])
+    assert "write-release-notes" in other.read_text(encoding="utf-8") and not page.exists()     # the page in use stays the page
+    page.write_text("my own plan", encoding="utf-8")
     other.write_text("mine as well", encoding="utf-8")
     tg.main([str(path), "note", "pick-target-speed", "Dropped."])              # two pages of somebody's own stop no task change
     with pytest.raises(SystemExit, match="move one first"):

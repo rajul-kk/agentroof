@@ -60,9 +60,12 @@ def render(doc):
 
 def refresh(path, doc, start=False):
     """Rewrite the page beside tasks.json where the project has one, or begin one; a page of somebody's own is never touched."""
-    page = next((p for p in map(Path(path).with_name, NAMES) if not p.exists() or MARK in p.read_text(encoding="utf-8", errors="replace")), None)
-    if not page and start:
-        raise SystemExit(f"neither of {' and '.join(NAMES)} here is one of these pages: move one first")
-    if start or page and page.exists():
+    pages = [Path(path).with_name(n) for n in NAMES]
+    page = next((p for p in pages if p.exists() and MARK in p.read_text(encoding="utf-8", errors="replace")), None)
+    if start and not page:
+        page = next((p for p in pages if not p.exists()), None)
+        if not page:
+            raise SystemExit(f"neither of {' and '.join(NAMES)} here is one of these pages: move one first")
+    if page:
         write_atomic(page, render(doc))
     return page
