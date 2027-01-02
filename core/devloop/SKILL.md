@@ -72,7 +72,7 @@ the one that governs a step before acting, and before reporting done check the w
 - `goals.md` (1-2 days of work) and `ambitions.md` (long term), both untracked, kept short. Pop a goal when done,
   failed or impossible (the why goes in the commit or report); add goals only when promising. Empty list: stop and
   ask.
-- **A project with `plan.md`** keeps no `goals.md` or `ambitions.md`: the prose goes on the task or ambition itself
+- **A project with a written `plan.md`** (`tasks-plan.md` where `plan.md` is the project's own) keeps no `goals.md` or `ambitions.md`: the prose goes on the task or ambition itself
   (`devloop.py note <id or aid> "<text>"`), and the page is written from `tasks.json` after every change, so never edit it. Start a new project
   that way (`devloop.py page`, once it has a task list); move an older one over only on the owner's word.
 - **One source each, without it:** `tasks.json` owns status, order and claims; `goals.md` owns the prose, one heading per goal

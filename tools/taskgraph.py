@@ -12,6 +12,7 @@ CLI: python taskgraph.py <tasks.json> next | blocked | check | claims | plan [ai
                          | goals <goals.md> | add <id> <what...> [--for <aid>] [--after <id,id>] [--check <command>]
                          | after <id> <id,id> | verify <id> <command that must pass before done>
                          | answer <id> <lint> <file:line | n/a: why> | checked <id> <agent> <lint>=ok <lint>="wrong: why" ...
+                         | theirs <id> <other task> <files...>    (another task in this folder changed them and answers for them)
                          | ask <id> <choose|approve|check|do> <question> [--options "A | B"] [--pick "A: why"]
                          | decide <id> <the owner's words> | later <id> <the owner's words> [YYYY-MM-DD]
                          | share <url> [branch=main] | join <url> [branch=main] | send
@@ -712,6 +713,9 @@ def main(argv):
     elif cmd == "answer":
         import lessons
         edit_doc(path, lessons.answer, argv[2], argv[3], " ".join(argv[4:]), work_folder(tasks.get(argv[2], {})))
+    elif cmd == "theirs":
+        import lessons
+        edit_doc(path, lessons.theirs, argv[2], argv[3], argv[4:], work_folder(tasks.get(argv[2], {})))
     elif cmd == "checked":
         import lessons
         edit_doc(path, lessons.look, argv[2], argv[3], argv[4:])

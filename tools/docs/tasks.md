@@ -35,6 +35,9 @@ Status is `todo`, `running`, `done` or `dropped`; `deps`, `serves` and `uses` ar
   wrote the call the lint is about. The line's text is stored with the answer. Then an agent other than the claim's holder opens each line and
   records `checked <id> <agent> <lint>=ok` or `<lint>="wrong: <why>"`, which asks again. Settings: `lessons`, `second_look`. It can't tell whether the
   checking agent really is another one, only that its name is. See `lessons.py` in [checks.md](checks.md).
+  Changes are counted from a snapshot of the folder taken at the claim, so claim before editing: what lay there uncommitted is left to the task that wrote it.
+  Two tasks running in one folder both count what either changes, until `theirs <id> <other task> <files>` leaves files to the other one. It is refused
+  unless that task is running there and the files changed since its claim, so some task is always asked; a file both changed is left with both.
 - **A folder each:** `claim` notes the git checkout it is run in (`claim.where`). When another agent holds a task there, it makes a worktree
   `<project>-<id>` beside the project on the branch `task/<id>`, and says so. Not in a repo with a commit queue, which reads the main folder,
   nor for a shared list. The setting `own_folder` turns it off; `worktrees clean` removes finished ones.
@@ -99,7 +102,8 @@ Status is `todo`, `running`, `done` or `dropped`; `deps`, `serves` and `uses` ar
   - This records the yes; it can't prove who gave it.
 - **Notes and the page:** `note <id or aid> "<text>"` keeps a task's or an ambition's prose in `tasks.json`; empty text removes it. `page`
   starts `plan.md` beside it: what waits on the owner, each open ambition with its tasks and notes, then the rest. Every later change to
-  `tasks.json` rewrites it, so nobody edits it. A `plan.md` without the page's own first lines is left alone.
+  `tasks.json` rewrites it, so nobody edits it. A `plan.md` without the page's own first lines is left alone,
+  and the page is then `tasks-plan.md`.
 - **Goal notes, the older way:** `goals.md` holds each goal's prose under a heading tagged `[task: <id>]`; `goals` lists headings to pop
   and live tasks with no heading.
 - **Ambitions:** a task serves an ambition through `serves`. State is derived, never stored: retired,
