@@ -1,5 +1,6 @@
 """Tests for the dashboard server (dashboard.py) and the MCP server that shows the same page (mcp_server.py)."""
 import json
+import os
 import sqlite3
 import subprocess
 import threading
@@ -9,6 +10,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 import ambitions
+import cost
 import dashboard
 import dashboard_state
 import dashboard_views
@@ -53,6 +55,7 @@ def graph(tmp_path, monkeypatch):
     monkeypatch.setattr(eventlog, "LOG", tmp_path / "events.jsonl")
     monkeypatch.setattr(dashboard_state, "t3_threads", lambda: {"env": "E", "threads": {
         "1": {"id": "T1", "title": "holder"}, "zz": {"id": "T2", "title": "other"}}})
+    monkeypatch.setattr(dashboard_state, "t3_runs", dict)
     return path
 
 
@@ -98,6 +101,7 @@ def test_dashboard_snapshot_has_no_secrets_or_side_effects(graph, get):
         "a": "you", "b": "waiting", "c": "running", "d": "ready", "e": "done"}
     assert "pick option A" in snap["inbox"]["decisions"][0]["text"]
     assert snap["t3"] == {"env": "E", "threads": {"1": {"id": "T1", "title": "holder"}}}
+    assert snap["threads"] == [] and "t3_runs" not in snap
     assert project["stuck"] == []
     assert {"Question from proj: pick option A", "proj: a is waiting for you"} <= {
         a["text"] for a in snap["alerts"]}
@@ -589,3 +593,64 @@ def test_a_task_in_progress_says_whether_a_job_or_an_agent_moves_it(graph):
     assert doing(running)[0] == ("nobody", "")
     taskgraph.edit_doc(graph, taskgraph.link, "d", "https://github.com/acme/shop/pull/7")
     assert doing(running)[1] == (None, None)    # in review says enough
+
+
+def test_t3_runs_reads_each_threads_last_run_and_tolerates_no_database(tmp_path):
+    assert dashboard_views.t3_runs(tmp_path) == {}
+    con = sqlite3.connect(tmp_path / "statev2.sqlite")
+    con.executescript("""
+        CREATE TABLE projection_projects (project_id TEXT, workspace_root TEXT);
+        CREATE TABLE orchestration_v2_projection_threads (thread_id TEXT, project_id TEXT, title TEXT, deleted_at TEXT, archived_at TEXT, payload_json TEXT);
+        CREATE TABLE orchestration_v2_projection_runs (thread_id TEXT, ordinal INT, status TEXT, requested_at TEXT, completed_at TEXT);
+        CREATE TABLE orchestration_v2_projection_runtime_requests (thread_id TEXT, status TEXT);
+        INSERT INTO projection_projects VALUES ('p', 'D:/shop');
+        INSERT INTO orchestration_v2_projection_threads VALUES
+          ('t1', 'p', 'Main', NULL, NULL, '{"modelSelection": {"model": "m"}}'),
+          ('t2', 'p', 'Helper', NULL, NULL, '{"worktreePath": "D:/wt", "lineage": {"relationshipToParent": "subagent", "parentThreadId": "t1"}}'),
+          ('t3', 'p', 'Fork', NULL, NULL, '{"lineage": {"relationshipToParent": "fork", "parentThreadId": "t1"}}'),
+          ('t4', 'p', 'Old', NULL, '2026', '{}');
+        INSERT INTO orchestration_v2_projection_runs VALUES ('t1', 1, 'failed', 'a', 'b'), ('t1', 2, 'running', 'c', NULL);
+        INSERT INTO orchestration_v2_projection_runtime_requests VALUES ('t1', 'pending'), ('t3', 'resolved');
+    """)
+    con.commit()
+    con.close()
+    runs = dashboard_views.t3_runs(tmp_path)
+    assert runs["t1"] == {"title": "Main", "model": "m", "cwd": "D:/shop", "parent": None, "status": "running", "started": "c", "ended": None, "asking": 1}
+    assert [(k, r["parent"], r["cwd"], r["asking"]) for k, r in runs.items()][1:] == [("t2", "t1", "D:/wt", 0), ("t3", None, "D:/shop", 0)]
+
+
+def test_threads_view_gives_each_thread_one_row_with_its_state_cost_and_tasks():
+    now = datetime(2027, 1, 2, 12, 0).astimezone()
+    ago = lambda m: (now - timedelta(minutes=m)).isoformat()
+    def run(status, started=50, ended=40, asking=0, parent=None):
+        return {"title": status, "model": "m", "cwd": "D:/x", "parent": parent, "status": status, "started": ago(started), "ended": ended and ago(ended), "asking": asking}
+    later = (now - timedelta(minutes=5)).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    runs = {"ask": run("running", ended=None, asking=1), "work": run("running", ended=None), "fail": {**run("failed"), "ended": later}, "idle": run("completed"), "old": run("completed", 3000, 2999), "fail2": run("failed"),
+            "held": run("completed", 3000, 2999), "back": run("failed", 3000, 2999), "help": run("completed", parent="work"), "deep": run("running", parent="help")}
+    t3 = {"env": "E", "threads": {n * 2: {"id": i, "title": i} for n, i in (("aaaa", "work"), ("bbbb", "help"), ("cccc", "deep"), ("dddd", "idle"), ("eeee", "held"), ("ffff", "back"), ("abab", "fail2"))}}
+    sessions = [{"sid8": "ffffffff", "cwd": "D:/back", "idle_min": 30}, {"sid8": "99999999", "cwd": "D:/cli", "idle_min": 0}, {"sid8": "dddddddd", "cwd": "D:/x", "idle_min": 40}, {"sid8": "abababab", "cwd": "D:/x", "idle_min": 37}]
+    def task(agent, doing="agent", live=True):
+        return {"claim": {"agent": agent, "live": live}, "doing": doing}
+    projects = [{"path": "D:/shop", "tasks": {"sell": task("claude:eeeeeeee-1", "job"), "gone": task("claude:dddddddd", live=False), "free": {"claim": None}}}]
+    events = [{"t": ago(m), "job": "stop-guard", "event": "stopped", "session": "dddddddd", "reason": r} for m, r in ((300, "an older turn"), (41, "needs a yes"))]
+    rows = dashboard_views.threads_view(t3, runs, sessions, projects, {"aaaaaaaa": 1, "bbbbbbbb": 2, "cccccccc": 4, "12345678": 9}, events, now)
+    assert [(r["id"] or r["title"], r["state"]) for r in rows] == [
+        ("ask", "asking"), ("fail", "failed"), ("fail2", "failed"), ("99999999", "working"), ("work", "working"), ("held", "job"), ("back", "idle"), ("idle", "idle")]
+    by = {r["id"] or r["title"]: r for r in rows}
+    assert by["work"]["cost"] == 7 and "cost" not in by["idle"]
+    assert by["held"]["tasks"] == [{"project": "D:/shop", "id": "sell"}] and "tasks" not in by["idle"]
+    assert by["idle"]["said"] == "needs a yes" and by["back"]["cwd"] == "D:/back"
+
+
+def test_last_day_counts_a_reply_once_with_helpers_and_leaves_out_older_ones(tmp_path):
+    now = datetime(2027, 1, 2, 12, 0).astimezone()
+    def write(name, *replies):
+        f = tmp_path / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("".join(json.dumps({"type": "assistant", "timestamp": (now - timedelta(hours=h)).isoformat(), "message": {
+            "id": mid, "model": "opus-5-6", "usage": {"output_tokens": 50_000}}}) + "\n" for mid, h in replies), encoding="utf-8")
+        os.utime(f, ((now - timedelta(hours=replies[-1][1])).timestamp(),) * 2)
+        return f
+    parent, fork, idle = write("aaaaaaaa-1.jsonl", ("m1", 30), ("m2", 3)), write("bbbbbbbb-1.jsonl", ("m2", 3), ("m3", 1)), write("cccccccc-1.jsonl", ("m4", 40))
+    write("aaaaaaaa-1/subagents/agent-1.jsonl", ("s1", 4))
+    assert cost.last_day([fork, parent, idle], {}, now) == {"aaaaaaaa": 2, "bbbbbbbb": 1}
