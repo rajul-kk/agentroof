@@ -12,6 +12,7 @@
 - **Testing a change to agentroof:** `python tools/selftest.py` runs every test, and an edit to the installed copy itself gets a warning.
 - `loop.py status` reads the log once and does its disk work side by side: about 40% faster here.
 - Hooks start without Python's extra packages: about 30 to 40 ms less for each hook. Run `agentroof setup` again to get it.
+- The checks on a command and an edit load only what it needs: about 30 ms less for each command and 50 ms less for each edit.
 - A job started without `--min` is expected to take as long as its past runs did, not 30 minutes.
 - `next` and the status block list the free tasks that hold up the most other tasks first.
 - Fixed: a path like `./a.py` no longer jams the commit queue or hides a review on record, a commit text kept in a file is checked too, and a character the
