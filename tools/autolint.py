@@ -1,6 +1,5 @@
 """Checks code for mistakes the lints record: python autolint.py <files or folders> (behaviour: README.md)."""
 import ast
-import hashlib
 import os
 import re
 import sys
@@ -52,6 +51,11 @@ def project_root(path):
     return next((d for d in parents if (d / ".git").exists() or (d / "tasks.json").is_file()), parents[:2][-1])
 
 
+def sha256(path):
+    import hashlib
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 def broken_pins(path):
     """Pin files up to three folders below the project root that list `path` with a hash it no longer has."""
     path = path.resolve()
@@ -59,7 +63,6 @@ def broken_pins(path):
     if root == root.parent or root in (Path.home(), *Path.home().parents):
         return []
     name = re.escape(path.relative_to(root).as_posix())
-    now = hashlib.sha256(path.read_bytes()).hexdigest()
     listed = re.compile(rf'"{name}":\s*"([0-9a-f]{{64}})"|^([0-9a-f]{{64}}) [ *]{name}$', re.MULTILINE)
     out = []
     for folder, dirs, files in os.walk(root):    # skips folders it cannot list, such as a broken link
@@ -72,7 +75,7 @@ def broken_pins(path):
                 want = {a or b for a, b in listed.findall(pins.read_text(encoding="utf-8", errors="replace"))}
             except OSError:
                 continue
-            if want and now not in want:
+            if want and sha256(path) not in want:
                 out.append(pins.relative_to(root).as_posix())
     return sorted(out)
 

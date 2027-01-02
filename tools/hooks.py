@@ -272,7 +272,7 @@ def comment_check(event):
     except Exception as exc:  # noqa: BLE001  the comment findings must still get through
         known = []
         print(f"hooks.py autolint: {type(exc).__name__}: {exc}", file=sys.stderr)
-    if Path(path).suffix.lower() == ".py":
+    if Path(path).suffix.lower() == ".py" and "import" in text:
         import separation
         try:
             loop = separation.load_loop(path, text)
